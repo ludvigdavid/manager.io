@@ -4,7 +4,7 @@ import { esc, ic, ck, seg, chart, short, num, roll, setNum, formats } from './pa
 import * as R from './reports.js';
 import * as B from './budget.js';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 

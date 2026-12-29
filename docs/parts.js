@@ -58,27 +58,30 @@ export function chart(el, { type, data, label, onPick, axis = short }) {
   el.onblur = () => mark(null); mark(null);
 }
 
-/* Counting numbers. A figure that changes counts from what was last shown to its new value.
+/* Changing numbers. Only the digits that differ move: the old one slides out and the new one slides in,
+   upwards for an increase and downwards for a decrease. No values in between are shown.
    num() writes the span, roll() starts every span inside an element. The key says which figure it is,
-   so it keeps counting from the right place after the page around it is drawn again. */
-const FORMAT = {}, shown = new Map(), running = new Map();
+   so the change is noticed also after the page around it is drawn again. */
+const FORMAT = {}, shown = new Map(), calm = matchMedia('(prefers-reduced-motion:reduce)');
 export const formats = f => Object.assign(FORMAT, f);
 export const num = (key, value, format = 'n') => `<span class="num" data-n="${key}" data-to="${value}" data-f="${format}">${FORMAT[format](value)}</span>`;
 export const roll = root => root.querySelectorAll('[data-n]').forEach(el => setNum(el, el.dataset.n, +el.dataset.to, el.dataset.f));
+const split = html => { const i = html.indexOf('<'); return i < 0 ? [html, ''] : [html.slice(0, i), html.slice(i)]; };
 export function setNum(el, key, to, format = 'n', { now = false, from = shown.get(key) } = {}) {
   if (!el) return;
-  const start = running.get(el)?.at ?? el.last ?? from, put = v => { el.last = v; el.innerHTML = FORMAT[format](v); };
-  if (now || start === undefined || start === to || matchMedia('(prefers-reduced-motion:reduce)').matches) { running.delete(el); shown.set(key, to); put(to); return; }
-  if (running.get(el)?.to === to) return;
-  if (!running.size) requestAnimationFrame(tick);
-  running.set(el, { key, start, at: start, to, put, t0: performance.now() });
-  shown.set(key, to); put(start);
+  const old = el.last ?? from, plain = FORMAT[format](to), t = performance.now(), busy = t - (el.at || -999) < 260;
+  shown.set(key, to); el.last = to;
+  if (old === to && el.at) return; // already there, or on its way
+  el.at = t; clearTimeout(el.done);
+  if (now || busy || old === undefined || old === to || calm.matches) { el.innerHTML = plain; return; }
+  const [a] = split(FORMAT[format](old)), [b, tail] = split(plain), big = !!tail;
+  if (a === b) { el.innerHTML = plain; return; }
+  let before; if (big) { el.innerHTML = FORMAT[format](old); before = edge(el); }
+  let k = 0;
+  // Compared from the right, so ones stay under ones when the number gets longer.
+  const cells = [...b].map((c, i) => { const p = a[a.length - b.length + i] ?? ''; return c === p ? c : `<span class="d" style="--k:${k++}">${p.trim() ? `<i aria-hidden="true">${p}</i>` : ''}<b>${c}</b></span>`; }).join('');
+  el.innerHTML = `<span class="roll ${to < old ? 'down' : ''} ${big ? 'big-roll' : ''}">${a.length > b.length ? `<span class="d"><i aria-hidden="true">${a.slice(0, a.length - b.length)}</i>&#8203;</span>` : ''}${cells}${tail}</span>`;
+  if (big) { const dx = before - edge(el); if (Math.abs(dx) > 1) el.firstChild.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.32,.72,0,1)' }); }
+  el.done = setTimeout(() => { el.innerHTML = plain; }, 720);
 }
-function tick(t) {
-  for (const [el, a] of running) {
-    const k = el.isConnected ? Math.min(1, Math.max(0, (t - a.t0) / 650)) : 1;
-    a.at = k === 1 ? a.to : a.start + (a.to - a.start) * (1 - (1 - k) ** 4);
-    a.put(a.at); if (k === 1) running.delete(el);
-  }
-  if (running.size) requestAnimationFrame(tick);
-}
+const edge = el => (el.querySelector('small') || el).getBoundingClientRect().right;

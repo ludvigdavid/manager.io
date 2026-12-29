@@ -54,6 +54,10 @@ button.row:active{background:var(--fill)}
 .meter{height:6px;border-radius:3px;background:var(--fill);overflow:hidden;margin-top:8px}.meter i{display:block;height:100%;border-radius:3px;background:var(--accent);transition:width .7s var(--spring)}
 .est{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:4px 12px}.est span{font-size:14px;color:var(--mute);grid-row:1}.est b{font-size:20px;letter-spacing:-.015em;font-variant-numeric:tabular-nums;white-space:nowrap}
 .est p{grid-column:1/-1}
+/* A digit that changes */
+.roll{display:inline-block;white-space:nowrap}.d{display:inline-block;position:relative;white-space:pre}.d i,.d b{font:inherit;letter-spacing:inherit;min-width:0;--y:.42em}.d b{display:inline-block;animation:din .36s .09s var(--spring) backwards}.d i{position:absolute;right:0;top:0;opacity:0;animation:dout .16s ease-out}
+.down .d i,.down .d b{--y:-.42em}.big-roll .d i,.big-roll .d b{--blur:2px;animation-delay:calc(var(--k,0)*14ms);animation-fill-mode:both}.big-roll .d b{animation-delay:calc(var(--k,0)*14ms + 100ms)}
+@keyframes din{from{opacity:0;transform:translateY(var(--y));filter:blur(var(--blur,0))}}@keyframes dout{from{opacity:1;transform:none}to{opacity:0;transform:translateY(calc(var(--y)*-1));filter:blur(var(--blur,0))}}
 /* Budget: margin per level */
 .row .bd{width:92px;color:var(--mute);text-align:right;font-size:15px;font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}.cols.bcols :last-child:nth-child(3){width:92px}
 .lvl{display:flex;align-items:center;gap:8px;width:100%;padding:12px 16px;background:var(--soft)}.lvl .go{width:15px;height:15px;color:var(--mute);opacity:.6;stroke-width:2.6}.lvl>.mg{flex:1}
