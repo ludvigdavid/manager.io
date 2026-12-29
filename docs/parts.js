@@ -20,6 +20,12 @@ const I = {
   bag: '<path d="M5.500 8h13l1 12h-15zM9 10.500V7a3 3 0 0 1 6 0v3.500"/>',
   gauge: '<path d="M4.500 17.500a8.500 8.500 0 1 1 15 0M12 14l3.500-4.500"/><circle cx="12" cy="14.500" r="1.200"/>',
   target: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4.300"/><path d="M12 12h0"/>',
+  truck: '<path d="M3 6.500h11v10H3zM14 10h3.500L21 13.500v3h-7"/><circle cx="7" cy="17.500" r="1.800"/><circle cx="17" cy="17.500" r="1.800"/>',
+  chat: '<path d="M4 5.500h16v11h-9L7 20v-3.500H4zM8 9.500h8M8 12.500h5"/>',
+  shield: '<path d="M12 3.500 19 6v5.500c0 4.500-3 7.300-7 9-4-1.700-7-4.500-7-9V6zM9 12l2.200 2.200 4-4.400"/>',
+  clock: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>',
+  coins: '<ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.700 3.100 3 7 3s7-1.300 7-3V7M5 12v5c0 1.700 3.100 3 7 3s7-1.300 7-3v-5"/>',
+  person: '<circle cx="12" cy="8" r="3.700"/><path d="M4.800 20c.500-3.900 3.300-6 7.200-6s6.700 2.100 7.200 6"/>',
   go: '<path d="m9 5 7 7-7 7"/>', back: '<path d="m15 5-7 7 7 7"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
 };
 export const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;

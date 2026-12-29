@@ -2,10 +2,11 @@
 // Every event is a balanced posting in a small ledger, and the three reports are read from it.
 import { COMPANY as C } from './company.js';
 import * as B from './budget.js';
+import * as S from './strategy.js';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 export const TAX = 0.206;
-export const LOAN_RATE = 0.075, OVERDRAFT_RATE = 0.18;
+export const OVERDRAFT_RATE = 0.18;
 export const RUN_MONTHS = 36;
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -18,8 +19,8 @@ export const LEVELS = {
 const ASSETS = ['cash', 'receivables', 'inventory', 'equipment'];
 const DEBTS = ['payables', 'taxDebt', 'loan', 'capital', 'retained'];
 // Income statement accounts. Revenue is positive, costs are negative.
-export const PL = ['online', 'wholesale', 'material', 'making', 'idle', 'shipping', 'lineRent', 'depreciation', 'marketing', 'salesStaff', 'rent', 'admin', 'design', 'other', 'interest', 'tax'];
-export const CF = ['fromCustomers', 'toSuppliers', 'staff', 'marketing', 'running', 'interest', 'tax', 'equipment', 'loan'];
+export const PL = ['online', 'wholesale', 'material', 'making', 'idle', 'shipping', 'lineRent', 'depreciation', 'marketing', 'salesStaff', 'service', 'rent', 'admin', 'design', 'other', 'interest', 'tax'];
+export const CF = ['fromCustomers', 'toSuppliers', 'staff', 'marketing', 'running', 'interest', 'tax', 'equipment', 'loan', 'dividend'];
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const r = Math.round;
@@ -50,9 +51,10 @@ export function newGame({ name = C.defaultName, level = 'normal', seed = Date.no
     loss: 0, ytd: 0, taxYtd: 0, taxDue: 0,
     materials: { factor: 1, months: 0 }, market: { factor: 1, months: 0 },
     plan: { price: C.price.start, quality: 'standard', make: 400, workers: 2, reps: 1, lines: 0, promo: 'none', channels: ['social'], loan: 0, model: false },
-    offer: null, accepted: false, news: null, history: [], goals: {},
+    offer: null, accepted: false, news: null, history: [],
     stockLabour: units * labour(), // the part of the stock value that is staff time, the rest is material
-    want: { ...B.OWNERS[level] }, budgets: {}, reviews: [],
+    want: { ...B.OWNERS[level], ...S.TARGETS[level] }, budgets: {}, reviews: [],
+    owner: '', strategy: { ...S.START }, sat: 60, lastYear: 0, paidOut: 0,
   };
   B.newBudget(s);
   return s;
@@ -63,11 +65,17 @@ export function upgrade(s) {
   if (s?.v === 1) { // 0.1 and 0.2: one line for cost of shoes, one for rent, no budget
     for (const h of s.history) {
       const p = h.pl, lab = Math.min(-p.cogs, h.sold * labour()), lines = h.lines * C.line.rent;
-      p.material = p.cogs + lab; p.making = -lab; p.lineRent = -lines; p.rent += lines; delete p.cogs; totals(p);
+      p.material = p.cogs + lab; p.making = -lab; p.lineRent = -lines; p.rent += lines; p.service = 0; delete p.cogs; totals(p);
     }
     s.stockLabour = Math.min(s.b.inventory, s.units * labour());
-    s.want = { ...B.OWNERS[s.level] }; s.budgets = {}; s.reviews = []; s.v = 2;
+    s.want = { ...B.OWNERS[s.level], ...S.TARGETS[s.level] }; s.strategy = { ...S.START }; s.sat = 60; s.budgets = {}; s.reviews = []; s.v = 2;
     if (!s.over) { B.newBudget(s, s.month - s.month % 12).ytd = 0; }
+  }
+  if (s?.v === 2) { // 0.3: no strategy
+    s.want = { ...S.TARGETS[s.level], ...s.want }; s.strategy = { ...S.START }; s.sat = 60; s.owner = ''; s.paidOut = 0; delete s.goals;
+    const y = s.month - s.month % 12; s.lastYear = s.history.slice(Math.max(0, y - 12), y).reduce((a, h) => a + h.pl.net, 0);
+    for (const h of s.history) { h.pl.service = 0; h.cf.dividend = 0; h.sat = 60; h.want = h.sold + h.missed; }
+    s.v = 3;
   }
   return s?.v === SAVE_VERSION ? s : null;
 }
@@ -76,7 +84,7 @@ function totals(pl) {
   pl.revenue = pl.online + pl.wholesale;
   pl.gross = pl.revenue + pl.material;
   pl.contribution = pl.gross + pl.making + pl.idle + pl.shipping + pl.lineRent + pl.depreciation;
-  pl.pretax = pl.contribution + pl.marketing + pl.salesStaff + pl.rent + pl.admin + pl.design + pl.other + pl.interest;
+  pl.pretax = pl.contribution + pl.marketing + pl.salesStaff + pl.service + pl.rent + pl.admin + pl.design + pl.other + pl.interest;
   pl.net = pl.pretax + pl.tax;
   pl.ebit = pl.pretax - pl.interest;
   pl.ebitda = pl.ebit - pl.depreciation;
@@ -90,12 +98,22 @@ export const unitCost = s => materialCost(s) + labour();
 export const shelfPrice = s => r(s.plan.price * (1 - promo(s).cut));
 
 /** Office and management. Grows as the team does. */
-export const adminCost = s => C.overhead.admin + Math.max(0, s.workers + s.reps - C.overhead.freeHeads) * C.overhead.perHead;
+export const adminCost = s => C.overhead.admin + Math.max(0, s.workers + s.reps + S.choice(s, 'service').people - C.overhead.freeHeads) * C.overhead.perHead;
 /** Retailers a sales team can look after. The easy ones are won first, so each new person adds a little less. */
 export const retailerRoom = reps => r(C.rep.retailers * Math.pow(reps, 0.88));
 
-/** The most the bank will lend in total. */
-export function loanLimit(s) {
+/** Equity as a share of all assets, in percent. */
+export const solidity = b => { const a = b.cash + b.receivables + b.inventory + b.equipment; return a > 0 ? clamp((b.capital + b.retained) / a * 100, -99, 100) : -99; };
+/** The bank charges a strong company less. */
+export const loanRate = b => clamp(0.115 - 0.0008 * solidity(b), 0.05, 0.115);
+
+/** What the bank will lend in total, and how much you can owe without going under your own solidity target. */
+export function loanCaps(s) {
+  const assets = s.b.cash + s.b.receivables + s.b.inventory + s.b.equipment, t = s.want.solidity / 100;
+  return { bank: bankLimit(s), own: t ? Math.max(0, Math.floor((equity(s) / t - assets + s.b.loan) / 10000) * 10000) : Infinity };
+}
+export const loanLimit = s => { const c = loanCaps(s); return Math.max(s.b.loan, Math.min(c.bank, c.own)); };
+function bankLimit(s) {
   const last = s.history.slice(-6);
   const avg = last.length ? last.reduce((a, h) => a + h.pl.ebitda, 0) / last.length : 20000;
   return Math.max(400000, r(clamp(equity(s) * 0.6 + avg * 8, 0, 20e6) / 50000) * 50000);
@@ -117,11 +135,14 @@ export function demand(s) {
   const worth = q.ref * (0.86 + s.brand / 360);
   const ch = C.channels.filter(c => s.plan.channels.includes(c.id));
   const aware = clamp(s.awareness + ch.reduce((a, c) => a + c.aware, 0) * (1 - s.awareness / 100), 0, 100);
-  const feel = 0.45 + s.brand / 95;
-  const online = 760 * Math.pow(aware / 50, 0.9) * feel * month * p.lift * Math.exp(-2.5 * (shelfPrice(s) / worth - 1));
-  const wholesale = s.retailers * 26 * feel * (0.7 + aware / 170) * month * Math.exp(-2.1 * (s.plan.price / worth - 1));
+  const feel = 0.45 + s.brand / 95, loyal = 1 + (s.sat - 60) / 100 * 0.5;
+  const online = 760 * Math.pow(aware / 50, 0.9) * feel * loyal * month * p.lift * Math.exp(-2.5 * (shelfPrice(s) / worth - 1));
+  const wholesale = S.choice(s, 'terms').lift * s.retailers * 26 * feel * (0.7 + aware / 170) * month * Math.exp(-2.1 * (s.plan.price / worth - 1));
   return { online: r(online), wholesale: r(wholesale), aware, worth };
 }
+
+/** How the price feels to customers, in points. Zero is what they expect to pay. */
+export const fairness = (s, d = demand(s)) => clamp((d.worth - shelfPrice(s)) / d.worth, -0.4, 0.3) * 30;
 
 const OFFERS = {
   bulk: {
@@ -194,6 +215,9 @@ export function step(old, { noise = true } = {}) {
     s.b.receivables -= loss; result('other', -loss);
   }
 
+  // Dividend to the owner in January, from last year's profit and never below the solidity target
+  if (s.month && s.month % 12 === 0) { const x = S.dividend(s); if (x) { s.b.retained -= x; cash('dividend', -x); s.paidOut += x; notes.push(`Paid ${fmt(x)} kr in dividend to you`); } }
+
   // 1. Bank
   if (plan.loan) { cash('loan', plan.loan); s.b.loan += plan.loan; notes.push(plan.loan > 0 ? `Borrowed ${fmt(plan.loan)} kr` : `Paid back ${fmt(-plan.loan)} kr of the loan`); }
 
@@ -233,17 +257,19 @@ export function step(old, { noise = true } = {}) {
   const paid = s.due.filter(x => x.in <= 0).reduce((a, x) => a + x.amount, 0);
   s.due = s.due.filter(x => x.in > 0);
   s.b.receivables -= paid; cash('fromCustomers', paid);
-  if (whRev) { result('wholesale', whRev); s.b.receivables += whRev; s.due.push({ in: 1, amount: whRev }); }
+  const wait = S.choice(s, 'terms').months;
+  if (whRev) { result('wholesale', whRev); if (wait) { s.b.receivables += whRev; s.due.push({ in: wait, amount: whRev }); } else cash('fromCustomers', whRev); }
   if (bulkRev) { result('wholesale', bulkRev); s.b.receivables += bulkRev; s.due.push({ in: 2, amount: bulkRev }); }
   const cogs = s.units === 0 ? s.b.inventory : r(s.b.inventory * sold / sellable) || 0;
   const cogsLabour = s.units === 0 ? s.stockLabour : Math.min(cogs, r(s.stockLabour * sold / sellable) || 0);
   s.b.inventory -= cogs; s.stockLabour -= cogsLabour; result('material', cogsLabour - cogs); result('making', -cogsLabour);
-  spend('shipping', 'running', online * C.shipping);
+  spend('shipping', 'running', online * S.choice(s, 'delivery').cost);
 
   // 5. Running costs
   const ch = C.channels.filter(c => plan.channels.includes(c.id));
   spend('marketing', 'marketing', ch.reduce((a, c) => a + c.cost, 0));
   spend('salesStaff', 'staff', s.reps * C.rep.wage);
+  spend('service', 'staff', S.choice(s, 'service').cost);
   spend('rent', 'running', C.overhead.rent);
   spend('lineRent', 'running', s.lines * C.line.rent);
   spend('admin', 'running', adminCost(s));
@@ -263,7 +289,7 @@ export function step(old, { noise = true } = {}) {
   if (leaving) { spend('other', 'staff', leaving); notes.push(`Paid ${fmt(leaving)} kr in notice pay`); }
 
   // 8. Interest and tax
-  const interest = r(open.loan * LOAN_RATE / 12) + (s.b.cash < 0 ? r(-s.b.cash * OVERDRAFT_RATE / 12) : 0);
+  const interest = r(open.loan * loanRate(open) / 12) + (s.b.cash < 0 ? r(-s.b.cash * OVERDRAFT_RATE / 12) : 0);
   if (interest) spend('interest', 'interest', interest);
   const before = PL.reduce((a, k) => a + pl[k], 0);
   s.ytd += before;
@@ -275,8 +301,10 @@ export function step(old, { noise = true } = {}) {
 
   // 9. Market reactions
   const q = quality(s), p = promo(s);
-  const fair = clamp((d.worth - shelfPrice(s)) / d.worth, -0.4, 0.3) * 30;
+  const fair = fairness(s, d);
   s.brand = clamp(s.brand + (q.target + fair - s.brand) * 0.07 + ch.reduce((a, c) => a + c.brand, 0) * (1 - s.brand / 110) + p.brand - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 5, 100);
+  s.sat = clamp(s.sat + (S.satisfactionPull(s, fair, missed / Math.max(1, sold + missed)) - s.sat) * 0.25, 0, 100);
+  s.brand = clamp(s.brand + (s.sat - 60) * 0.02, 5, 100);
   s.awareness = clamp(d.aware * 0.85, 5, 100);
   s.fresh = Math.max(0.6, s.fresh - 0.012);
   if (s.model && --s.model === 0) { s.fresh = 1.12; notes.push('The new model is ready and goes on sale next month'); }
@@ -289,13 +317,14 @@ export function step(old, { noise = true } = {}) {
   const share = made / Math.max(1, capacity(s));
   s.history.push({
     m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made, missed, units: s.units, use: share,
-    price: plan.price, brand: r(s.brand), aware: r(d.aware), workers: s.workers, reps: s.reps, lines: s.lines, notes, value: 0,
+    price: plan.price, brand: r(s.brand), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, reps: s.reps, lines: s.lines, notes, value: 0,
   });
   s.history[s.history.length - 1].value = valuation(s);
 
   // 10. Next month
   if (s.month % 12 === 11) { // year end: tax falls due, a loss can be used later
     s.taxDue = s.b.taxDebt;
+    s.lastYear = s.history.slice(-12).reduce((a, h) => a + h.pl.net, 0);
     s.loss = Math.max(0, s.loss - s.ytd); s.ytd = 0; s.taxYtd = 0;
   }
   if (noise && s.month % 12 === 11) s.reviews.push(B.review(s, s.month));
@@ -306,7 +335,6 @@ export function step(old, { noise = true } = {}) {
   if (s.b.cash < -LEVELS[s.level].overdraft) s.over = true;
   if (s.month === RUN_MONTHS) s.finished = true;
   if (noise && !s.over) { surprise(s); if (s.month % 12 === 0) B.newBudget(s); }
-  for (const g of GOALS) if (!s.goals[g.id] && g.ok(s)) s.goals[g.id] = s.month;
   return cleanPlan(s);
 }
 
@@ -323,21 +351,6 @@ function surprise(s) {
   if (s.offer) s.lastOffer = s.offer.id;
 }
 
-const last = s => s.history[s.history.length - 1];
-export const GOALS = [
-  { id: 'profit', name: 'Make a profit in a month', note: 'Net profit above zero', ok: s => last(s).pl.net > 0, part: s => (last(s) && last(s).pl.net > 0 ? 1 : 0) },
-  { id: 'cashplus', name: 'Three months of growing cash', note: 'Without borrowing', ok: s => streak(s) >= 3, part: s => streak(s) / 3 },
-  { id: 'sell1000', name: 'Sell 1 000 pairs in a month', note: 'All channels together', ok: s => last(s).sold >= 1000, part: s => (last(s)?.sold || 0) / 1000 },
-  { id: 'line2', name: 'Run a second production line', note: 'New lines are ready the month after', ok: s => s.lines >= 2, part: s => s.lines / 2 },
-  { id: 'margin', name: 'Reach a 15% margin before tax', note: 'Over the last three months', ok: s => margin3(s) >= 0.15, part: s => margin3(s) / 0.15 },
-  { id: 'brand', name: 'Build a reputation of 75', note: 'Quality, fair prices and few empty shelves', ok: s => s.brand >= 75, part: s => s.brand / 75 },
-  { id: 'owners', name: 'Meet all your own requirements for a year', note: 'Every margin, and sales growth from year two', ok: s => s.reviews.some(x => x.met === x.of && x.of), part: s => { const x = B.standing(s); return x ? x.met / x.of : 0; } },
-  { id: 'debtfree', name: 'Be debt-free', note: 'Loan repaid and cash above zero', ok: s => s.b.loan === 0 && s.b.cash >= 0, part: s => 1 - s.b.loan / 400000 },
-  { id: 'value10', name: 'Company worth 10 million', note: 'See company value on Home', ok: s => valuation(s) >= 10e6, part: s => valuation(s) / 10e6 },
-];
-function streak(s) { let n = 0; for (let i = s.history.length - 1; i >= 0 && n < 3; i--) { const h = s.history[i]; if (h.b.cash - h.open.cash - Math.max(0, h.cf.loan) <= 0) break; n++; } return n; }
-function margin3(s) { const h = s.history.slice(-3); if (h.length < 3) return 0; return h.reduce((a, x) => a + x.pl.pretax, 0) / Math.max(1, h.reduce((a, x) => a + x.pl.revenue, 0)); }
-
 export const forecast = s => { const h = step(s, { noise: false }).history; return h[h.length - 1]; };
 export const balances = b => ASSETS.reduce((a, k) => a + b[k], 0) === DEBTS.reduce((a, k) => a + b[k], 0);
 
@@ -347,7 +360,7 @@ export function bridge(h) {
   return [
     ['Net profit', h.pl.net], ['Wear on equipment, not paid in cash', -h.pl.depreciation], ['Unpaid customer invoices', -d('receivables')],
     ['Money tied up in stock', -d('inventory')], ['Bills not yet paid', d('payables')], ['Tax not yet paid', d('taxDebt')],
-    ['Bought equipment', h.cf.equipment], ['Loan', h.cf.loan],
+    ['Bought equipment', h.cf.equipment], ['Loan', h.cf.loan], ['Dividend to you', h.cf.dividend],
   ];
 }
 /** Adds several months together for a year-to-date report. */

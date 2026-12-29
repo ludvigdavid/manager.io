@@ -1,5 +1,7 @@
-import {newGame,step,capacity,forecast,valuation,loanLimit,demand,equity,GOALS} from '../docs/engine.js';
+import {newGame,step,capacity,forecast,valuation,demand} from '../docs/engine.js';
 const tryBest=(s,f,opts)=>{let b=null,bv=-1e18;for(const o of opts){const t=structuredClone(s);f(t.plan,o);const v=forecast(t).pl.net;if(v>bv){bv=v;b=o}}f(s.plan,b)};
+const pick=a=>a[Math.random()*a.length|0];
+const randomStrategy=s=>Object.assign(s.strategy,{delivery:pick(['slow','standard','express']),service:pick(['self','desk']),terms:pick(['now','30','60']),buffer:pick([0,10,30]),dividend:pick([0,50,100])});
 export const bots={
  idle(){},
  matcher(s){const d=demand(s);s.plan.make=Math.max(0,Math.round(d.online+d.wholesale-s.units))},
@@ -14,8 +16,9 @@ export const bots={
  allads(s){bots.careful(s);s.plan.channels=['social','creators','outdoor','community']},
  overmake(s){s.plan.make=capacity(s);s.plan.workers=s.lines*800/250+.8|0;s.plan.lines=s.month<3?1:0;s.plan.loan=1e6;s.plan.reps=4},
  onlineOnly(s){bots.careful(s);s.plan.reps=0},
- random(s){const R=Math.random;s.plan.price=500+R()*1400|0;s.plan.make=R()*900|0;s.plan.workers=R()*6|0;s.plan.reps=R()*4|0;s.plan.lines=R()<.08?1:0;s.plan.loan=(R()-.5)*400000|0;s.plan.model=R()<.1;s.accepted=R()<.6;s.plan.promo=['none','members','sale'][R()*3|0];s.plan.quality=['basic','standard','premium'][R()*3|0]}};
+ random(s){const R=Math.random;s.plan.price=500+R()*1400|0;s.plan.make=R()*900|0;s.plan.workers=R()*6|0;s.plan.reps=R()*4|0;s.plan.lines=R()<.08?1:0;s.plan.loan=(R()-.5)*400000|0;s.plan.model=R()<.1;s.accepted=R()<.6;s.plan.promo=['none','members','sale'][R()*3|0];s.plan.quality=['basic','standard','premium'][R()*3|0];randomStrategy(s)},
+ rich(s){bots.onlineOnly(s);randomStrategy(s)}};
 export function play(bot,seed,level='normal',n=36){let s=newGame({seed,level});while(s.month<n&&!s.over){bots[bot](s);s=step(s)}return s}
 if(process.argv[1].endsWith('bots.mjs')){for(const l of['normal','hard'])for(const b in bots){const rs=[...Array(30)].map((_,i)=>play(b,i*77+1,l));const med=f=>{const a=rs.map(f).sort((x,y)=>x-y);return Math.round(a[15])};
- console.log(l,b.padEnd(10),'dead',rs.filter(x=>x.over).length,'at',med(s=>s.month),'val',med(valuation),'cash',med(s=>s.b.cash),'lines',med(s=>s.lines),'sold',med(s=>s.history.at(-1).sold),'net',med(s=>s.history.at(-1).pl.net),'brand',med(s=>s.brand),'goals',med(s=>Object.keys(s.goals).length))}
+ console.log(l,b.padEnd(10),'dead',rs.filter(x=>x.over).length,'at',med(s=>s.month),'val',med(valuation),'cash',med(s=>s.b.cash),'lines',med(s=>s.lines),'sold',med(s=>s.history.at(-1).sold),'net',med(s=>s.history.at(-1).pl.net),'brand',med(s=>s.brand))}
  const s=play('careful',1);console.log(s.history.slice(0,12).map(h=>[h.sold,h.made,h.missed,h.pl.net,h.b.cash].join('/')).join('\n'))}

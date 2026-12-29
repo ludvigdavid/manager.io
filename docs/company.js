@@ -6,7 +6,6 @@ export const COMPANY = {
   season: [0.82, 0.85, 1.05, 1.18, 1.2, 1.0, 0.86, 1.06, 1.08, 0.98, 1.1, 1.3],
   price: { min: 500, max: 1900, step: 10, start: 990 },
   wholesaleShare: 0.65, // what a retailer pays, as a share of the online price
-  shipping: 65,         // freight, card fees and returns per online pair
   qualities: [
     { id: 'basic', name: 'Basic', note: 'Synthetic upper, simple sole', material: 150, ref: 790, target: 38, reach: 1.6 },
     { id: 'standard', name: 'Standard', note: 'Leather mix, cushioned sole', material: 245, ref: 1000, target: 56, reach: 1 },
@@ -23,9 +22,25 @@ export const COMPANY = {
     { id: 'members', name: 'Member offer, 10% off', note: 'A small lift, easy on reputation', cut: 0.1, lift: 1.08, brand: -0.5 },
     { id: 'sale', name: 'Sale, 25% off', note: 'Clears stock, wears on reputation', cut: 0.25, lift: 1.15, brand: -4 },
   ],
+  // Strategic choices. cost for delivery is per online pair, for service per month.
+  delivery: [
+    { id: 'slow', name: 'Economy, 5 to 7 days', short: '5\u20137 days', cost: 48, sat: 0, note: 'Cheapest, but customers wait' },
+    { id: 'standard', name: 'Standard, 3 to 4 days', short: '3\u20134 days', cost: 65, sat: 12, note: 'What most shops offer' },
+    { id: 'express', name: 'Express, 1 to 2 days', short: '1\u20132 days', cost: 95, sat: 24, note: 'Costs more on every online pair' },
+  ],
+  service: [
+    { id: 'self', name: 'Help pages only', short: 'Help pages', people: 0, cost: 0, sat: 0, note: 'Customers find the answer themselves' },
+    { id: 'desk', name: 'Service desk', short: 'Service desk', people: 1, cost: 38000, sat: 12, note: 'One person answers questions and returns' },
+    { id: 'personal', name: 'Personal service', short: 'Personal', people: 3, cost: 114000, sat: 22, note: 'Three people, quick answers and size advice' },
+  ],
+  terms: [
+    { id: 'now', name: 'Pay on delivery', short: 'On delivery', months: 0, lift: 0.88, note: 'Cash at once, but shops order less' },
+    { id: '30', name: '30 days', short: '30 days', months: 1, lift: 1, note: 'What shops are used to' },
+    { id: '60', name: '60 days', short: '60 days', months: 2, lift: 1.08, note: 'Shops order more, your cash waits' },
+  ],
   line: { cost: 450000, capacity: 800, rent: 15000, life: 60 },
   worker: { wage: 40000, output: 250, name: 'production staff' },
   rep: { wage: 50000, retailers: 12 },
-  overhead: { rent: 40000, admin: 105000, perHead: 7000, freeHeads: 4 },
+  overhead: { people: 2, rent: 40000, admin: 105000, perHead: 7000, freeHeads: 4 },
   model: { cost: 240000, months: 3 },
 };

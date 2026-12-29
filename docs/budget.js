@@ -1,10 +1,11 @@
-// Budget and owners' requirements. Pure functions, no page code.
+// Budget and the owner's requirements. Pure functions, no page code.
 // The result is read in three levels, then tax:
 //   1 Sales                     sales minus material                      = gross profit
 //   2 Production and delivery   staff, lines, deliveries                  = profit after production
 //   3 Overhead and financing    marketing, salaries, office, interest     = profit before tax
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import { strategic } from './strategy.js';
 
 // How each budget line is planned: the year's sales, a share of sales, or an amount per month.
 export const LINES = {
@@ -14,7 +15,7 @@ export const LINES = {
   delivery: { name: 'Deliveries and returns', by: 'share', of: ['shipping'] },
   lines: { name: 'Production lines', by: 'month', of: ['lineRent', 'depreciation'] },
   ads: { name: 'Marketing', by: 'month', of: ['marketing'] },
-  team: { name: 'Sales team', by: 'month', of: ['salesStaff'] },
+  team: { name: 'Sales team and service', by: 'month', of: ['salesStaff', 'service'] },
   office: { name: 'Office and premises', by: 'month', of: ['admin', 'rent'] },
   other: { name: 'Design and other', by: 'month', of: ['design', 'other'] },
   interest: { name: 'Interest', by: 'month', of: ['interest'] },
@@ -24,7 +25,7 @@ export const LEVELS = [
   { id: 'l2', name: 'Production and delivery', result: 'Profit after production', margin: 'Margin after production', lines: ['staff', 'delivery', 'lines'], before: 'l1' },
   { id: 'l3', name: 'Overhead and financing', result: 'Profit before tax', margin: 'Margin before tax', lines: ['ads', 'team', 'office', 'other', 'interest'], before: 'l2' },
 ];
-// What the owners ask for at the start: margins in % of sales, growth in % from the year before.
+// What the owner requires at the start: margins in % of sales, growth in % from the year before.
 export const OWNERS = {
   easy: { l1: 70, l2: 40, l3: 4, growth: 5 },
   normal: { l1: 72, l2: 44, l3: 6, growth: 8 },
@@ -70,7 +71,7 @@ export function project(s) {
   let t = structuredClone(s); t.history = []; t.offer = null; t.accepted = false; t.reviews = []; t.budgets = {};
   const out = [], n = 12 - s.month % 12;
   for (let i = 0; i < n; i++) {
-    const d = E.demand(t); t.plan.make = Math.max(0, d.online + d.wholesale - t.units);
+    const d = E.demand(t); t.plan.make = Math.max(0, Math.round((d.online + d.wholesale) * (1 + t.strategy.buffer / 100)) - t.units);
     t.over = false; t = E.step(t, { noise: false }); out.push(actual(t.history[t.history.length - 1].pl));
   }
   return out;
@@ -107,17 +108,18 @@ function check(s, from, to, x) {
   const rows = LEVELS.map(L => ({ id: L.id, name: L.margin, value: margin(x[L.id], x.sales), want: s.want[L.id] }));
   const before = yearBefore(s, from, to);
   if (before) rows.push({ id: 'growth', name: 'Sales growth', value: margin(x.sales - before, before), want: s.want.growth });
+  rows.push(...strategic(s, from, to));
   rows.forEach(y => Object.assign(y, judge(y.value, y.want)));
   return { rows, met: rows.filter(y => y.state === 'met').length, of: rows.length };
 }
-/** The owners' verdict on a whole year. */
+/** The owner's verdict on a whole year. */
 export function review(s, m) {
   const from = m - m % 12, x = add(s.history.slice(from, m + 1).map(h => actual(h.pl)));
   return { year: E.yearOf(m), sales: x.sales, net: x.net, ...check(s, from, m, x) };
 }
 /** How the year stands so far. Null before the first closed month of the year. */
-export function standing(s, m = s.month - 1) {
-  if (m < 0 || (m === s.month - 1 && s.month % 12 === 0)) return null;
+export function standing(s, m = s.month % 12 ? s.month - 1 : -1) {
+  if (m < 0) return null;
   const from = m - m % 12;
   return check(s, from, m, add(s.history.slice(from, m + 1).map(h => actual(h.pl))));
 }
