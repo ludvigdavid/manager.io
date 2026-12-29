@@ -211,4 +211,6 @@ export function startSale(s) {
   const v = l[0]; v.sale = 2; v.moves = [{ m: s.month, icon: 'percent', text: 'Started a sale, 25% off for two months' }, ...v.moves].slice(0, 12);
   return info[v.id].name;
 }
+/** The effect each rival had on the player's orders, as an average over closed months. */
+export const pushed = list => { const l = list.filter(h => h.market?.parts); return l.length ? C.rivals.map(x => ({ id: x.id, name: x.name, effect: l.reduce((a, h) => a + (h.market.parts.find(p => p.id === x.id)?.effect || 0), 0) / l.length })) : []; };
 export { playerPull };

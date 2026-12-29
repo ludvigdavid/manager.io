@@ -32,27 +32,14 @@ export function apply(s, setup = {}) {
   const pos = pickOf(setup, 'position'), way = pickOf(setup, 'sales'), money = pickOf(setup, 'money'), v = VISIONS.find(x => x.id === setup.vision), workers = pos.workers + (way.extraWorkers || 0);
   s.vision = v?.id || null; s.setup = { position: pos.id, sales: way.id, money: money.id };
   Object.assign(s.plan, { quality: pos.quality, price: pos.price, channels: [...way.channels], workers, reps: way.reps });
-  Object.assign(s, { workers, reps: way.reps, retailers: way.retailers, awareness: way.awareness, brand: pos.brand, units: pos.units });
+  Object.assign(s, { workers, reps: way.reps, retailers: way.retailers, awareness: way.awareness, brand: pos.brand });
   s.strategy = { ...S.START, delivery: pos.delivery, terms: way.terms, ...(v?.strategy || {}) };
-  s.stockLabour = s.units * E.labour();
-  const b = s.b; b.loan = money.loan; b.cash += money.cash; b.inventory = s.units * E.unitCost(s);
-  b.capital = b.cash + b.inventory + b.equipment - b.loan;
-  const d = E.demand(s), need = Math.round(((d.online + d.wholesale) * (1 + s.strategy.buffer / 100) - s.units) / 10) * 10;
-  s.plan.make = Math.max(0, Math.min(E.capacity(s), need));
+  const b = s.b; b.loan = money.loan; b.cash += money.cash;
+  b.capital = b.cash + b.equipment - b.loan;
 }
 /** Required margins start a little under what the starting plan gives on the first two levels. The rest comes from the difficulty and the vision. */
 export function requirements(s) {
-  const t = B.total(s.budgets[1]), slack = { easy: 5, normal: 2, hard: 1 }[s.level], add = vision(s)?.want || {};
+  const t = B.add(B.project(s)), slack = { easy: 5, normal: 2, hard: 1 }[s.level], add = vision(s)?.want || {};
   s.want.l1 = Math.round(B.margin(t.l1, t.sales) - slack); s.want.l2 = Math.round(B.margin(t.l2, t.sales) - slack);
   for (const k in add) s.want[k] = Math.max(1, Math.min(99, s.want[k] + add[k]));
-}
-/** The first year with the starting plan and no chance: margin before tax, and the month cash runs out if nothing changes. */
-export function firstYear(s) {
-  let t = structuredClone(s), sales = 0, pretax = 0, short = null;
-  for (let i = 0; i < 12; i++) {
-    const d = E.demand(t); t.plan.make = Math.max(0, Math.round((d.online + d.wholesale) * (1 + t.strategy.buffer / 100)) - t.units);
-    t.over = false; t = E.step(t, { noise: false }); const h = t.history[t.history.length - 1];
-    sales += h.pl.revenue; pretax += h.pl.pretax; if (short === null && h.b.cash < 0) short = i;
-  }
-  return { sales, margin: B.margin(pretax, sales), short };
 }

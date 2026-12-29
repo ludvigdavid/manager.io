@@ -6,6 +6,7 @@
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import { strategic } from './strategy.js';
+import { fixedCosts } from './insights.js';
 
 // How each budget line is planned: the year's sales, a share of sales, or an amount per month.
 export const LINES = {
@@ -66,7 +67,7 @@ export function months(b) {
 }
 export const total = b => { const t = add(months(b)); delete t.m; return t; };
 
-/** Plays the rest of the year with today's plan, without chance, making what is likely to sell. */
+/** Plays the rest of the year with today's plan, without chance. Only used to set the first requirements of a new company, never shown. */
 export function project(s) {
   let t = structuredClone(s); t.history = []; t.offer = null; t.accepted = false; t.reviews = []; t.budgets = {};
   const out = [], n = 12 - s.month % 12;
@@ -76,13 +77,16 @@ export function project(s) {
   }
   return out;
 }
-/** Fills this year's budget from today's plan. Months that are already closed and covered count with their result. */
+/** A budget to start from, with facts only: last year's result when there is one, otherwise the fixed costs as they are today and what
+    material and delivery cost of an online sale. Then the sales are 0 until the player has made an estimate. */
 export function newBudget(s, start = s.month) {
-  const year = E.yearOf(s.month), old = s.budgets[year], from = old ? old.from : start;
-  const list = [...s.history.slice(from, s.month).map(h => actual(h.pl)), ...project(s)], t = add(list), n = list.length, plan = {};
+  const year = E.yearOf(s.month), old = s.budgets[year], from = old ? old.from : start, plan = {};
+  const past = from % 12 === 0 && s.history.length >= from && from >= 12 ? add(s.history.slice(from - 12, from).map(h => actual(h.pl))) : null;
+  const now = Object.fromEntries(fixedCosts(s)), get = (...k) => k.reduce((a, x) => a + (now[x] || 0), 0), price = E.shelfPrice(s);
+  const today = { staff: get('Production staff'), lines: get('Production lines, rent', 'Wear on equipment'), ads: get('Marketing'), team: get('Sales team', 'Customer service'), office: get('Office and management', 'Premises'), other: 0, interest: get('Interest'), material: E.materialCost(s) / price * 100, delivery: C.delivery.find(x => x.id === s.strategy.delivery).cost / price * 100 };
   for (const k of KEYS) {
     const by = LINES[k].by;
-    plan[k] = by === 'year' ? r(t[k] / 10000) * 10000 : by === 'share' ? r(margin(-t[k], t.sales) * 2) / 2 : Math.max(0, r(-t[k] / n / 1000)) * 1000;
+    plan[k] = by === 'year' ? (past ? r(past.sales / 10000) * 10000 : old?.plan.sales || 0) : by === 'share' ? r((past ? margin(-past[k], past.sales) : today[k]) * 2) / 2 : Math.max(0, r((past ? -past[k] / 12 : today[k]) / 1000)) * 1000;
   }
   s.budgets[year] = { year, from, ytd: old ? old.ytd : s.ytd, loss: old ? old.loss : s.loss, plan, auto: true };
   return s.budgets[year];

@@ -1,0 +1,88 @@
+// What isn't working, and why. Reads only months that are closed: nothing here looks ahead or tells the player what to choose.
+// Each finding has the business logic in words, the figures behind it, and the decisions it hangs on. Pure functions, no page code.
+import { COMPANY as C } from './company.js';
+import * as E from './engine.js';
+import * as B from './budget.js';
+import * as M from './rivals.js';
+
+const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pct = v => v.toFixed(1).replace('-', '\u2212') + '%', pairs = n => `${E.fmt(n)} pairs`;
+
+/** What must be paid this month whatever is made or sold, with today's staff, lines and campaigns. */
+export function fixedCosts(s) {
+  const ads = C.channels.filter(c => s.plan.channels.includes(c.id)).reduce((a, c) => a + c.cost, 0), service = C.service.find(x => x.id === s.strategy.service).cost;
+  return [
+    ['Production staff', s.workers * C.worker.wage], ['Production lines, rent', s.lines * C.line.rent], ['Sales team', s.reps * C.rep.wage], ['Customer service', service], ['Marketing', ads],
+    ['Office and management', E.adminCost(s)], ['Premises', C.overhead.rent], ['New model', s.model || s.plan.model ? r(C.model.cost / C.model.months) : 0],
+    ['Interest', r(s.b.loan * E.loanRate(s.b) / 12)], ['Wear on equipment', s.lineAssets.reduce((a, x) => a + Math.min(x.left, x.monthly), 0)],
+  ].filter(x => x[1]);
+}
+
+/** Findings for one or several closed months, the ones that cost most first. */
+export function findings(s, n = 1) {
+  const list = s.history.slice(-n); if (!list.length) return [];
+  const h = list[list.length - 1], at = s.history.length - list.length, prev = s.history[at - 1], out = [], many = list.length > 1, each = many ? ' a month' : '';
+  const sum = k => list.reduce((a, x) => a + x.pl[k], 0), tot = k => list.reduce((a, x) => a + x[k], 0), per = v => r(v / list.length);
+  const add = (id, weight, title, text, figures, links) => out.push({ id, weight, title, text, figures, links });
+  const rev = sum('revenue'), sold = tot('sold'), direct = -sum('material') - sum('shipping'), pre = sum('pretax'), fixed = rev - direct - pre, left = sold ? (rev - direct) / sold : 0, wanted = tot('want'), missed = tot('missed');
+
+  if (h.b.cash < 0) add('overdraft', 1e9, 'You are living on the overdraft', `The account is ${kr(-h.b.cash)} below zero. It costs ${E.OVERDRAFT_RATE * 100}% a year, and at ${kr(E.LEVELS[s.level].overdraft)} the bank says stop. A company fails when it can't pay, even if it makes a profit.`, [['Cash', kr(h.b.cash)], ['Owed by shops', kr(h.b.receivables)], ['Tied up in stock', kr(h.b.inventory)], ['Bills to pay', kr(h.b.payables)]], ['loan', 'terms', 'make']);
+
+  if (pre < 0 && sold && left <= 0) add('pair', -pre * 2, 'You lose money on every pair', `A pair brought in ${kr(rev / sold)} on average, but material and delivery cost ${kr(direct / sold)}. Selling more makes the loss bigger.`, [['Sales per pair', kr(rev / sold)], ['Material and delivery per pair', kr(direct / sold)], ['Left per pair', kr(left)]], ['price', 'quality', 'delivery', 'promo']);
+  else if (pre < 0) add('breakeven', -pre * 1.5, sold ? 'Sales don\u2019t cover the fixed costs' : 'You had no shoes to sell', sold ? `Each pair left ${kr(left)} after material and delivery. The fixed costs were ${kr(per(fixed))}${each}, so it took ${pairs(Math.ceil(fixed / left / list.length))}${each} to break even. You sold ${E.fmt(per(sold))}. Either more pairs, more left on each pair, or lower fixed costs closes the gap.` : `The fixed costs of ${kr(per(fixed))}${each} are there also when nothing is sold. ${pairs(wanted)} were ordered, but the shelves were empty.`, [['Left per pair', kr(left)], ['Fixed costs' + each, kr(per(fixed))], ['Break-even', sold ? pairs(Math.ceil(fixed / left / list.length)) : '\u2013'], ['Sold' + each, pairs(per(sold))]], ['price', 'channels', 'workers', 'reps']);
+
+  const wages = tot('workers') * C.worker.wage, idle = -sum('idle');
+  if (wages && idle > wages * 0.2) add('idle', idle, 'You pay for work that isn\u2019t done', `The production staff could make ${pairs(per(tot('workers') * C.worker.output))}${each}, and made ${E.fmt(per(tot('made')))}. Wages are the same either way, so ${kr(idle)} went to idle time.`, [['Room with this staff' + each, pairs(per(tot('workers') * C.worker.output))], ['Made' + each, pairs(per(tot('made')))], ['Idle time', kr(idle)]], ['make', 'workers']);
+
+  if (missed > wanted * 0.05 && missed > 15) {
+    const staff = h.workers * C.worker.output, room = h.lines * C.line.capacity, cap = Math.min(staff, room);
+    const why = h.made < cap * 0.95 ? `In ${E.monthName(h.m)} you made ${E.fmt(h.made)}, with staff and lines for ${E.fmt(cap)}.` : staff < room ? `The staff was the limit in ${E.monthName(h.m)}: ${h.workers} people make ${pairs(staff)}, while the lines have room for ${E.fmt(room)}.` : `The lines were the limit in ${E.monthName(h.m)}: ${pairs(room)} at most.`;
+    add('missed', Math.max(0, missed * left) + 5000, 'Orders you couldn\u2019t deliver', `${pairs(wanted)} were ordered and ${E.fmt(sold)} delivered. ${left > 0 ? `With ${kr(left)} left on a pair, that is about ${kr(r(missed * left / 1000) * 1000)} you didn\u2019t earn. ` : ''}${why}${list.every(x => x.missed > x.want * 0.15) && h.fair > 2 ? ' The price was also low compared with what customers were ready to pay.' : ''}`, [['Ordered', pairs(wanted)], ['Delivered', pairs(sold)], ['Lost orders', pairs(missed)], ['Left per pair', kr(left)]], ['make', 'workers', 'lines', 'price']);
+  }
+  const usual = wanted / list.length;
+  if (h.units > usual && h.units > 150) add('stock', h.b.inventory * 0.3, 'Money is standing on the shelf', `${pairs(h.units)} were left in stock, as much as ${usual ? `${(h.units / usual).toFixed(1)} months of orders` : 'you could sell in months'}. ${kr(h.b.inventory)} has been spent on shoes that nobody has paid for yet.`, [['In stock', pairs(h.units)], ['Orders' + each, pairs(per(wanted))], ['Value of the stock', kr(h.b.inventory)]], ['make', 'promo', 'channels']);
+
+  if (h.fair <= -4) { const near = s.rivals.list.filter(v => !v.closed && v.quality === h.quality).map(v => [M.about(v).name, kr(M.shelf(v))]); add('price', rev * 0.12, 'The price is high for what you offer', `A customer weighs the price against material and reputation. ${kr(h.price)} is more than most expect for a ${C.qualities.find(q => q.id === h.quality).name.toLowerCase()} shoe from a brand with a reputation of ${h.brand}. That costs both orders and satisfaction.`, [['Your price', kr(h.price)], ['Your reputation', h.brand], ...near], ['price', 'quality', 'promo']); }
+
+  const ads = -sum('marketing');
+  if (ads > rev * 0.14 && rev) add('ads', ads * 0.4, 'Marketing takes a large part of sales', `Of every 100 kr you sold for, ${r(ads / rev * 100)} kr went to marketing. ${prev ? `${h.aware} of 100 people know the brand, compared with ${prev.aware} before. ` : ''}Marketing pays when the extra pairs leave more than the campaign costs.`, [['Marketing', kr(ads)], ['Share of sales', pct(ads / rev * 100)], ...(left > 0 ? [['Pairs needed to pay for it', pairs(Math.ceil(ads / left))]] : []), ['Know the brand', `${h.aware} of 100`]], ['channels']);
+
+  const team = -sum('salesStaff'), shopPairs = sold - tot('online'), shops = sum('wholesale') + (sold ? sum('material') * shopPairs / sold : 0);
+  if (sold && team > shops) add('team', team - shops, 'The sales team costs more than the shops bring in', `After material, sales to shops left ${kr(shops)}. The team that looks after them cost ${kr(team)}. ${missed > wanted * 0.05 ? 'Online customers are served first, so the shops went without when the stock ran out. ' : ''}New shops take time to win, but each salesperson has to be paid by the shops they serve.`, [['Sales to shops', kr(sum('wholesale'))], ['Left after material', kr(shops)], ['Sales team', kr(team)]], ['reps', 'price', 'terms']);
+
+  if (!many && prev && h.promo && h.promo !== 'none' && prev.promo === 'none' && h.online) {
+    const unit = x => -(x.pl.material / Math.max(1, x.sold)) - x.pl.shipping / Math.max(1, x.online), now = h.pl.online - h.online * unit(h), season = C.season[h.m % 12] / C.season[prev.m % 12], then = (prev.pl.online - prev.online * unit(prev)) * season, gave = h.online * h.price - h.pl.online;
+    if (now < then) add('promo', then - now + gave * 0.2, 'The promotion didn\u2019t pay for itself', `The discount gave away ${kr(gave)}. You sold ${pairs(h.online)} online, compared with ${E.fmt(prev.online)} the month before, and what was left after material and delivery was ${kr(now)}. The month before, adjusted for the season, it was ${kr(then)}.`, [['Given away', kr(gave)], ['Left online with the promotion', kr(now)], ['Left the month before, in season', kr(then)]], ['promo', 'price']);
+  }
+  const hit = list.filter(x => x.market?.factor), f = hit.length ? hit.reduce((a, x) => a + x.market.factor, 0) / hit.length : 1;
+  if (f < 0.955) { const who = M.pushed(hit).sort((a, b) => a.effect - b.effect).filter(x => x.effect < -0.3).slice(0, 3); add('rivals', rev * (1 - f) * 0.6, 'Competitors took customers from you', `They took about ${r((1 - f) * 100)}% of the orders you would have had in a normal market${who[0] ? `, ${who[0].name} most of all` : ''}. Customers compare price, quality, reputation and how new the model is.`, who.map(x => [x.name, pct(x.effect)]), ['price', 'quality', 'channels', 'model']); }
+
+  if (h.fresh < 0.87 && !s.model) add('model', rev * (1 - h.fresh) * 0.4, 'The model is getting old', `Interest in it is about ${r((1 - h.fresh) * 100)}% lower than when a model is new. With the same price and marketing you get fewer orders each month.`, [['Interest compared with new', pct(h.fresh * 100)], ['Orders' + each, pairs(per(wanted))]], ['model', 'price']);
+
+  if (h.sat < s.want.satisfaction - 2 && h.parts) {
+    const best = { 'Delivery time': 24, 'Customer service': 22, 'Quality of the shoes': 14, 'Price compared with what feels fair': 5, 'Orders not delivered': 0 }, p = h.parts.filter(x => x[0] in best).sort((a, b) => (a[1] - best[a[0]]) - (b[1] - best[b[0]]));
+    add('sat', 14000 + (s.want.satisfaction - h.sat) * 400, 'Customers are less satisfied than you want', `Satisfaction is ${r(h.sat)} and your target is ${s.want.satisfaction}. ${p[0][0]} held it back most. Unhappy customers don\u2019t come back, so each new order has to be bought with marketing.`, h.parts.map(x => [x[0], (x[1] > 0 ? '+' : '') + E.fmt(x[1])]), ['delivery', 'service', 'quality', 'price']);
+  }
+  const interest = -sum('interest'), before = pre + interest;
+  if (interest > 5000 * list.length && interest > before * 0.25) add('interest', interest, 'The bank takes a large part of the profit', before > 0 ? `Before interest you earned ${kr(before)}, and ${kr(interest)} of it went to the bank. Borrowed money only helps if it earns more than it costs.` : `The business didn\u2019t earn anything before interest, and the loans cost another ${kr(interest)}. Borrowed money only helps if it earns more than it costs.`, [['Profit before interest', kr(before)], ['Interest', kr(interest)], ['Loan', kr(h.b.loan)]], ['loan', 'dividend']);
+
+  const net = sum('net'), cash = h.b.cash - list[0].open.cash;
+  if (net > 0 && cash < 0) { const why = E.bridge(many ? E.sum(list) : h).slice(1).filter(x => x[1] < 0).sort((a, b) => a[1] - b[1]); add('cash', Math.min(-cash, 60000) * 0.6, 'A profit, but less money in the bank', `You earned ${kr(net)}, yet cash fell by ${kr(-cash)}. Profit is counted when you sell, cash when somebody pays. The largest reason: ${why[0][0].toLowerCase()}.`, why.slice(0, 4).map(x => [x[0], kr(x[1])]), ['terms', 'make', 'loan']); }
+
+  const g = B.follow(s, h.m - h.m % 12, h.m);
+  if (g && g.budget.sales && g.to - g.from > 1) { const gap = B.margin(g.actual.sales - g.budget.sales, g.budget.sales); if (gap < -8) add('budget', 16000, 'Sales are below your own budget', `So far this year you have sold for ${kr(g.actual.sales)}. Your budget said ${kr(g.budget.sales)}, so you are ${pct(-gap)} behind. The costs you planned were based on that higher figure.`, [['Sales', kr(g.actual.sales)], ['Budget', kr(g.budget.sales)], ['Profit before tax', kr(g.actual.l3)], ['Budget', kr(g.budget.l3)]], ['budget', 'price', 'channels']); }
+  return out.sort((a, b) => b.weight - a.weight);
+}
+
+/** What does work, from the same months. */
+export function works(s, n = 1) {
+  const list = s.history.slice(-n); if (!list.length) return [];
+  const x = B.add(list.map(h => B.actual(h.pl))), h = list[list.length - 1], out = [], got = id => B.margin(x[id], x.sales), prev = s.history[s.history.length - list.length - 1];
+  if (x.sales && got('l3') >= s.want.l3) out.push(['Profitable enough', `The margin before tax was ${pct(got('l3'))}. You require ${s.want.l3}%.`]);
+  else if (x.sales && got('l1') >= s.want.l1) out.push(['A good margin on each pair', `The gross margin was ${pct(got('l1'))}. You require ${s.want.l1}%, so price and material fit together.`]);
+  const m = h.market, p = prev?.market, share = y => y.pl.revenue / y.market.all * 100;
+  if (m?.all && p?.all && share(h) > share(prev) + 0.5) out.push(['You are taking market share', `${pct(share(h))} of the sales in the market, up from ${pct(share(prev))}.`]);
+  const want = list.reduce((a, y) => a + y.want, 0), missed = list.reduce((a, y) => a + y.missed, 0);
+  if (want && missed <= want * 0.02) out.push(['Customers got their shoes', `${pct((want - missed) / want * 100)} of the orders were delivered.`]);
+  if (h.sat >= s.want.satisfaction) out.push(['Satisfied customers', `Satisfaction is ${r(h.sat)}, and your target is ${s.want.satisfaction}.`]);
+  return out;
+}

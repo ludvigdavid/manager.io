@@ -58,9 +58,9 @@ export const COMPANY = {
   // Choices when the company is started
   setup: {
     position: [
-      { id: 'low', icon: 'tag', name: 'Low price', idea: 'affordable', note: 'Simple shoes that many can buy. Thin margins, so volume matters.', quality: 'basic', price: 790, delivery: 'slow', workers: 3, brand: 46, units: 560 },
-      { id: 'value', icon: 'layers', name: 'Good value', idea: 'good-value', note: 'Solid shoes at a normal price. Easy to adjust in either direction.', quality: 'standard', price: 990, delivery: 'standard', workers: 2, brand: 52, units: 420 },
-      { id: 'premium', icon: 'star', name: 'Premium', idea: 'premium', note: 'Full leather and a high price. Fewer buyers, and they expect quality.', quality: 'premium', price: 1450, delivery: 'standard', workers: 2, brand: 60, units: 260 },
+      { id: 'low', icon: 'tag', name: 'Low price', idea: 'affordable', note: 'Simple shoes that many can buy. Thin margins, so volume matters.', quality: 'basic', price: 790, delivery: 'slow', workers: 3, brand: 46 },
+      { id: 'value', icon: 'layers', name: 'Good value', idea: 'good-value', note: 'Solid shoes at a normal price. Easy to adjust in either direction.', quality: 'standard', price: 990, delivery: 'standard', workers: 2, brand: 52 },
+      { id: 'premium', icon: 'star', name: 'Premium', idea: 'premium', note: 'Full leather and a high price. Fewer buyers, and they expect quality.', quality: 'premium', price: 1450, delivery: 'standard', workers: 2, brand: 60 },
     ],
     sales: [
       { id: 'online', icon: 'bag', name: 'Online only', idea: 'online', note: 'Full price and paid at once, but you must make yourself known.', reps: 0, retailers: 0, awareness: 50, channels: ['social'], terms: '30' },

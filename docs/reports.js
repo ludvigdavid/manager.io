@@ -23,11 +23,14 @@ export const TEXT = {
   admin: ['Office and management', 'Managing director, bookkeeping, systems. Grows when the team gets bigger than four.'],
   design: ['Product design', 'Work on a new model.'],
   other: ['Other', 'Notice pay, unpaid invoices and fees.'],
+  ebit: ['Operating profit', 'What the business itself earns, before the bank is paid.'],
   interest: ['Interest', 'On the loan and on any overdraft.'],
   pretax: ['Profit before tax', 'Level 3. What is left after overhead, salaries and the bank.'],
   tax: ['Tax', '20.6% of the profit for the year so far. It is paid in January.'],
   net: ['Net profit', 'What the company earned after everything.'],
-  cash: ['Cash', 'Money in the bank. If it falls below the overdraft limit, the company is bankrupt.'],
+  cash: ['Cash', 'Money in the bank. If the account is below zero it is an overdraft, and that is a debt.'],
+  fixedAssets: ['Total fixed assets', 'What the company keeps and uses for years.'],
+  currentAssets: ['Total current assets', 'What is expected to become cash within a year.'],
   receivables: ['Unpaid customer invoices', 'Sales to retailers that you have not been paid for yet.'],
   inventory: ['Stock', 'Finished pairs, valued at what they cost to make.'],
   equipment: ['Equipment', 'Production lines, at cost minus wear so far.'],
@@ -35,31 +38,57 @@ export const TEXT = {
   payables: ['Bills to suppliers', 'Material bought this month and paid for next month.'],
   taxDebt: ['Tax owed', 'Tax on profits so far this year, due in January.'],
   loan: ['Bank loan', 'What you still owe the bank.'],
+  overdraft: ['Overdraft', 'What the account is below zero. If it goes past the limit, the company is bankrupt.'],
+  longDebts: ['Total long-term liabilities', 'Debts that run for more than a year.'],
+  shortDebts: ['Total current liabilities', 'Debts that have to be paid within a year.'],
   capital: ['Invested by the owner', 'The money the company was started with.'],
+  earlier: ['Retained earnings', 'Profits and losses from earlier years, minus dividends.'],
+  yearNet: ['Net profit for the year', 'The same figure as at the bottom of the income statement, from January.'],
+  equity: ['Total equity', 'What belongs to you as the owner.'],
   retained: ['Profits kept', 'All profits and losses since the start, minus dividends.'],
-  debts: ['Total debts and equity', 'Where the money behind the assets came from. Always equal to total assets.'],
+  debts: ['Total equity and liabilities', 'Where the money behind the assets came from. Always equal to total assets.'],
   fromCustomers: ['Paid by customers', 'Online sales now, and retailers paying older invoices.'],
   toSuppliers: ['Paid to suppliers', 'Material, normally the month after you bought it.'],
   staff: ['Wages', 'Production, sales, customer service and notice pay.'],
   running: ['Rent, office and deliveries', 'Regular costs, paid the same month.'],
-  open: ['Cash at the start', ''], close: ['Cash at the end', 'The same figure as in the balance sheet.'],
+  wear: ['Wear on equipment', 'A cost in the income statement, but no money left the account. So it is added back.'],
+  before: ['Before changes in working capital', 'The cash the business itself brought in, before stock, invoices and supplier bills changed.'],
+  dInventory: ['Change in stock', 'Negative when more money is tied up in shoes.'],
+  dReceivables: ['Change in unpaid customer invoices', 'Negative when shops owe you more than before.'],
+  dPayables: ['Change in supplier bills', 'Positive when you have bought material that is paid next month.'],
+  operating: ['Cash flow from operating activities', 'What the business brings in or uses by itself.'],
+  investing: ['Cash flow from investing activities', 'Money put into equipment.'],
+  financing: ['Cash flow from financing activities', 'Money from and to the bank and the owner.'],
+  change: ['Change in cash', 'All three parts together.'],
+  open: ['Cash at the start', 'The same figure as at the end of the month before.'], close: ['Cash at the end', 'The same figure as in the balance sheet, where an overdraft is shown as a debt.'],
 };
-export const PLRows = [['online', 'wholesale', 'revenue', 'material', 'gross'], ['making', 'idle', 'shipping', 'lineRent', 'depreciation', 'contribution'], ['marketing', 'salesStaff', 'service', 'rent', 'admin', 'design', 'other', 'interest', 'pretax'], ['tax', 'net']];
+export const PLRows = [['online', 'wholesale', 'revenue', 'material', 'gross'], ['making', 'idle', 'shipping', 'lineRent', 'depreciation', 'contribution'], ['marketing', 'salesStaff', 'service', 'rent', 'admin', 'design', 'other', 'ebit', 'interest', 'pretax'], ['tax', 'net']];
 export const PLNames = [...LEVELS.map((l, i) => `${i + 1}. ${l.name}`), 'Tax and result'];
-export const PLSums = new Set(['revenue', 'gross', 'contribution', 'pretax', 'net', 'assets', 'debts', 'close']);
+export const PLSums = new Set(['revenue', 'gross', 'contribution', 'ebit', 'pretax', 'net', 'fixedAssets', 'currentAssets', 'assets', 'equity', 'longDebts', 'shortDebts', 'debts', 'before', 'operating', 'investing', 'financing', 'change', 'close']);
 const CFNames = { cf_marketing: 'Marketing', cf_interest: 'Interest', cf_tax: 'Tax', cf_equipment: 'Equipment bought', cf_loan: 'Loan taken or repaid', cf_dividend: 'Dividend to you' };
 export const nameOf = k => CFNames[k] || TEXT[k.replace('cf_', '')][0];
 export const textOf = k => ({ cf_dividend: 'Your share of last year\u2019s profit as owner, paid in January. It is not a cost, it comes out of equity.', cf_tax: 'Last year\u2019s tax, paid in January.', cf_equipment: 'Paid in full when you buy a line, even though the cost is spread over five years in the income statement.', cf_loan: 'New borrowing minus repayments. A loan is not income.', cf_marketing: 'Paid the same month.', cf_interest: 'Paid to the bank every month.' })[k] || TEXT[k.replace('cf_', '')][1];
-export const balanceRows = () => [['cash', 'receivables', 'inventory', 'equipment', 'assets'], ['payables', 'taxDebt', 'loan', 'capital', 'retained', 'debts']];
-export const cashRows = h => [['open'], ['cf_fromCustomers', 'cf_toSuppliers', 'cf_staff', 'cf_marketing', 'cf_running', 'cf_interest', 'cf_tax'], ['cf_equipment', 'cf_loan', 'cf_dividend'], ['close']];
-export function valueOf(h, k) {
-  if (k.startsWith('cf_')) return h.cf[k.slice(3)];
-  if (k in h.pl) return h.pl[k];
-  if (k === 'open') return h.open.cash; if (k === 'close') return h.b.cash;
-  if (k === 'assets') return h.b.cash + h.b.receivables + h.b.inventory + h.b.equipment;
-  if (k === 'debts') return h.b.payables + h.b.taxDebt + h.b.loan + h.b.capital + h.b.retained;
-  return h.b[k];
-}
+// The order of an annual report: fixed assets before current, cash last; equity, long-term and then current liabilities.
+export const balanceRows = [['equipment', 'fixedAssets'], ['inventory', 'receivables', 'cash', 'currentAssets'], ['assets'], ['capital', 'earlier', 'yearNet', 'equity'], ['loan', 'longDebts'], ['payables', 'taxDebt', 'overdraft', 'shortDebts'], ['debts']];
+/** Rows that are shown also when they are zero. */
+export const always = new Set(['open', 'pretax', 'equipment', 'inventory', 'receivables', 'cash', 'capital', 'yearNet', 'loan', 'payables', 'taxDebt']);
+export const balanceNames = ['Fixed assets', 'Current assets', null, 'Equity', 'Long-term liabilities', 'Current liabilities', null];
+export const cashRows = [['pretax', 'wear', 'cf_tax', 'before', 'dInventory', 'dReceivables', 'dPayables', 'operating'], ['cf_equipment', 'investing'], ['cf_loan', 'cf_dividend', 'financing'], ['change', 'open', 'close']];
+export const cashNames = ['Operating activities', 'Investing activities', 'Financing activities', 'Cash'];
+export const paidRows = [['cf_fromCustomers', 'cf_toSuppliers', 'cf_staff', 'cf_marketing', 'cf_running', 'cf_interest', 'cf_tax', 'operating']];
+const moved = (h, k) => h.b[k] - h.open[k];
+const MADE = {
+  cash: h => Math.max(0, h.b.cash), overdraft: h => Math.max(0, -h.b.cash),
+  fixedAssets: h => h.b.equipment, currentAssets: h => h.b.inventory + h.b.receivables + Math.max(0, h.b.cash), assets: h => MADE.fixedAssets(h) + MADE.currentAssets(h),
+  yearNet: h => h.yearNet || 0, earlier: h => h.b.retained - (h.yearNet || 0), equity: h => h.b.capital + h.b.retained,
+  longDebts: h => h.b.loan, shortDebts: h => h.b.payables + h.b.taxDebt + MADE.overdraft(h), debts: h => MADE.equity(h) + MADE.longDebts(h) + MADE.shortDebts(h),
+  wear: h => -h.pl.depreciation, before: h => h.pl.pretax - h.pl.depreciation + h.cf.tax, dInventory: h => -moved(h, 'inventory'), dReceivables: h => -moved(h, 'receivables'), dPayables: h => moved(h, 'payables'),
+  operating: h => MADE.before(h) + MADE.dInventory(h) + MADE.dReceivables(h) + MADE.dPayables(h), investing: h => h.cf.equipment, financing: h => h.cf.loan + h.cf.dividend,
+  change: h => MADE.operating(h) + MADE.investing(h) + MADE.financing(h), open: h => h.open.cash, close: h => h.b.cash,
+};
+export const valueOf = (h, k) => k.startsWith('cf_') ? h.cf[k.slice(3)] : k in MADE ? MADE[k](h) : k in h.pl ? h.pl[k] : h.b[k];
+/** A month together with the net profit of its year so far, which the balance sheet shows on its own line. */
+export const withYear = (h, history) => ({ ...h, yearNet: history.slice(h.m - h.m % 12, h.m + 1).reduce((a, x) => a + x.pl.net, 0) });
 export { bridge };
 /** One bridge line as a sentence, worded for its direction. */
 const WHY = {

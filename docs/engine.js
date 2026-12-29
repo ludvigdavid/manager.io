@@ -13,9 +13,9 @@ export const RUN_MONTHS = 36;
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 export const LEVELS = {
-  easy: { name: 'Relaxed', cash: 900000, demand: 1.1, overdraft: 500000 },
-  normal: { name: 'Normal', cash: 500000, demand: 0.92, overdraft: 300000 },
-  hard: { name: 'Tough', cash: 350000, demand: 0.86, overdraft: 150000 },
+  easy: { name: 'Relaxed', cash: 1000000, demand: 1.1, overdraft: 500000 },
+  normal: { name: 'Normal', cash: 600000, demand: 0.92, overdraft: 300000 },
+  hard: { name: 'Tough', cash: 450000, demand: 0.86, overdraft: 150000 },
 };
 
 const ASSETS = ['cash', 'receivables', 'inventory', 'equipment'];
@@ -42,19 +42,19 @@ function rnd(s) {
 
 export function newGame({ name = C.defaultName, owner = '', level = 'normal', seed = Date.now() | 0, setup } = {}) {
   const L = LEVELS[level];
-  const units = 420, unitCost = 405, equipment = 390000, loan = 400000;
-  const b = { cash: L.cash, receivables: 0, inventory: units * unitCost, equipment, payables: 0, taxDebt: 0, loan, retained: 0 };
-  b.capital = b.cash + b.inventory + b.equipment - b.loan;
+  const equipment = 390000, loan = 400000;
+  const b = { cash: L.cash, receivables: 0, inventory: 0, equipment, payables: 0, taxDebt: 0, loan, retained: 0 };
+  b.capital = b.cash + b.equipment - b.loan;
   const s = {
     v: SAVE_VERSION, name, level, seed, month: 0, over: false, finished: false,
-    b, units, lines: 1, lineAssets: [{ left: equipment, monthly: C.line.cost / C.line.life }],
+    b, units: 0, lines: 1, lineAssets: [{ left: equipment, monthly: C.line.cost / C.line.life }],
     workers: 2, reps: 1, retailers: 8, awareness: 42, brand: 52, fresh: 1, model: 0,
     due: [], // customer invoices: { in: months left, amount }
     loss: 0, ytd: 0, taxYtd: 0, taxDue: 0,
     materials: { factor: 1, months: 0 }, market: { factor: 1, months: 0 },
-    plan: { price: C.price.start, quality: 'standard', make: 400, workers: 2, reps: 1, lines: 0, promo: 'none', channels: ['social'], loan: 0, model: false },
+    plan: { price: C.price.start, quality: 'standard', make: 0, workers: 2, reps: 1, lines: 0, promo: 'none', channels: ['social'], loan: 0, model: false },
     offer: null, accepted: false, news: null, history: [],
-    stockLabour: units * labour(), // the part of the stock value that is staff time, the rest is material
+    stockLabour: 0, // the part of the stock value that is staff time, the rest is material
     want: { ...B.OWNERS[level], ...S.TARGETS[level] }, budgets: {}, reviews: [],
     owner, strategy: { ...S.START }, sat: 60, lastYear: 0, paidOut: 0, rivals: M.newMarket(seed),
   };
@@ -109,8 +109,8 @@ export const adminCost = s => C.overhead.admin + Math.max(0, s.workers + s.reps 
 /** Retailers a sales team can look after. The easy ones are won first, so each new person adds a little less. */
 export const retailerRoom = reps => r(C.rep.retailers * Math.pow(reps, 0.88));
 
-/** Equity as a share of all assets, in percent. */
-export const solidity = b => { const a = b.cash + b.receivables + b.inventory + b.equipment; return a > 0 ? clamp((b.capital + b.retained) / a * 100, -99, 100) : -99; };
+/** Equity as a share of all assets, in percent. An overdraft is a debt, not a negative asset. */
+export const solidity = b => { const a = Math.max(0, b.cash) + b.receivables + b.inventory + b.equipment; return a > 0 ? clamp((b.capital + b.retained) / a * 100, -99, 100) : -99; };
 /** The bank charges a strong company less. */
 export const loanRate = b => clamp(0.115 - 0.0008 * solidity(b), 0.05, 0.115);
 
@@ -182,9 +182,9 @@ const OFFERS = {
 };
 const NEWS = [
   { ok: s => s.materials.months === 0, run: s => { s.materials = { factor: 1.14, months: 4 }; return ['Leather prices are up', 'Materials cost 14% more for the next four months.']; } },
-  { ok: s => s.rivals.list.some(M.canSale), run: s => { const before = M.pressure(s).factor, name = M.startSale(s), n = r((1 - M.pressure(s).factor / before) * 100); return [`${name} started a sale`, `Their shoes are 25% cheaper for two months. ${n > 0 ? `Expect about ${n}% fewer orders.` : 'It should hardly affect you.'}`]; } },
-  { ok: s => s.market.months === 0, run: s => { s.market = { factor: 1.15, months: 2 }; return ['Retro sneakers are trending', 'Expect about 15% higher demand for two months.']; } },
-  { ok: () => true, run: s => { s.awareness = clamp(s.awareness + 14, 0, 100); return ['An artist wore your shoes', 'More people know the brand. Demand should follow this month.']; } },
+  { ok: s => s.rivals.list.some(M.canSale), run: s => { const name = M.startSale(s); return [`${name} started a sale`, `Their shoes are 25% cheaper for two months.`]; } },
+  { ok: s => s.market.months === 0, run: s => { s.market = { factor: 1.15, months: 2 }; return ['Retro sneakers are trending', 'Shoes like yours are in every magazine right now.']; } },
+  { ok: () => true, run: s => { s.awareness = clamp(s.awareness + 14, 0, 100); return ['An artist wore your shoes', 'More people have heard of the brand.']; } },
   { ok: s => s.b.receivables > 80000, run: (s, post) => { const loss = r(s.b.receivables * 0.25); return ['A retailer went bankrupt', `You will not be paid for ${fmt(loss)} kr of invoices.`, loss]; } },
 ];
 export const offerInfo = s => s.offer && { ...OFFERS[s.offer.id], body: OFFERS[s.offer.id].text(s.offer) };
@@ -232,7 +232,7 @@ export function step(old, { noise = true } = {}) {
     s.b.receivables -= loss; result('other', -loss);
   }
 
-  // Dividend to the owner in January, from last year's profit and never below the solidity target
+  // Dividend to the owner in January, from last year's profit
   if (s.month && s.month % 12 === 0) { const x = S.dividend(s); if (x) { s.b.retained -= x; cash('dividend', -x); s.paidOut += x; notes.push(`Paid ${fmt(x)} kr in dividend to you`); } }
 
   // 1. Bank
@@ -258,7 +258,7 @@ export function step(old, { noise = true } = {}) {
   s.units += made;
 
   // 4. Demand and sales
-  const pull = M.playerPull(s), mood = s.market.factor;
+  const push = M.pressure(s), pull = M.playerPull(s), mood = s.market.factor;
   const d = demand(s), shake = () => (noise ? 0.92 + rnd(s) * 0.16 : 1);
   const want = { online: r(d.online * shake()), wholesale: r(d.wholesale * shake()) };
   const sellable = s.units;
@@ -321,10 +321,11 @@ export function step(old, { noise = true } = {}) {
   const q = quality(s), p = promo(s);
   const fair = fairness(s, d);
   s.brand = clamp(s.brand + (q.target + fair - s.brand) * 0.07 + ch.reduce((a, c) => a + c.brand, 0) * (1 - s.brand / 110) + p.brand - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 5, 100);
+  const parts = S.satisfactionParts(s, fair, missed / Math.max(1, sold + missed));
   s.sat = clamp(s.sat + (S.satisfactionPull(s, fair, missed / Math.max(1, sold + missed)) - s.sat) * 0.25, 0, 100);
   s.brand = clamp(s.brand + (s.sat - 60) * 0.02, 5, 100);
   s.awareness = clamp(d.aware * 0.85, 5, 100);
-  s.fresh = Math.max(0.6, s.fresh - 0.012);
+  const was = s.fresh; s.fresh = Math.max(0.6, s.fresh - 0.012);
   if (s.model && --s.model === 0) { s.fresh = 1.12; if (s.held) s.held.until = 0; notes.push('The new model is ready and goes on sale next month, so you can set a new price'); }
   const room = retailerRoom(s.reps);
   const unhappy = want.wholesale ? (want.wholesale - wholesale) / want.wholesale : 0;
@@ -336,6 +337,7 @@ export function step(old, { noise = true } = {}) {
   s.history.push({
     m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made, missed, units: s.units, use: share,
     price: plan.price, brand: r(s.brand), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, reps: s.reps, lines: s.lines, notes, value: 0,
+    fair: r(fair * 10) / 10, parts, promo: plan.promo, quality: plan.quality, fresh: was,
   });
   s.history[s.history.length - 1].value = valuation(s);
 
@@ -349,7 +351,7 @@ export function step(old, { noise = true } = {}) {
   if (noise) {
     M.play(s.rivals, s, { month: s.month, mood, pull, price: shelfPrice(old), quality: plan.quality, ads: ch.reduce((a, c) => a + c.cost, 0) });
     const rev = s.rivals.list.map(v => { const x = v.hist[v.hist.length - 1]; return x?.m === s.month ? x.rev : 0; });
-    s.history[s.history.length - 1].market = { all: rev.reduce((a, x) => a + x, pl.revenue), rank: 1 + rev.filter(x => x > pl.revenue).length };
+    s.history[s.history.length - 1].market = { all: rev.reduce((a, x) => a + x, pl.revenue), rank: 1 + rev.filter(x => x > pl.revenue).length, factor: push.factor, parts: push.parts };
   }
   s.month++;
   s.workers = plan.workers; s.reps = plan.reps; s.lines += s.newLines || 0; s.newLines = 0;
@@ -374,6 +376,7 @@ function surprise(s) {
   if (s.offer) s.lastOffer = s.offer.id;
 }
 
+/** The coming month without chance. Used in tests and by the test players only, never shown. */
 export const forecast = s => { const h = step(s, { noise: false }).history; return h[h.length - 1]; };
 export const balances = b => ASSETS.reduce((a, k) => a + b[k], 0) === DEBTS.reduce((a, k) => a + b[k], 0);
 
