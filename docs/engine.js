@@ -3,8 +3,9 @@
 import { COMPANY as C } from './company.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
+import * as Setup from './setup.js';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const TAX = 0.206;
 export const OVERDRAFT_RATE = 0.18;
 export const RUN_MONTHS = 36;
@@ -38,7 +39,7 @@ function rnd(s) {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-export function newGame({ name = C.defaultName, level = 'normal', seed = Date.now() | 0 } = {}) {
+export function newGame({ name = C.defaultName, owner = '', level = 'normal', seed = Date.now() | 0, setup } = {}) {
   const L = LEVELS[level];
   const units = 420, unitCost = 405, equipment = 390000, loan = 400000;
   const b = { cash: L.cash, receivables: 0, inventory: units * unitCost, equipment, payables: 0, taxDebt: 0, loan, retained: 0 };
@@ -54,9 +55,11 @@ export function newGame({ name = C.defaultName, level = 'normal', seed = Date.no
     offer: null, accepted: false, news: null, history: [],
     stockLabour: units * labour(), // the part of the stock value that is staff time, the rest is material
     want: { ...B.OWNERS[level], ...S.TARGETS[level] }, budgets: {}, reviews: [],
-    owner: '', strategy: { ...S.START }, sat: 60, lastYear: 0, paidOut: 0,
+    owner, strategy: { ...S.START }, sat: 60, lastYear: 0, paidOut: 0,
   };
+  Setup.apply(s, setup);
   B.newBudget(s);
+  Setup.requirements(s);
   return s;
 }
 
@@ -77,6 +80,7 @@ export function upgrade(s) {
     for (const h of s.history) { h.pl.service = 0; h.cf.dividend = 0; h.sat = 60; h.want = h.sold + h.missed; }
     s.v = 3;
   }
+  if (s?.v === 3) { s.vision = null; s.setup = null; s.v = 4; } // 0.4: no vision
   return s?.v === SAVE_VERSION ? s : null;
 }
 /** Results per level. The three levels are the same in the reports and in the budget. */

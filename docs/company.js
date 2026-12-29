@@ -43,4 +43,23 @@ export const COMPANY = {
   rep: { wage: 50000, retailers: 12 },
   overhead: { people: 2, rent: 40000, admin: 105000, perHead: 7000, freeHeads: 4 },
   model: { cost: 240000, months: 3 },
+  // Choices when the company is started
+  setup: {
+    position: [
+      { id: 'low', icon: 'tag', name: 'Low price', idea: 'affordable', note: 'Simple shoes that many can buy. Thin margins, so volume matters.', quality: 'basic', price: 790, delivery: 'slow', workers: 3, brand: 46, units: 560 },
+      { id: 'value', icon: 'layers', name: 'Good value', idea: 'good-value', note: 'Solid shoes at a normal price. Easy to adjust in either direction.', quality: 'standard', price: 990, delivery: 'standard', workers: 2, brand: 52, units: 420 },
+      { id: 'premium', icon: 'star', name: 'Premium', idea: 'premium', note: 'Full leather and a high price. Fewer buyers, and they expect quality.', quality: 'premium', price: 1450, delivery: 'standard', workers: 2, brand: 60, units: 260 },
+    ],
+    sales: [
+      { id: 'online', icon: 'bag', name: 'Online only', idea: 'online', note: 'Full price and paid at once, but you must make yourself known.', reps: 0, retailers: 0, awareness: 50, channels: ['social'], terms: '30' },
+      { id: 'both', icon: 'horn', name: 'Online and shops', idea: 'online and in shops', note: 'Two legs to stand on, with one salesperson from the start.', reps: 1, retailers: 8, awareness: 42, channels: ['social'], terms: '30' },
+      { id: 'shops', icon: 'store', name: 'Mostly shops', idea: 'mostly in shops', note: 'Large orders at a lower price, paid after 30 days.', reps: 1, retailers: 18, awareness: 44, channels: ['social'], terms: '30', extraWorkers: 1 },
+    ],
+    // cash is added to what the difficulty gives
+    money: [
+      { id: 'own', icon: 'person', name: 'Your own money', idea: 'your own money', note: 'No loan and no interest, but less cash to start with.', loan: 0, cash: -150000 },
+      { id: 'mix', icon: 'coins', name: 'Own money and a loan', idea: 'your own money and a loan', note: 'A normal loan and room to breathe.', loan: 400000, cash: 0 },
+      { id: 'bank', icon: 'bank', name: 'Mostly borrowed', idea: 'mostly borrowed money', note: 'More cash to grow with, higher interest and lower solidity.', loan: 800000, cash: 300000 },
+    ],
+  },
 };
