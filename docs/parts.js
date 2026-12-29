@@ -1,0 +1,58 @@
+// Small building blocks shared by the views.
+export const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const I = {
+  home: '<path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
+  plan: '<path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/>',
+  doc: '<rect x="5" y="3.5" width="14" height="17" rx="2.5"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/>',
+  flag: '<circle cx="12" cy="12" r="8.5"/><path d="m8.3 12.3 2.6 2.6 4.9-5.3"/>',
+  gear: '<path d="M12 2.8l1.3.1.6 2.4 1.7.7 2.1-1.3 1.8 1.8-1.3 2.1.7 1.7 2.4.6v2.4l-2.4.6-.7 1.7 1.3 2.1-1.8 1.8-2.1-1.3-1.7.7-.6 2.4h-2.6l-.6-2.4-1.7-.7-2.1 1.3-1.8-1.8 1.3-2.1-.7-1.7-2.4-.6v-2.4l2.4-.6.7-1.7-1.3-2.1 1.8-1.8 2.1 1.3 1.7-.7.6-2.4z"/><circle cx="12" cy="12.1" r="3"/>',
+  tag: '<path d="M4 5.5V11l8.6 8.6a1.5 1.5 0 0 0 2.1 0l4.9-4.9a1.5 1.5 0 0 0 0-2.1L11 4H5.500A1.500 1.500 0 0 0 4 5.500z"/><circle cx="8.300" cy="8.300" r="1"/>',
+  layers: '<path d="m12 4 8.500 4.500L12 13 3.500 8.500zM3.500 12.500 12 17l8.500-4.500M3.500 16.300 12 20.800l8.500-4.500"/>',
+  pen: '<path d="m4 20 1-4.500L16 4.500a1.800 1.800 0 0 1 2.500 0l1 1a1.800 1.800 0 0 1 0 2.500L8.500 19zM14 6.500 17.500 10"/>',
+  factory: '<path d="M3.500 20V9.500l5.500 3.500V9.500l5.500 3.500V4.500h5V20zM8 16.500h0M12 16.500h0M16 16.500h0"/>',
+  people: '<circle cx="9" cy="8.500" r="3.200"/><path d="M3.500 19c.3-3.200 2.500-5 5.500-5s5.200 1.800 5.500 5M15.500 5.700a3 3 0 0 1 0 5.600M17 14.300c2 .5 3.300 2.100 3.500 4.700"/>',
+  box: '<path d="M4 7.500 12 3.500l8 4v9l-8 4-8-4zM4 7.500l8 4 8-4M12 11.500v9"/>',
+  horn: '<path d="M4 10v4h3l9 4.500v-13L7 10zM19 9.500c1 1.500 1 3.500 0 5M8 14.500l1.500 5"/>',
+  percent: '<path d="M18 6 6 18"/><circle cx="7.500" cy="7.500" r="2.500"/><circle cx="16.500" cy="16.500" r="2.500"/>',
+  store: '<path d="M4.500 10.500V20h15v-9.500M3.500 8 5.500 4h13l2 4c0 1.500-1.200 2.500-2.800 2.500S14.900 9.500 14.900 8c0 1.500-1.300 2.500-2.900 2.500S9.100 9.500 9.100 8c0 1.500-1.200 2.500-2.800 2.500S3.500 9.500 3.500 8zM10 20v-5h4v5"/>',
+  bank: '<path d="M4 9.500 12 4l8 5.500zM6 10v7M10 10v7M14 10v7M18 10v7M4 20h16"/>',
+  star: '<path d="m12 4 2.400 5 5.500.700-4 3.800 1 5.500-4.900-2.700L7.100 19l1-5.500-4-3.800 5.500-.700z"/>',
+  bag: '<path d="M5.500 8h13l1 12h-15zM9 10.500V7a3 3 0 0 1 6 0v3.500"/>',
+  gauge: '<path d="M4.500 17.500a8.500 8.500 0 1 1 15 0M12 14l3.500-4.500"/><circle cx="12" cy="14.500" r="1.200"/>',
+  go: '<path d="m9 5 7 7-7 7"/>', back: '<path d="m15 5-7 7 7 7"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+};
+export const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+export const ck = (c = '') => `<svg class="ck ${c}" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.500"/><path d="m7.800 13.400 3.600 3.600 7-7.600"/></svg>`;
+export const short = n => { const a = Math.abs(n), m = n < 0 ? '\u2212' : ''; return m + (a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M' : a >= 1000 ? Math.round(a / 1000) + 'k' : Math.round(a)); };
+export const seg = (id, opts, now, label) => `<div class="seg" role="group" aria-label="${label}" style="--n:${opts.length};--i:${Math.max(0, opts.findIndex(o => o[0] === now))}">${opts.map(o => `<button data-a="seg" data-id="${id}" data-v="${o[0]}" aria-pressed="${o[0] === now}">${o[1]}</button>`).join('')}</div>`;
+
+/** Draws one series into el. Bars for amounts per month, a line for levels. onPick gets an index, or null when the finger leaves. */
+export function chart(el, { type, data, label, onPick }) {
+  const W = el.clientWidth || 320, H = 150, right = 44, base = H - 22;
+  const ys = data.map(d => d.y); let lo = Math.min(0, ...ys), hi = Math.max(0, ...ys);
+  if (type === 'line') { lo = Math.min(...ys); hi = Math.max(...ys); if (lo > 0) lo = Math.max(0, lo - (hi - lo) * 0.35); }
+  if (hi === lo) hi = lo + Math.max(1, Math.abs(lo) * 0.2);
+  const y = v => 8 + (hi - v) / (hi - lo) * (base - 14), w = (W - right) / Math.max(data.length, 6);
+  const x = i => type === 'line' ? 6 + (data.length > 1 ? i * (W - right - 14) / (data.length - 1) : 0) : i * w + w / 2;
+  const ticks = lo < 0 && hi > 0 ? [hi, 0, lo] : [hi, lo];
+  const spaced = ticks.filter((t, i) => !i || t === 0 || Math.abs(y(t) - y(0)) > 15 || !ticks.includes(0));
+  let g = spaced.map(t => `<path d="M0 ${y(t)}H${W - right}" stroke="var(--line)"/><text x="${W}" y="${y(t) + 4}" text-anchor="end">${short(t)}</text>`).join('');
+  if (type === 'line') {
+    const p = data.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(d.y).toFixed(1)}`).join('');
+    const n = data.length - 1;
+    g += `<path d="${p}L${x(n)} ${base}L${x(0)} ${base}Z" fill="var(--accent)" opacity=".1"/><path d="${p}" fill="none" stroke="var(--accent)" stroke-width="2.500" stroke-linejoin="round" stroke-linecap="round"/><g class="dot"><circle r="5" fill="var(--accent)" stroke="var(--panel)" stroke-width="2"/></g>`;
+  } else g += data.map((d, i) => { const bw = Math.min(24, w - 4), a = y(Math.max(0, d.y)), h = Math.max(1.500, Math.abs(y(d.y) - y(0))); const q = Math.min(4, h, bw / 2), l = x(i) - bw / 2, r = l + bw;
+    return `<path class="bar" d="${d.y >= 0 ? `M${l} ${a + h}V${a + q}Q${l} ${a} ${l + q} ${a}H${r - q}Q${r} ${a} ${r} ${a + q}V${a + h}Z` : `M${l} ${a}V${a + h - q}Q${l} ${a + h} ${l + q} ${a + h}H${r - q}Q${r} ${a + h} ${r} ${a + h - q}V${a}Z`}" fill="var(--${d.y < 0 ? 'neg' : 'accent'})"/>`; }).join('');
+  const every = Math.ceil(data.length * 34 / (W - right));
+  g += data.map((d, i) => (data.length - 1 - i) % every ? '' : `<text x="${x(i)}" y="${H - 3}" text-anchor="${type === 'line' && i === 0 ? 'start' : 'middle'}">${d.x}</text>`).join('');
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}</svg>`;
+  el.tabIndex = 0; el.setAttribute('role', 'img'); el.setAttribute('aria-label', label + ': ' + data.map(d => d.x + ' ' + Math.round(d.y)).join(', '));
+  let cur = data.length - 1;
+  const mark = i => { const on = i !== null; cur = on ? i : data.length - 1;
+    el.querySelector('.dot')?.setAttribute('transform', `translate(${x(cur)} ${y(data[cur].y)})`);
+    el.querySelectorAll('.bar').forEach((b, k) => { b.style.opacity = !on || k === i ? 1 : 0.35; }); onPick?.(i); };
+  const at = e => { const px = (e.clientX - el.getBoundingClientRect().left); let b = 0; data.forEach((_, i) => { if (Math.abs(x(i) - px) < Math.abs(x(b) - px)) b = i; }); mark(b); };
+  el.onpointerdown = el.onpointermove = at; el.onpointerleave = el.onpointercancel = () => mark(null);
+  el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); mark(Math.min(data.length - 1, Math.max(0, cur + d))); } };
+  el.onblur = () => mark(null); mark(null);
+}

@@ -1,0 +1,18 @@
+# Manager
+
+A business simulation for the phone. You run a small sneaker company one month at a time, and every choice shows up in a linked income statement, balance sheet and cash flow. No build step, no dependencies, no server. The game is saved in the browser.
+
+| File | What it holds |
+|---|---|
+| `docs/company.js` | Everything about the company: product, prices, season, channels, costs. Change this file to play another business. |
+| `docs/engine.js` | The model. Pure functions, whole kronor, balanced postings. `step(state)` plays a month, `forecast(state)` plays it without chance. |
+| `docs/reports.js` | Rows and explanations for the three reports |
+| `docs/app.js`, `docs/parts.js`, `docs/style.css` | Views, controls, charts, colours by role |
+| `test/` | The books must balance for every way of playing. `bots.mjs` plays many games to check the difficulty. |
+
+```
+npm test                # checks the books
+node test/bots.mjs      # difficulty per strategy
+node test/shots.cjs     # clicks through the app and takes screenshots (needs Playwright)
+npx serve docs          # run it locally
+```

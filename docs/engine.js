@@ -1,0 +1,330 @@
+// The whole business model. Pure functions, no page code, whole kronor.
+// Every event is a balanced posting in a small ledger, and the three reports are read from it.
+import { COMPANY as C } from './company.js';
+
+export const SAVE_VERSION = 1;
+export const TAX = 0.206;
+export const LOAN_RATE = 0.075, OVERDRAFT_RATE = 0.18;
+export const RUN_MONTHS = 36;
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+export const LEVELS = {
+  easy: { name: 'Relaxed', cash: 900000, demand: 1.1, overdraft: 500000 },
+  normal: { name: 'Normal', cash: 500000, demand: 0.92, overdraft: 300000 },
+  hard: { name: 'Tough', cash: 350000, demand: 0.86, overdraft: 150000 },
+};
+
+const ASSETS = ['cash', 'receivables', 'inventory', 'equipment'];
+const DEBTS = ['payables', 'taxDebt', 'loan', 'capital', 'retained'];
+// Income statement accounts. Revenue is positive, costs are negative.
+export const PL = ['online', 'wholesale', 'cogs', 'shipping', 'marketing', 'salesStaff', 'idle', 'rent', 'admin', 'design', 'other', 'depreciation', 'interest', 'tax'];
+export const CF = ['fromCustomers', 'toSuppliers', 'staff', 'marketing', 'running', 'interest', 'tax', 'equipment', 'loan'];
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const r = Math.round;
+const zero = keys => Object.fromEntries(keys.map(k => [k, 0]));
+export const quality = s => C.qualities.find(q => q.id === s.plan.quality);
+export const promo = s => C.promos.find(p => p.id === s.plan.promo);
+export const monthName = m => MONTHS[m % 12];
+export const yearOf = m => Math.floor(m / 12) + 1;
+
+// Small seeded generator, so a saved game continues the same way after a reload.
+function rnd(s) {
+  s.seed = (s.seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(s.seed ^ (s.seed >>> 15), 1 | s.seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+export function newGame({ name = C.defaultName, level = 'normal', seed = Date.now() | 0 } = {}) {
+  const L = LEVELS[level];
+  const units = 420, unitCost = 405, equipment = 390000, loan = 400000;
+  const b = { cash: L.cash, receivables: 0, inventory: units * unitCost, equipment, payables: 0, taxDebt: 0, loan, retained: 0 };
+  b.capital = b.cash + b.inventory + b.equipment - b.loan;
+  return {
+    v: SAVE_VERSION, name, level, seed, month: 0, over: false, finished: false,
+    b, units, lines: 1, lineAssets: [{ left: equipment, monthly: C.line.cost / C.line.life }],
+    workers: 2, reps: 1, retailers: 8, awareness: 42, brand: 52, fresh: 1, model: 0,
+    due: [], // customer invoices: { in: months left, amount }
+    loss: 0, ytd: 0, taxYtd: 0, taxDue: 0,
+    materials: { factor: 1, months: 0 }, market: { factor: 1, months: 0 },
+    plan: { price: C.price.start, quality: 'standard', make: 400, workers: 2, reps: 1, lines: 0, promo: 'none', channels: ['social'], loan: 0, model: false },
+    offer: null, accepted: false, news: null, history: [], goals: {},
+  };
+}
+
+export const capacity = s => Math.min(s.lines * C.line.capacity, s.workers * C.worker.output);
+export const equity = s => s.b.capital + s.b.retained;
+export const labour = () => r(C.worker.wage / C.worker.output);
+export const materialCost = s => r(quality(s).material * s.materials.factor);
+export const unitCost = s => materialCost(s) + labour();
+export const shelfPrice = s => r(s.plan.price * (1 - promo(s).cut));
+
+/** Office and management. Grows as the team does. */
+export const adminCost = s => C.overhead.admin + Math.max(0, s.workers + s.reps - C.overhead.freeHeads) * C.overhead.perHead;
+/** Retailers a sales team can look after. The easy ones are won first, so each new person adds a little less. */
+export const retailerRoom = reps => r(C.rep.retailers * Math.pow(reps, 0.88));
+
+/** The most the bank will lend in total. */
+export function loanLimit(s) {
+  const last = s.history.slice(-6);
+  const avg = last.length ? last.reduce((a, h) => a + h.pl.ebitda, 0) / last.length : 20000;
+  return Math.max(400000, r(clamp(equity(s) * 0.6 + avg * 8, 0, 20e6) / 50000) * 50000);
+}
+
+/** Rough company value: a multiple of the last year's operating profit plus net cash, never below book value of cash and debts. */
+export function valuation(s) {
+  const last = s.history.slice(-12);
+  if (!last.length) return Math.max(0, equity(s));
+  const year = last.reduce((a, h) => a + h.pl.ebit, 0) * 12 / Math.max(last.length, 6);
+  const net = s.b.cash + s.b.receivables - s.b.payables - s.b.taxDebt - s.b.loan;
+  return Math.max(0, r(Math.max(equity(s), year * 4 * (0.7 + s.brand / 170) + net)));
+}
+
+/** Demand for the coming month before any random variation. */
+export function demand(s) {
+  const q = quality(s), p = promo(s), L = LEVELS[s.level];
+  const month = C.season[s.month % 12] * s.market.factor * s.fresh * L.demand * q.reach;
+  const worth = q.ref * (0.86 + s.brand / 360);
+  const ch = C.channels.filter(c => s.plan.channels.includes(c.id));
+  const aware = clamp(s.awareness + ch.reduce((a, c) => a + c.aware, 0) * (1 - s.awareness / 100), 0, 100);
+  const feel = 0.45 + s.brand / 95;
+  const online = 760 * Math.pow(aware / 50, 0.9) * feel * month * p.lift * Math.exp(-2.5 * (shelfPrice(s) / worth - 1));
+  const wholesale = s.retailers * 26 * feel * (0.7 + aware / 170) * month * Math.exp(-2.1 * (s.plan.price / worth - 1));
+  return { online: r(online), wholesale: r(wholesale), aware, worth };
+}
+
+const OFFERS = {
+  bulk: {
+    title: 'Large order from a department store', yes: 'Accept order', no: 'Decline',
+    ok: s => s.month > 1,
+    make: s => ({ units: r((180 + s.lines * 130) / 10) * 10, price: r(s.plan.price * 0.56 / 5) * 5 }),
+    text: o => `They want ${o.units} pairs at ${o.price} kr each and pay after 60 days. The pairs are taken from stock first.`,
+  },
+  fair: {
+    title: 'Stand at the spring trade fair', yes: 'Book the stand', no: 'Skip it',
+    ok: s => s.month > 0, make: () => ({ cost: 70000, retailers: 9 }),
+    text: o => `A stand costs ${fmt(o.cost)} kr. It usually brings about ${o.retailers} new retailers, if your sales team can look after them.`,
+  },
+  machine: {
+    title: 'Used production line for sale', yes: 'Buy the line', no: 'Pass',
+    ok: s => s.month > 3 && s.lines < 4, make: () => ({ cost: 260000 }),
+    text: o => `A closing factory sells a line for ${fmt(o.cost)} kr instead of ${fmt(C.line.cost)} kr. You pay now and can use it from next month. It needs staff to run.`,
+  },
+  prepay: {
+    title: 'Discount from your supplier', yes: 'Take the deal', no: 'Keep normal terms',
+    ok: s => s.materials.months === 0, make: () => ({ cut: 0.16, months: 3 }),
+    text: o => `Materials get ${r(o.cut * 100)}% cheaper for ${o.months} months, but you pay on delivery instead of a month later.`,
+  },
+  factoring: {
+    title: 'Get paid early for your invoices', yes: 'Sell the invoices', no: 'Wait for payment',
+    ok: s => s.b.receivables > 60000 && s.b.cash < 350000, make: s => ({ amount: s.b.receivables, fee: r(s.b.receivables * 0.06) }),
+    text: o => `A finance company pays out your ${fmt(o.amount)} kr in unpaid invoices now, for a fee of ${fmt(o.fee)} kr.`,
+  },
+};
+const NEWS = [
+  { ok: s => s.materials.months === 0, run: s => { s.materials = { factor: 1.14, months: 4 }; return ['Leather prices are up', 'Materials cost 14% more for the next four months.']; } },
+  { ok: s => s.market.months === 0, run: s => { s.market = { factor: 0.85, months: 2 }; return ['A competitor started a sale', 'Expect about 15% lower demand for two months.']; } },
+  { ok: s => s.market.months === 0, run: s => { s.market = { factor: 1.15, months: 2 }; return ['Retro sneakers are trending', 'Expect about 15% higher demand for two months.']; } },
+  { ok: () => true, run: s => { s.awareness = clamp(s.awareness + 14, 0, 100); return ['An artist wore your shoes', 'More people know the brand. Demand should follow this month.']; } },
+  { ok: s => s.b.receivables > 80000, run: (s, post) => { const loss = r(s.b.receivables * 0.25); return ['A retailer went bankrupt', `You will not be paid for ${fmt(loss)} kr of invoices.`, loss]; } },
+];
+export const offerInfo = s => s.offer && { ...OFFERS[s.offer.id], body: OFFERS[s.offer.id].text(s.offer) };
+export const fmt = n => r(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0').replace('-', '\u2212');
+
+/** Keeps every choice inside what is possible right now. */
+export function cleanPlan(s) {
+  const p = s.plan;
+  p.price = clamp(p.price, C.price.min, C.price.max);
+  p.make = clamp(p.make, 0, capacity(s));
+  p.workers = clamp(p.workers, 0, 40);
+  p.reps = clamp(p.reps, 0, 12);
+  p.lines = clamp(p.lines, 0, 3);
+  p.loan = clamp(p.loan, -s.b.loan, Math.max(0, loanLimit(s) - s.b.loan));
+  if (s.model) p.model = false;
+  return s;
+}
+
+/** Plays one month. Returns a new state; the old one is left alone. noise = false gives the forecast. */
+export function step(old, { noise = true } = {}) {
+  const s = cleanPlan(structuredClone(old));
+  if (s.over) return s;
+  const pl = zero(PL), cf = zero(CF), open = { ...s.b }, plan = s.plan, notes = [];
+
+  // Ledger. Each helper keeps assets = debts + equity by itself.
+  const cash = (kind, n) => { cf[kind] += n; s.b.cash += n; };
+  const result = (acc, n) => { pl[acc] += n; s.b.retained += n; };
+  const spend = (acc, kind, n) => { result(acc, -n); cash(kind, -n); };
+
+  // 0. Things that became due
+  if (s.b.payables) { cash('toSuppliers', -s.b.payables); s.b.payables = 0; }
+  if (s.taxDue) { cash('tax', -s.taxDue); s.b.taxDebt -= s.taxDue; s.taxDue = 0; }
+  if (s.news?.loss) {
+    const loss = Math.min(s.news.loss, s.b.receivables); let left = loss;
+    for (const d of s.due) { const x = Math.min(left, d.amount); d.amount -= x; left -= x; }
+    s.b.receivables -= loss; result('other', -loss);
+  }
+
+  // 1. Bank
+  if (plan.loan) { cash('loan', plan.loan); s.b.loan += plan.loan; notes.push(plan.loan > 0 ? `Borrowed ${fmt(plan.loan)} kr` : `Paid back ${fmt(-plan.loan)} kr of the loan`); }
+
+  // 2. Offer
+  let bulk = null, prepaid = s.materials.prepay;
+  if (s.offer && s.accepted) {
+    const o = s.offer;
+    if (o.id === 'bulk') bulk = o;
+    if (o.id === 'fair') { spend('marketing', 'marketing', o.cost); s.retailers += o.retailers; }
+    if (o.id === 'machine') { cash('equipment', -o.cost); s.b.equipment += o.cost; s.lineAssets.push({ left: o.cost, monthly: r(o.cost / C.line.life) }); s.newLines = (s.newLines || 0) + 1; }
+    if (o.id === 'prepay') { s.materials = { factor: 1 - o.cut, months: o.months, prepay: true }; prepaid = true; }
+    if (o.id === 'factoring') { const n = s.b.receivables; result('other', -o.fee); cash('fromCustomers', n - o.fee); s.b.receivables = 0; s.due = []; }
+  }
+
+  // 3. Production. Material and the staff time used become stock, spare staff time is a cost.
+  const made = Math.min(plan.make, capacity(s)), material = made * materialCost(s);
+  if (prepaid) cash('toSuppliers', -material); else s.b.payables += material;
+  s.b.inventory += material;
+  const wages = s.workers * C.worker.wage, used = Math.min(wages, made * labour());
+  cash('staff', -wages); s.b.inventory += used; result('idle', -(wages - used));
+  s.units += made;
+
+  // 4. Demand and sales
+  const d = demand(s), shake = () => (noise ? 0.92 + rnd(s) * 0.16 : 1);
+  const want = { online: r(d.online * shake()), wholesale: r(d.wholesale * shake()) };
+  const sellable = s.units;
+  const bulkSold = bulk ? Math.min(bulk.units, s.units) : 0; s.units -= bulkSold;
+  const online = Math.min(want.online, s.units); s.units -= online;
+  const wholesale = Math.min(want.wholesale, s.units); s.units -= wholesale;
+  const sold = bulkSold + online + wholesale;
+  const missed = want.online + want.wholesale - online - wholesale;
+
+  const onlineRev = online * shelfPrice(s);
+  result('online', onlineRev); cash('fromCustomers', onlineRev);
+  const whPrice = r(plan.price * C.wholesaleShare), whRev = wholesale * whPrice, bulkRev = bulk ? bulkSold * bulk.price : 0;
+  s.due.forEach(x => x.in--);
+  const paid = s.due.filter(x => x.in <= 0).reduce((a, x) => a + x.amount, 0);
+  s.due = s.due.filter(x => x.in > 0);
+  s.b.receivables -= paid; cash('fromCustomers', paid);
+  if (whRev) { result('wholesale', whRev); s.b.receivables += whRev; s.due.push({ in: 1, amount: whRev }); }
+  if (bulkRev) { result('wholesale', bulkRev); s.b.receivables += bulkRev; s.due.push({ in: 2, amount: bulkRev }); }
+  const cogs = s.units === 0 ? s.b.inventory : r(s.b.inventory * sold / sellable) || 0;
+  s.b.inventory -= cogs; result('cogs', -cogs);
+  spend('shipping', 'running', online * C.shipping);
+
+  // 5. Running costs
+  const ch = C.channels.filter(c => plan.channels.includes(c.id));
+  spend('marketing', 'marketing', ch.reduce((a, c) => a + c.cost, 0));
+  spend('salesStaff', 'staff', s.reps * C.rep.wage);
+  spend('rent', 'running', C.overhead.rent + s.lines * C.line.rent);
+  spend('admin', 'running', adminCost(s));
+  if (plan.model && !s.model) { s.model = C.model.months; notes.push('Started work on a new model'); }
+  if (s.model) spend('design', 'running', r(C.model.cost / C.model.months));
+
+  // 6. Wear on the equipment
+  for (const a of s.lineAssets) { const w = Math.min(a.left, a.monthly); a.left -= w; s.b.equipment -= w; result('depreciation', -w); }
+
+  // 7. Investments and staff changes, in use from next month
+  if (plan.lines) {
+    const n = plan.lines * C.line.cost; cash('equipment', -n); s.b.equipment += n;
+    for (let i = 0; i < plan.lines; i++) s.lineAssets.push({ left: C.line.cost, monthly: C.line.cost / C.line.life });
+    s.newLines = (s.newLines || 0) + plan.lines;
+  }
+  const leaving = Math.max(0, s.workers - plan.workers) * C.worker.wage + Math.max(0, s.reps - plan.reps) * C.rep.wage;
+  if (leaving) { spend('other', 'staff', leaving); notes.push(`Paid ${fmt(leaving)} kr in notice pay`); }
+
+  // 8. Interest and tax
+  const interest = r(open.loan * LOAN_RATE / 12) + (s.b.cash < 0 ? r(-s.b.cash * OVERDRAFT_RATE / 12) : 0);
+  if (interest) spend('interest', 'interest', interest);
+  const before = PL.reduce((a, k) => a + pl[k], 0);
+  s.ytd += before;
+  const taxNow = r(Math.max(0, s.ytd - s.loss) * TAX), dTax = taxNow - s.taxYtd;
+  if (dTax) { result('tax', -dTax); s.b.taxDebt += dTax; s.taxYtd = taxNow; }
+
+  // Totals
+  pl.revenue = pl.online + pl.wholesale;
+  pl.gross = pl.revenue + pl.cogs + pl.shipping;
+  pl.ebitda = pl.gross + pl.marketing + pl.salesStaff + pl.idle + pl.rent + pl.admin + pl.design + pl.other;
+  pl.ebit = pl.ebitda + pl.depreciation;
+  pl.pretax = pl.ebit + pl.interest;
+  pl.net = pl.pretax + pl.tax;
+
+  // 9. Market reactions
+  const q = quality(s), p = promo(s);
+  const fair = clamp((d.worth - shelfPrice(s)) / d.worth, -0.4, 0.3) * 30;
+  s.brand = clamp(s.brand + (q.target + fair - s.brand) * 0.07 + ch.reduce((a, c) => a + c.brand, 0) * (1 - s.brand / 110) + p.brand - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 5, 100);
+  s.awareness = clamp(d.aware * 0.85, 5, 100);
+  s.fresh = Math.max(0.6, s.fresh - 0.012);
+  if (s.model && --s.model === 0) { s.fresh = 1.12; notes.push('The new model is ready and goes on sale next month'); }
+  const room = retailerRoom(s.reps);
+  const unhappy = want.wholesale ? (want.wholesale - wholesale) / want.wholesale : 0;
+  s.retailers = Math.max(0, Math.round((s.retailers + (room - s.retailers) * (room > s.retailers ? 0.28 : 0.4) - s.retailers * unhappy * 0.15) * 10) / 10);
+  if (s.materials.months && --s.materials.months === 0) s.materials = { factor: 1, months: 0 };
+  if (s.market.months && --s.market.months === 0) s.market = { factor: 1, months: 0 };
+
+  const share = made / Math.max(1, capacity(s));
+  s.history.push({
+    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made, missed, units: s.units, use: share,
+    price: plan.price, brand: r(s.brand), aware: r(d.aware), workers: s.workers, reps: s.reps, lines: s.lines, notes, value: 0,
+  });
+  s.history[s.history.length - 1].value = valuation(s);
+
+  // 10. Next month
+  if (s.month % 12 === 11) { // year end: tax falls due, a loss can be used later
+    s.taxDue = s.b.taxDebt;
+    s.loss = Math.max(0, s.loss - s.ytd); s.ytd = 0; s.taxYtd = 0;
+  }
+  s.month++;
+  s.workers = plan.workers; s.reps = plan.reps; s.lines += s.newLines || 0; s.newLines = 0;
+  plan.lines = 0; plan.loan = 0; plan.model = false;
+  s.offer = null; s.accepted = false; s.news = null;
+  if (s.b.cash < -LEVELS[s.level].overdraft) s.over = true;
+  if (s.month === RUN_MONTHS) s.finished = true;
+  if (noise && !s.over) surprise(s);
+  for (const g of GOALS) if (!s.goals[g.id] && g.ok(s)) s.goals[g.id] = s.month;
+  return cleanPlan(s);
+}
+
+function surprise(s) {
+  const x = rnd(s);
+  const offers = Object.keys(OFFERS).filter(id => id !== s.lastOffer && OFFERS[id].ok(s));
+  if (offers.includes('factoring') && x < 0.6) { s.offer = { id: 'factoring', ...OFFERS.factoring.make(s) }; }
+  else if (x < 0.42 && offers.length) { const id = offers[Math.floor(rnd(s) * offers.length)]; s.offer = { id, ...OFFERS[id].make(s) }; }
+  else if (x < 0.66 && s.month > 2) {
+    const n = NEWS.filter((_, i) => i !== s.lastNews && NEWS[i].ok(s));
+    const pick = n[Math.floor(rnd(s) * n.length)];
+    const [title, text, loss] = pick.run(s); s.lastNews = NEWS.indexOf(pick); s.news = { title, text, loss };
+  }
+  if (s.offer) s.lastOffer = s.offer.id;
+}
+
+const last = s => s.history[s.history.length - 1];
+export const GOALS = [
+  { id: 'profit', name: 'Make a profit in a month', note: 'Net profit above zero', ok: s => last(s).pl.net > 0, part: s => (last(s) && last(s).pl.net > 0 ? 1 : 0) },
+  { id: 'cashplus', name: 'Three months of growing cash', note: 'Without borrowing', ok: s => streak(s) >= 3, part: s => streak(s) / 3 },
+  { id: 'sell1000', name: 'Sell 1 000 pairs in a month', note: 'All channels together', ok: s => last(s).sold >= 1000, part: s => (last(s)?.sold || 0) / 1000 },
+  { id: 'line2', name: 'Run a second production line', note: 'New lines are ready the month after', ok: s => s.lines >= 2, part: s => s.lines / 2 },
+  { id: 'margin', name: 'Reach a 15% operating margin', note: 'Over the last three months', ok: s => margin3(s) >= 0.15, part: s => margin3(s) / 0.15 },
+  { id: 'brand', name: 'Build a reputation of 75', note: 'Quality, fair prices and few empty shelves', ok: s => s.brand >= 75, part: s => s.brand / 75 },
+  { id: 'debtfree', name: 'Be debt-free', note: 'Loan repaid and cash above zero', ok: s => s.b.loan === 0 && s.b.cash >= 0, part: s => 1 - s.b.loan / 400000 },
+  { id: 'value10', name: 'Company worth 10 million', note: 'See company value on Home', ok: s => valuation(s) >= 10e6, part: s => valuation(s) / 10e6 },
+];
+function streak(s) { let n = 0; for (let i = s.history.length - 1; i >= 0 && n < 3; i--) { const h = s.history[i]; if (h.b.cash - h.open.cash - Math.max(0, h.cf.loan) <= 0) break; n++; } return n; }
+function margin3(s) { const h = s.history.slice(-3); if (h.length < 3) return 0; return h.reduce((a, x) => a + x.pl.ebit, 0) / Math.max(1, h.reduce((a, x) => a + x.pl.revenue, 0)); }
+
+export const forecast = s => { const h = step(s, { noise: false }).history; return h[h.length - 1]; };
+export const balances = b => ASSETS.reduce((a, k) => a + b[k], 0) === DEBTS.reduce((a, k) => a + b[k], 0);
+
+/** Why cash moved differently from profit. The parts always add up to the change in cash. */
+export function bridge(h) {
+  const d = k => h.b[k] - h.open[k];
+  return [
+    ['Net profit', h.pl.net], ['Wear on equipment, not paid in cash', -h.pl.depreciation], ['Unpaid customer invoices', -d('receivables')],
+    ['Money tied up in stock', -d('inventory')], ['Bills not yet paid', d('payables')], ['Tax not yet paid', d('taxDebt')],
+    ['Bought equipment', h.cf.equipment], ['Loan', h.cf.loan],
+  ];
+}
+/** Adds several months together for a year-to-date report. */
+export function sum(list) {
+  const add = k => Object.fromEntries(Object.keys(list[0][k]).map(x => [x, list.reduce((a, h) => a + h[k][x], 0)]));
+  const e = list[list.length - 1];
+  return { ...e, pl: add('pl'), cf: add('cf'), open: list[0].open, sold: list.reduce((a, h) => a + h.sold, 0) };
+}
