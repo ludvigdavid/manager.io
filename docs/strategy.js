@@ -43,3 +43,13 @@ export function strategic(s, from, to) {
     { id: 'delivered', name: 'Orders delivered', value: delivered(list), want: s.want.delivered },
   ];
 }
+
+/** Risk and return from the last three months, or from the forecast in a new company. Each part scores 0 (safe) to 2 (risky). */
+export function risk(s) {
+  const last = s.history.slice(-3), list = last.length ? last : [E.forecast(s)], sum = k => list.reduce((a, h) => a + h.pl[k], 0) / list.length;
+  const sales = sum('revenue'), left = sales + sum('material') + sum('shipping'), fixed = left - sum('pretax'), bills = Math.max(1, fixed + sum('depreciation'));
+  const solid = E.solidity(s.b), months = Math.max(0, s.b.cash) / bills, safety = left > 0 ? sum('pretax') / left * 100 : -100;
+  const score = (v, bad, ok) => v < bad ? 2 : v < ok ? 1 : 0, parts = { solid: score(solid, 25, 45), months: score(months, 1, 2.5), safety: score(safety, 0, 10) };
+  const total = parts.solid + parts.months + parts.safety, year = s.history.slice(-12), eq = E.equity(s);
+  return { level: total > 3 ? 'High' : total > 1 ? 'Medium' : 'Low', parts, solid, months, safety, breakEven: left > 0 ? fixed / (left / sales) : null, bills, roe: year.length && eq > 0 ? year.reduce((a, h) => a + h.pl.net, 0) / eq * 100 * 12 / year.length : null };
+}

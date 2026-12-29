@@ -188,6 +188,19 @@ export function table(s) {
 }
 /** The player's share month by month, for the months the rivals have been followed. */
 export const shares = s => s.history.filter(h => h.market).slice(-12).map(h => ({ m: h.m, y: h.market.all ? h.pl.revenue / h.market.all * 100 : 0, rank: h.market.rank }));
+/** Growth-share matrix (BCG) for the player, over the last six months. lead is sales compared with the largest competitor.
+    growth is the whole market against the same months a year earlier, or null while there is nothing to compare with. */
+export const GROWING = 5;
+export function position(s, until = s.month) {
+  const list = s.history.slice(0, until).filter(h => h.market), now = list.slice(-6); if (!now.length) return null;
+  const months = new Set(now.map(h => h.m)), before = s.history.filter(h => h.market && months.has(h.m + 12));
+  const own = now.reduce((a, h) => a + h.pl.revenue, 0), all = l => l.reduce((a, h) => a + h.market.all, 0);
+  const top = s.rivals.list.map(v => ({ name: info[v.id].name, rev: v.hist.filter(h => months.has(h.m)).reduce((a, h) => a + h.rev, 0) })).sort((a, b) => b.rev - a.rev)[0];
+  const lead = top.rev ? own / top.rev : 9, growth = now.length === 6 && before.length === 6 ? (all(now) / all(before) - 1) * 100 : null;
+  // Until the market can be measured it counts as growing, as it does for a new company
+  const fast = growth === null || growth >= GROWING, cash = now.reduce((a, h) => a + ['fromCustomers', 'toSuppliers', 'staff', 'marketing', 'running', 'interest', 'tax'].reduce((x, k) => x + h.cf[k], 0), 0);
+  return { id: fast ? (lead >= 1 ? 'star' : 'question') : (lead >= 1 ? 'cow' : 'dog'), lead, growth, rival: top.name, cash, cashShare: own ? cash / own * 100 : 0, months: now.length };
+}
 /** What the market did in one month. */
 export const movesIn = (s, month) => s.rivals.list.flatMap(v => v.moves.filter(x => x.m === month).map(x => ({ ...x, id: v.id, name: info[v.id].name })));
 

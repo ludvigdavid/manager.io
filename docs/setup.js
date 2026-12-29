@@ -3,6 +3,7 @@ import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
+import * as M from './rivals.js';
 
 const sales = (s, year) => s.history.slice((year - 1) * 12, year * 12).reduce((a, h) => a + h.pl.revenue, 0);
 const upTo = (v, goal) => Math.max(0, Math.min(1, v / goal));
@@ -10,13 +11,13 @@ const upTo = (v, goal) => Math.max(0, Math.min(1, v / goal));
 /* A vision says what the company should be after three years. Each has two aims that can be followed all the way,
    changes the owner's targets from the start, and suggests the choices that suit it. now() gives [value as text, share reached 0–1]. */
 export const VISIONS = [
-  { id: 'loved', icon: 'chat', name: 'The brand people love', note: 'Happy customers who come back and tell others.', suits: { position: 'premium', sales: 'online', money: 'mix' }, want: { satisfaction: 10, delivered: 2, l3: -1 },
+  { id: 'loved', icon: 'chat', name: 'Strong brand', note: 'Invest in quality and loyal customers. A high gross margin pays you back later.', risk: 'Medium', gain: 'Higher margins later', cash: 'Tight at first', suits: { position: 'premium', sales: 'online', money: 'mix' }, want: { satisfaction: 10, delivered: 2, l3: -1 },
     aims: [{ name: 'Customer satisfaction of 85', now: s => [`${Math.round(s.sat)} now`, upTo(Math.round(s.sat), 85)] }, { name: 'Reputation of 85', now: s => [`${Math.round(s.brand)} now`, upTo(Math.round(s.brand), 85)] }] },
-  { id: 'big', icon: 'store', name: 'Big in every city', note: 'Grow fast and be seen everywhere, even if profit has to wait.', suits: { position: 'value', sales: 'both', money: 'bank' }, want: { growth: 10, solidity: -10, l3: -2 },
-    aims: [{ name: 'Sell 60% more in year 3 than in year 1', now: s => { const a = sales(s, 1), b = sales(s, 3); return s.month <= 24 ? ['Counts from year 3', 0] : [`${Math.round(b / a * 100)}% of year 1 so far, 160% needed`, upTo(b, a * 1.6)]; } }, { name: 'Three production lines', now: s => [`${s.lines} now`, upTo(s.lines, 3)] }] },
-  { id: 'solid', icon: 'shield', name: 'Solid and profitable', note: 'Good margins and little debt, so the company stands steady.', suits: { position: 'premium', sales: 'online', money: 'own' }, want: { solidity: 10, l3: 2, growth: -3 },
+  { id: 'big', icon: 'store', name: 'Market leader', note: 'Take market share fast, with borrowed money. Profit has to wait.', risk: 'High', gain: 'Company value', cash: 'Negative in growth', suits: { position: 'value', sales: 'both', money: 'bank' }, want: { growth: 10, solidity: -10, l3: -2 },
+    aims: [{ name: 'Sell 60% more in year 3 than in year 1', now: s => { const a = sales(s, 1), b = sales(s, 3); return s.month <= 24 ? ['Counts from year 3', 0] : [`${Math.round(b / a * 100)}% of year 1 so far, 160% needed`, upTo(b, a * 1.6)]; } }, { name: 'Largest market share', now: s => { const p = M.position(s); return p ? [p.lead >= 1 ? 'Largest over the last 6 months' : `${Math.round(p.lead * 100)}% of the largest competitor\u2019s sales`, upTo(p.lead, 1)] : ['Counts after the first month', 0]; } }] },
+  { id: 'solid', icon: 'shield', name: 'Solid and profitable', note: 'High margins, high solidity and no debt. Growth takes longer.', risk: 'Low', gain: 'Steady net profit', cash: 'Positive early', suits: { position: 'premium', sales: 'online', money: 'own' }, want: { solidity: 10, l3: 2, growth: -3 },
     aims: [{ name: 'A year with a 15% margin before tax', now: s => { const st = B.standing(s), v = [...s.reviews.map(x => x.rows.find(y => y.id === 'l3').value), ...(st && s.month % 12 > 5 ? [st.rows.find(y => y.id === 'l3').value] : [])]; const full = s.reviews.map(x => x.rows.find(y => y.id === 'l3').value); const best = full.length ? Math.max(...full) : null, top = v.length ? Math.max(...v) : 0; return [best === null ? 'Counts after a full year' : `Best year ${best.toFixed(1).replace('-', '\u2212')}%`, best !== null && best >= 15 ? 1 : Math.min(0.99, upTo(top, 15))]; } }, { name: 'No bank loan', now: s => [s.b.loan ? `${E.fmt(s.b.loan)} kr left` : 'No loan', s.b.loan ? Math.min(0.99, 1 - upTo(s.b.loan, 800000)) : 1] }] },
-  { id: 'income', icon: 'coins', name: 'An income for the owner', note: 'A company that pays you a dividend every year.', suits: { position: 'value', sales: 'online', money: 'mix' }, want: { l3: 1, growth: -4 }, strategy: { dividend: 50 },
+  { id: 'income', icon: 'coins', name: 'Steady dividends', note: 'A strong cash flow that pays you every year. The road to a cash cow.', risk: 'Medium', gain: 'Yearly dividend', cash: 'Has to stay positive', suits: { position: 'value', sales: 'online', money: 'mix' }, want: { l3: 1, growth: -4 }, strategy: { dividend: 50 },
     aims: [{ name: 'Dividends of 500 000 kr in total', now: s => [`${E.fmt(s.paidOut)} kr so far`, upTo(s.paidOut, 500000)] }, { name: 'Never use the overdraft', now: s => { const n = s.history.filter(h => h.b.cash < 0).length; return [n ? `Used in ${n} ${n > 1 ? 'months' : 'month'}` : 'Not used', n ? 0 : 1]; } }] },
 ];
 export const vision = s => VISIONS.find(v => v.id === s.vision);
