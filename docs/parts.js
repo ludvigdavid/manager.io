@@ -19,6 +19,7 @@ const I = {
   star: '<path d="m12 4 2.400 5 5.500.700-4 3.800 1 5.500-4.900-2.700L7.100 19l1-5.500-4-3.800 5.500-.700z"/>',
   bag: '<path d="M5.500 8h13l1 12h-15zM9 10.500V7a3 3 0 0 1 6 0v3.500"/>',
   gauge: '<path d="M4.500 17.500a8.500 8.500 0 1 1 15 0M12 14l3.500-4.500"/><circle cx="12" cy="14.500" r="1.200"/>',
+  target: '<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="4.300"/><path d="M12 12h0"/>',
   go: '<path d="m9 5 7 7-7 7"/>', back: '<path d="m15 5-7 7 7 7"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
 };
 export const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
@@ -27,7 +28,7 @@ export const short = n => { const a = Math.abs(n), m = n < 0 ? '\u2212' : ''; re
 export const seg = (id, opts, now, label) => `<div class="seg" role="group" aria-label="${label}" style="--n:${opts.length};--i:${Math.max(0, opts.findIndex(o => o[0] === now))}">${opts.map(o => `<button data-a="seg" data-id="${id}" data-v="${o[0]}" aria-pressed="${o[0] === now}">${o[1]}</button>`).join('')}</div>`;
 
 /** Draws one series into el. Bars for amounts per month, a line for levels. onPick gets an index, or null when the finger leaves. */
-export function chart(el, { type, data, label, onPick }) {
+export function chart(el, { type, data, label, onPick, axis = short }) {
   const W = el.clientWidth || 320, H = 150, right = 44, base = H - 22;
   const ys = data.map(d => d.y); let lo = Math.min(0, ...ys), hi = Math.max(0, ...ys);
   if (type === 'line') { lo = Math.min(...ys); hi = Math.max(...ys); if (lo > 0) lo = Math.max(0, lo - (hi - lo) * 0.35); }
@@ -36,7 +37,7 @@ export function chart(el, { type, data, label, onPick }) {
   const x = i => type === 'line' ? 6 + (data.length > 1 ? i * (W - right - 14) / (data.length - 1) : 0) : i * w + w / 2;
   const ticks = lo < 0 && hi > 0 ? [hi, 0, lo] : [hi, lo];
   const spaced = ticks.filter((t, i) => !i || t === 0 || Math.abs(y(t) - y(0)) > 15 || !ticks.includes(0));
-  let g = spaced.map(t => `<path d="M0 ${y(t)}H${W - right}" stroke="var(--line)"/><text x="${W}" y="${y(t) + 4}" text-anchor="end">${short(t)}</text>`).join('');
+  let g = spaced.map(t => `<path d="M0 ${y(t)}H${W - right}" stroke="var(--line)"/><text x="${W}" y="${y(t) + 4}" text-anchor="end">${axis(t)}</text>`).join('');
   if (type === 'line') {
     const p = data.map((d, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(d.y).toFixed(1)}`).join('');
     const n = data.length - 1;
