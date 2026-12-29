@@ -20,7 +20,7 @@ export const TEXT = {
   salesStaff: ['Sales team', 'Salaries for the people who look after retailers.'],
   service: ['Customer service', 'People who answer questions and handle returns. Chosen in Strategy.'],
   rent: ['Premises', 'Office and shop floor.'],
-  admin: ['Office and management', 'Managing director, bookkeeping, systems. Grows when the team gets bigger than four.'],
+  admin: ['Office and managers', 'Bookkeeping, systems and the managers you have hired. The office grows when the team gets bigger than four.'],
   design: ['Product design', 'Work on a new model.'],
   other: ['Other', 'Notice pay, unpaid invoices and fees.'],
   ebit: ['Operating profit', 'What the business itself earns, before the bank is paid.'],

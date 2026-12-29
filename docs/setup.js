@@ -41,6 +41,7 @@ export function apply(s, setup = {}) {
   if (!go) return;
   s.setup.start = structuredClone(go);
   s.workers = s.plan.workers = go.workers ?? workers; if (shops) s.reps = s.plan.reps = go.reps ?? way.reps;
+  for (; s.lines < (go.lines || 1); s.lines++) { b.cash -= C.line.cost; b.equipment += C.line.cost; s.lineAssets.push({ left: C.line.cost, monthly: C.line.cost / C.line.life }); } // bought before the start
   if (go.channels) s.plan.channels = [...go.channels]; if (go.service) s.strategy.service = go.service;
   const x = calc(s, go.online, shops ? go.shops : 0);
   s.plan.price = go.price ?? (x.lowest ? Math.max(C.price.min, Math.min(C.price.max, Math.ceil(x.lowest / C.price.step) * C.price.step)) : pos.price);

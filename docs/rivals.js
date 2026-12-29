@@ -101,7 +101,7 @@ function sell(m, v, o, mood, month) {
   const used = v.units || sold ? worth - v.b.inventory : 0;
   const rev = online * shelf(v) + shops * r(v.price * C.wholesaleShare);
   const wear = Math.min(v.b.equipment, r(v.lines * C.line.cost / C.line.life));
-  const running = online * 65 + (staff - Math.min(staff, make * E.labour())) + v.lines * C.line.rent + C.overhead.rent + C.overhead.admin + r(rev * x.office) + v.ads * 25000 + r(v.shops / C.rep.retailers * C.rep.wage) + x.care;
+  const running = online * 65 + (staff - Math.min(staff, make * E.labour())) + v.lines * C.line.rent + C.overhead.rent + C.overhead.rivals + r(rev * x.office) + v.ads * 25000 + r(v.shops / C.rep.retailers * C.rep.wage) + x.care;
   const model = v.model ? r(C.model.cost / C.model.months) : 0;
   const interest = r(v.b.loan * 0.08 / 12) + (v.b.cash < 0 ? r(-v.b.cash * E.OVERDRAFT_RATE / 12) : 0);
   const pre = rev - used - running - model - wear - interest;

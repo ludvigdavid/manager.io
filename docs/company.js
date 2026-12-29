@@ -41,7 +41,13 @@ export const COMPANY = {
   line: { cost: 450000, capacity: 800, rent: 15000, life: 60 },
   worker: { wage: 40000, output: 250, name: 'production staff' },
   rep: { wage: 50000, retailers: 12 },
-  overhead: { people: 2, rent: 40000, admin: 105000, perHead: 7000, freeHeads: 4 },
+  overhead: { rent: 40000, admin: 35000, perHead: 7000, freeHeads: 4, rivals: 105000 }, // rivals: what a competitor pays for office and managers
+  // Nobody is hired at the start. wage is a month's cost for the company.
+  managers: [
+    { id: 'cfo', name: 'CFO', icon: 'coins', wage: 70000, rate: 0.01, note: 'Goes through each month with you in a meeting: what works, what doesn\u2019t, and why. Loans cost one percentage point less' },
+    { id: 'production', name: 'Production manager', icon: 'factory', wage: 60000, output: 50, waste: 0.05, note: 'Each person makes 300 pairs a month instead of 250, and 5% less material is wasted' },
+    { id: 'sales', name: 'Sales manager', icon: 'store', wage: 60000, room: 1.25, lift: 1.1, note: 'The sales team can look after 25% more shops, and each shop orders 10% more' },
+  ],
   model: { cost: 240000, months: 3 },
   // The competitors, all invented. guess: how far off their forecasts are. every/at: how often and when they look at the price, which then holds for price.months.
   // renew: how old a model gets before it is replaced. flop: risk that a new one fails. saleAt: months of stock before a sale. never: no sales at all.

@@ -12,8 +12,8 @@ export function fixedCosts(s) {
   const ads = C.channels.filter(c => s.plan.channels.includes(c.id)).reduce((a, c) => a + c.cost, 0), service = C.service.find(x => x.id === s.strategy.service).cost;
   return [
     ['Production staff', s.workers * C.worker.wage], ['Production lines, rent', s.lines * C.line.rent], ['Sales team', s.reps * C.rep.wage], ['Customer service', service], ['Marketing', ads],
-    ['Office and management', E.adminCost(s)], ['Premises', C.overhead.rent], ['New model', s.model || s.plan.model ? r(C.model.cost / C.model.months) : 0],
-    ['Interest', r(s.b.loan * E.loanRate(s.b) / 12)], ['Wear on equipment', s.lineAssets.reduce((a, x) => a + Math.min(x.left, x.monthly), 0)],
+    ['Managers', E.managerCost(s.managers)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', C.overhead.rent], ['New model', s.model || s.plan.model ? r(C.model.cost / C.model.months) : 0],
+    ['Interest', r(s.b.loan * E.rate(s) / 12)], ['Wear on equipment', s.lineAssets.reduce((a, x) => a + Math.min(x.left, x.monthly), 0)],
   ].filter(x => x[1]);
 }
 
@@ -31,10 +31,10 @@ export function findings(s, n = 1) {
   else if (pre < 0) add('breakeven', -pre * 1.5, sold ? 'Sales don\u2019t cover the fixed costs' : 'You had no shoes to sell', sold ? `Each pair left ${kr(left)} after material and delivery. The fixed costs were ${kr(per(fixed))}${each}, so it took ${pairs(Math.ceil(fixed / left / list.length))}${each} to break even. You sold ${E.fmt(per(sold))}. Either more pairs, more left on each pair, or lower fixed costs closes the gap.` : `The fixed costs of ${kr(per(fixed))}${each} are there also when nothing is sold. ${pairs(wanted)} were ordered, but the shelves were empty.`, [['Left per pair', kr(left)], ['Fixed costs' + each, kr(per(fixed))], ['Break-even', sold ? pairs(Math.ceil(fixed / left / list.length)) : '\u2013'], ['Sold' + each, pairs(per(sold))]], ['price', 'channels', 'workers', 'reps']);
 
   const wages = tot('workers') * C.worker.wage, idle = -sum('idle');
-  if (wages && idle > wages * 0.2) add('idle', idle, 'You pay for work that isn\u2019t done', `The production staff could make ${pairs(per(tot('workers') * C.worker.output))}${each}, and made ${E.fmt(per(tot('made')))}. Wages are the same either way, so ${kr(idle)} went to idle time.`, [['Room with this staff' + each, pairs(per(tot('workers') * C.worker.output))], ['Made' + each, pairs(per(tot('made')))], ['Idle time', kr(idle)]], ['make', 'workers']);
+  if (wages && idle > wages * 0.2) add('idle', idle, 'You pay for work that isn\u2019t done', `The production staff could make ${pairs(per(list.reduce((a, x) => a + x.workers * (x.output || C.worker.output), 0)))}${each}, and made ${E.fmt(per(tot('made')))}. Wages are the same either way, so ${kr(idle)} went to idle time.`, [['Room with this staff' + each, pairs(per(list.reduce((a, x) => a + x.workers * (x.output || C.worker.output), 0)))], ['Made' + each, pairs(per(tot('made')))], ['Idle time', kr(idle)]], ['make', 'workers']);
 
   if (missed > wanted * 0.05 && missed > 15) {
-    const staff = h.workers * C.worker.output, room = h.lines * C.line.capacity, cap = Math.min(staff, room);
+    const staff = h.workers * (h.output || C.worker.output), room = h.lines * C.line.capacity, cap = Math.min(staff, room);
     const why = h.made < cap * 0.95 ? `In ${E.monthName(h.m)} you made ${E.fmt(h.made)}, with staff and lines for ${E.fmt(cap)}.` : staff < room ? `The staff was the limit in ${E.monthName(h.m)}: ${h.workers} people make ${pairs(staff)}, while the lines have room for ${E.fmt(room)}.` : `The lines were the limit in ${E.monthName(h.m)}: ${pairs(room)} at most.`;
     add('missed', Math.max(0, missed * left) + 5000, 'Orders you couldn\u2019t deliver', `${pairs(wanted)} were ordered and ${E.fmt(sold)} delivered. ${left > 0 ? `With ${kr(left)} left on a pair, that is about ${kr(r(missed * left / 1000) * 1000)} you didn\u2019t earn. ` : ''}${why}${list.every(x => x.missed > x.want * 0.15) && h.fair > 2 ? ' The price was also low compared with what customers were ready to pay.' : ''}`, [['Ordered', pairs(wanted)], ['Delivered', pairs(sold)], ['Lost orders', pairs(missed)], ['Left per pair', kr(left)]], ['make', 'workers', 'lines', 'price']);
   }
@@ -62,6 +62,8 @@ export function findings(s, n = 1) {
     const best = { 'Delivery time': 24, 'Customer service': 22, 'Quality of the shoes': 14, 'Price compared with what feels fair': 5, 'Orders not delivered': 0 }, p = h.parts.filter(x => x[0] in best).sort((a, b) => (a[1] - best[a[0]]) - (b[1] - best[b[0]]));
     add('sat', 14000 + (s.want.satisfaction - h.sat) * 400, 'Customers are less satisfied than you want', `Satisfaction is ${r(h.sat)} and your target is ${s.want.satisfaction}. ${p[0][0]} held it back most. Unhappy customers don\u2019t come back, so each new order has to be bought with marketing.`, h.parts.map(x => [x[0], (x[1] > 0 ? '+' : '') + E.fmt(x[1])]), ['delivery', 'service', 'quality', 'price']);
   }
+  const lead = E.managerCost(s.managers);
+  if (lead && rev && lead * list.length > rev * 0.12) add('managers', lead * list.length * 0.25, 'Managers cost a lot for a company this size', `The managers you have now cost ${kr(lead)} a month, against sales of ${kr(per(rev))}${each}. A manager pays off when the gain is spread over many pairs, shops or loans.`, [['Managers a month', kr(lead)], ['Sales' + each, kr(per(rev))], ['Share of sales', pct(lead * list.length / rev * 100)]], ['managers', 'workers', 'reps']);
   const interest = -sum('interest'), before = pre + interest;
   if (interest > 5000 * list.length && interest > before * 0.25) add('interest', interest, 'The bank takes a large part of the profit', before > 0 ? `Before interest you earned ${kr(before)}, and ${kr(interest)} of it went to the bank. Borrowed money only helps if it earns more than it costs.` : `The business didn\u2019t earn anything before interest, and the loans cost another ${kr(interest)}. Borrowed money only helps if it earns more than it costs.`, [['Profit before interest', kr(before)], ['Interest', kr(interest)], ['Loan', kr(h.b.loan)]], ['loan', 'dividend']);
 
