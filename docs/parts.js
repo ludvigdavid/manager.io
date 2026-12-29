@@ -44,7 +44,7 @@ export function chart(el, { type, data, label, onPick }) {
   } else g += data.map((d, i) => { const bw = Math.min(24, w - 4), a = y(Math.max(0, d.y)), h = Math.max(1.500, Math.abs(y(d.y) - y(0))); const q = Math.min(4, h, bw / 2), l = x(i) - bw / 2, r = l + bw;
     return `<path class="bar" d="${d.y >= 0 ? `M${l} ${a + h}V${a + q}Q${l} ${a} ${l + q} ${a}H${r - q}Q${r} ${a} ${r} ${a + q}V${a + h}Z` : `M${l} ${a}V${a + h - q}Q${l} ${a + h} ${l + q} ${a + h}H${r - q}Q${r} ${a + h} ${r} ${a + h - q}V${a}Z`}" fill="var(--${d.y < 0 ? 'neg' : 'accent'})"/>`; }).join('');
   const every = Math.ceil(data.length * 34 / (W - right));
-  g += data.map((d, i) => (data.length - 1 - i) % every ? '' : `<text x="${x(i)}" y="${H - 3}" text-anchor="${type === 'line' && i === 0 ? 'start' : 'middle'}">${d.x}</text>`).join('');
+  g += data.map((d, i) => (data.length - 1 - i) % every ? '' : `<text x="${x(i)}" y="${H - 3}" text-anchor="middle">${d.x}</text>`).join('');
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}</svg>`;
   el.tabIndex = 0; el.setAttribute('role', 'img'); el.setAttribute('aria-label', label + ': ' + data.map(d => d.x + ' ' + Math.round(d.y)).join(', '));
   let cur = data.length - 1;
@@ -55,4 +55,29 @@ export function chart(el, { type, data, label, onPick }) {
   el.onpointerdown = el.onpointermove = at; el.onpointerleave = el.onpointercancel = () => mark(null);
   el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); mark(Math.min(data.length - 1, Math.max(0, cur + d))); } };
   el.onblur = () => mark(null); mark(null);
+}
+
+/* Counting numbers. A figure that changes counts from what was last shown to its new value.
+   num() writes the span, roll() starts every span inside an element. The key says which figure it is,
+   so it keeps counting from the right place after the page around it is drawn again. */
+const FORMAT = {}, shown = new Map(), running = new Map();
+export const formats = f => Object.assign(FORMAT, f);
+export const num = (key, value, format = 'n') => `<span class="num" data-n="${key}" data-to="${value}" data-f="${format}">${FORMAT[format](value)}</span>`;
+export const roll = root => root.querySelectorAll('[data-n]').forEach(el => setNum(el, el.dataset.n, +el.dataset.to, el.dataset.f));
+export function setNum(el, key, to, format = 'n', { now = false, from = shown.get(key) } = {}) {
+  if (!el) return;
+  const start = running.get(el)?.at ?? el.last ?? from, put = v => { el.last = v; el.innerHTML = FORMAT[format](v); };
+  if (now || start === undefined || start === to || matchMedia('(prefers-reduced-motion:reduce)').matches) { running.delete(el); shown.set(key, to); put(to); return; }
+  if (running.get(el)?.to === to) return;
+  if (!running.size) requestAnimationFrame(tick);
+  running.set(el, { key, start, at: start, to, put, t0: performance.now() });
+  shown.set(key, to); put(start);
+}
+function tick(t) {
+  for (const [el, a] of running) {
+    const k = el.isConnected ? Math.min(1, Math.max(0, (t - a.t0) / 650)) : 1;
+    a.at = k === 1 ? a.to : a.start + (a.to - a.start) * (1 - (1 - k) ** 4);
+    a.put(a.at); if (k === 1) running.delete(el);
+  }
+  if (running.size) requestAnimationFrame(tick);
 }

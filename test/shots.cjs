@@ -15,5 +15,5 @@ const run=async(tag,o)=>{const p=await mk(o);let i=0;const shot=async n=>{await 
  await p.click('[data-v=bs]');await shot('10bs');await p.click('[data-v=cf]');await p.waitForTimeout(400);await shot('11cf');await p.screenshot({path:`${out}/${tag}-11full.png`,fullPage:true});
  await p.click('nav [data-id=goals]');await shot('12goals');await p.click('#gear');await shot('13settings');
  await p.click('[data-a=restart]');await shot('14restart');await p.click('.sec');await p.waitForTimeout(500);await p.reload();await p.waitForTimeout(700);await shot('15reload');};
-await run('L',{});await run('D',{colorScheme:'dark',viewport:{width:360,height:640}});
+await Promise.all([run('L',{}),run('D',{colorScheme:'dark',viewport:{width:360,height:640}})]);
 console.log(errs.length?errs.join('\n'):'no errors');await b.close();srv.close()})();
