@@ -1,0 +1,201 @@
+// The other companies in the market. Each follows its own strategy with the same demand rules and costs as the player,
+// but with old information, wrong forecasts and a habit that hurts it. Pure functions, no page code.
+import { COMPANY as C } from './company.js';
+import * as E from './engine.js';
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const r = Math.round, ten = x => clamp(r(x / 10) * 10, C.price.min, C.price.max);
+const info = Object.fromEntries(C.rivals.map(x => [x.id, x]));
+export const about = v => info[v.id];
+export const matter = v => C.qualities.find(q => q.id === v.quality);
+export const shelf = v => r(v.price * (v.sale ? 0.75 : 1));
+const pairCost = v => matter(v).material + E.labour();
+const size = v => v.b.cash + v.b.inventory + v.b.equipment;
+export const solidity = v => size(v) > 0 ? clamp((size(v) - v.b.loan) / size(v) * 100, -99, 100) : -99;
+export const MAX_LOAN = 2000000;
+const KEEP = 24; // months of history
+
+/** Own random numbers, so the rivals never change the player's own luck in a saved game. */
+function rnd(m) {
+  m.seed = (m.seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(m.seed ^ (m.seed >>> 15), 1 | m.seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+function fresh(x) {
+  const v = { id: x.id, quality: x.quality, price: x.price, brand: x.brand, aware: x.aware, shops: x.shops, sat: x.sat, lines: x.lines, ads: x.ads, fresh: x.fresh, model: 0, hold: 0, sale: 0, units: x.units, wants: [], closed: 0, moves: [], hist: [], red: 0 };
+  v.b = { cash: x.cash, inventory: x.units * pairCost(v), equipment: x.lines * C.line.cost * 0.6, loan: x.loan };
+  return v;
+}
+export function newMarket(seed) {
+  return { seed: (seed ^ 0x5bd1e995) | 0, list: C.rivals.map(fresh) };
+}
+
+/* ---------- Who takes customers from whom ---------- */
+// How much a company pulls right now, with season and market mood left out. 1 is an ordinary company of this size.
+const NORMAL = 950;
+const rate = (o, w) => (o + w) / NORMAL;
+/** The same rules as for the player: known brand, reputation, happy customers and price compared with what the shoe is worth. */
+export function own(v) {
+  if (v.closed) return { online: 0, shops: 0 };
+  const q = matter(v), worth = q.ref * (0.86 + v.brand / 360), feel = (0.45 + v.brand / 95) * q.reach * v.fresh;
+  return {
+    online: 760 * Math.pow(v.aware / 50, 0.9) * feel * (1 + (v.sat - 60) / 200) * Math.exp(-2.5 * (shelf(v) / worth - 1)),
+    shops: v.shops * 26 * feel * (0.7 + v.aware / 170) * Math.exp(-2.1 * (v.price / worth - 1)),
+  };
+}
+const TIER = { basic: 0, standard: 1, premium: 2 };
+/** How far two companies fight over the same customers: the same kind of shoe fully, very different ones hardly. */
+const overlap = (a, b) => [1, 0.55, 0.2][Math.abs(TIER[a] - TIER[b])];
+let began;
+const START = () => began ||= Object.fromEntries(C.rivals.map(x => { const o = own(fresh(x)); return [x.id, rate(o.online, o.shops)]; }));
+// 1 when the others are as strong as they usually are, below when they have grown, above when they are weak or gone.
+// They grow a little during the first year, which GROWN allows for.
+const GROWN = 1.15;
+const PUSH = 0.34;
+const squeeze = (sum, normal) => clamp(1 - PUSH * (sum / normal - 1), 0.75, 1.2);
+
+/** The rivals' effect on the player's demand, and how much each one adds (negative) or gives (positive), in percent. */
+export function pressure(s) {
+  if (!s.rivals) return { factor: 1, parts: [] };
+  const q = s.plan.quality, rows = s.rivals.list.map(v => { const w = overlap(q, v.quality), o = own(v); return { id: v.id, now: w * rate(o.online, o.shops), base: overlap(q, info[v.id].quality) * START()[v.id] * GROWN }; });
+  const normal = rows.reduce((a, x) => a + x.base, 0), factor = squeeze(rows.reduce((a, x) => a + x.now, 0), normal);
+  const raw = rows.map(x => -(x.now - x.base) / normal * PUSH * 100), all = raw.reduce((a, x) => a + x, 0), scale = Math.abs(all) > 0.01 ? (factor - 1) * 100 / all : 1;
+  return { factor, parts: rows.map((x, i) => ({ id: x.id, effect: raw[i] * clamp(scale, 0, 1) })) };
+}
+/** The player's strength as the rivals feel it. */
+const playerPull = s => { const d = E.demand(s, true); return (d.online + d.wholesale) / (C.season[s.month % 12] * s.market.factor * E.LEVELS[s.level].demand * NORMAL); };
+
+/* ---------- One month ---------- */
+const kr = n => E.fmt(n) + '\u00a0kr';
+/** Plays the month for every rival. you is the player's sales and price as they were this month. */
+export function play(m, s, you) {
+  const month = you.month, season = C.season[month % 12] * you.mood * 0.92;
+  const strong = m.list.map(v => { const o = own(v); return { v, o, x: rate(o.online, o.shops) }; });
+  for (const a of strong) {
+    const others = strong.filter(b => b !== a);
+    const now = others.reduce((t, b) => t + overlap(a.v.quality, b.v.quality) * b.x, 0) + overlap(a.v.quality, you.quality) * you.pull;
+    const base = others.reduce((t, b) => t + overlap(info[a.v.id].quality, info[b.v.id].quality) * START()[b.v.id], 0) + overlap(info[a.v.id].quality, 'standard');
+    a.k = squeeze(now, base);
+  }
+  for (const { v, o, k } of strong) {
+    if (v.closed) { reopen(v, month); continue; }
+    sell(m, v, o, season * k, month);
+    decide(m, v, s, you, month);
+  }
+}
+
+function sell(m, v, o, mood, month) {
+  const shake = () => 0.92 + rnd(m) * 0.16, want = { online: r(o.online * mood * shake()), shops: r(o.shops * mood * shake()) };
+  const cost = pairCost(v), cap = v.lines * C.line.capacity;
+  // Forecast from the last three months, off by habit and by chance
+  const x = info[v.id], past = v.wants.length ? v.wants.reduce((a, b) => a + b, 0) / v.wants.length : (o.online + o.shops) * 0.92;
+  const guess = past * C.season[month % 12] * (1 + x.guess + (rnd(m) - 0.5) * 0.2);
+  const make = clamp(r(guess * 1.08 - v.units), 0, cap), staff = Math.ceil(Math.max(make, cap * 0.45) / C.worker.output) * C.worker.wage;
+  v.units += make; const worth = v.b.inventory + make * cost;
+  const online = Math.min(want.online, v.units), shops = Math.min(want.shops, v.units - online), sold = online + shops, wanted = want.online + want.shops;
+  const goods = v.units ? r(worth * sold / v.units) : 0; v.units -= sold; v.b.inventory = v.units ? worth - goods : 0;
+  const used = v.units || sold ? worth - v.b.inventory : 0;
+  const rev = online * shelf(v) + shops * r(v.price * C.wholesaleShare);
+  const wear = Math.min(v.b.equipment, r(v.lines * C.line.cost / C.line.life));
+  const running = online * 65 + (staff - Math.min(staff, make * E.labour())) + v.lines * C.line.rent + C.overhead.rent + C.overhead.admin + r(rev * x.office) + v.ads * 25000 + r(v.shops / C.rep.retailers * C.rep.wage) + x.care;
+  const model = v.model ? r(C.model.cost / C.model.months) : 0;
+  const interest = r(v.b.loan * 0.08 / 12) + (v.b.cash < 0 ? r(-v.b.cash * E.OVERDRAFT_RATE / 12) : 0);
+  const pre = rev - used - running - model - wear - interest;
+  // Tax is paid as they go, and a loss gives nothing back
+  const tax = pre > 0 ? r(pre * E.TAX) : 0, net = pre - tax;
+  v.b.equipment -= wear;
+  v.b.cash += rev - make * cost - running - model - interest - tax;
+  const miss = wanted ? (wanted - sold) / wanted : 0, q = matter(v), value = q.ref * (0.86 + v.brand / 360), fair = clamp((value - shelf(v)) / value, -0.4, 0.3) * 30;
+  v.sat = clamp(v.sat + (x.sat + fair * 0.6 - miss * 70 - v.sat) * 0.25, 0, 100);
+  v.brand = clamp(v.brand + (q.target + fair + x.lift - v.brand) * 0.07 + (v.sat - 60) * 0.02 - (v.sale ? 1.6 : 0) - Math.min(2, miss * 4), 5, 96);
+  v.aware = clamp((v.aware + v.ads * 7 * (1 - v.aware / 100)) * 0.88 + 3, 5, 96);
+  const room = x.shops * (0.7 + v.brand / 180); v.shops = clamp(v.shops + (room - v.shops) * 0.1 - v.shops * miss * 0.1, 0, 60);
+  v.fresh = Math.max(0.6, v.fresh - 0.012);
+  v.wants = [...v.wants, wanted / C.season[month % 12]].slice(-3);
+  v.red = net < 0 ? v.red + 1 : 0;
+  v.hist = [...v.hist, { m: month, sold, made: make, want: wanted, rev, pre, net, price: shelf(v), brand: r(v.brand), sat: r(v.sat), cash: v.b.cash }].slice(-KEEP);
+}
+
+/** What the company does for next month. It only sees what everyone can see: prices, campaigns and its own numbers. */
+function decide(m, v, s, you, month) {
+  const x = info[v.id], h = v.hist, now = h[h.length - 1], say = (icon, text) => { v.moves = [{ m: month, icon, text }, ...v.moves].slice(0, 12); };
+  const avg = v.wants.reduce((a, b) => a + b, 0) / v.wants.length, last3 = h.slice(-3), margin = share(last3);
+  const poor = v.b.cash < 150000, cap = v.lines * C.line.capacity;
+  const price = (p, why) => { p = ten(p); if (month < v.hold || Math.abs(p - v.price) < 20) return; say('tag', `${p < v.price ? 'Lowered' : 'Raised'} the price from ${E.fmt(v.price)} to ${kr(p)}${why}`); v.price = p; v.hold = month + C.price.months; };
+
+  if (v.model && --v.model === 0) {
+    const flop = rnd(m) < x.flop; v.fresh = flop ? 0.94 : 1.12;
+    v.hold = 0; say('pen', flop ? 'Released a new model that few people liked' : 'Released a new model');
+  }
+  if (v.sale && --v.sale === 0) say('percent', 'Ended the sale');
+
+  // Price, now and then and each in its own way. A new one holds for a season, or until the next model
+  if (month % x.every === x.at || (x.way === 'trend' && v.fresh > 1.1)) {
+    const others = [...m.list.filter(b => b !== v && !b.closed).map(b => ({ price: shelf(b), quality: b.quality })), { price: you.price, quality: you.quality }];
+    if (x.way === 'cheapest') { // follows the lowest price down, and forgets what a pair costs
+      const low = Math.min(...others.map(b => b.price));
+      if (v.red > 3) price(v.price * 1.07, ' after months of losses'); else if (low * 0.97 < v.price) price(Math.max(low * 0.95, v.price * 0.9, 620), ' to stay the cheapest'); else if (margin > 6) price(v.price * 0.97, ' to win more customers');
+    } else if (x.way === 'proud') { // sees every good month as a reason to charge more, and is slow to back down
+      if (v.red > 4) price(v.price * 0.93, ' after a long period of losses'); else if (margin > 4 && v.price < 1640) price(v.price * 1.03, '');
+    } else if (x.way === 'trend') { // charges for news, then has to give way
+      price(v.fresh > 0.99 ? 1190 : v.fresh > 0.9 ? 1090 : 980, v.fresh > 0.99 ? ' for the new model' : ' as interest cooled');
+    } else { // copies the others with the same kind of shoe, half a step behind
+      const near = others.filter(b => b.quality === v.quality); if (near.length) price(v.price + (near.reduce((a, b) => a + b.price, 0) / near.length - v.price) * 0.5, ' to follow the others');
+    }
+  }
+  // Stock that did not sell
+  if (!v.sale && !x.never && v.units > avg * x.saleAt) { v.sale = 2; say('percent', 'Started a sale, 25% off for two months'); }
+  // A new model
+  if (!v.model && v.fresh < x.renew && v.b.cash > C.model.cost * 0.8) { v.model = C.model.months; say('pen', 'Started work on a new model'); }
+  // Growing, on borrowed money if that is the habit
+  if (avg * 1.05 > cap && v.lines < x.most && !poor) {
+    const loan = x.borrows && v.b.loan + 400000 <= MAX_LOAN ? 400000 : 0;
+    if (v.b.cash + loan > C.line.cost * x.safe) { v.b.loan += loan; v.b.cash += loan - C.line.cost; v.b.equipment += C.line.cost; v.lines++; say('factory', loan ? 'Borrowed for another production line' : 'Bought another production line'); }
+  }
+  // Marketing
+  const before = v.ads;
+  if (poor) v.ads = Math.max(0, v.ads - 1); else if (x.follows && month % 3 === 1) v.ads = clamp(v.ads + (you.ads / 25000 > v.ads ? 1 : 0), 0, 4); else if (v.ads < x.ads && margin > 0) v.ads++;
+  if (rnd(m) < x.splash && v.b.cash > 500000) { v.b.cash -= 150000; v.aware = clamp(v.aware + 16, 0, 96); say('horn', 'Ran a big campaign'); }
+  else if (v.ads !== before && Math.abs(v.ads - x.ads) >= 1) say('horn', v.ads > before ? 'Spends more on marketing' : 'Cut back on marketing');
+  // Short of money: borrow, then sell a line, then close
+  if (v.b.cash < 0) {
+    if (v.b.loan + 300000 <= MAX_LOAN && solidity(v) > 15) { v.b.loan += 300000; v.b.cash += 300000; say('bank', 'Borrowed to cover its losses'); }
+    else if (v.lines > 1) { const left = r(v.b.equipment / v.lines); v.lines--; v.b.equipment -= left; v.b.cash += left; say('factory', 'Sold a production line to get cash'); }
+    else if (v.b.cash < -300000) { v.closed = 1; v.sale = 0; v.model = 0; say('x', 'Closed down when the money ran out'); }
+  } else if (v.b.cash > 900000 && v.b.loan) { const back = Math.min(v.b.loan, 200000); v.b.loan -= back; v.b.cash -= back; }
+  else if (v.b.cash > 2500000) { v.b.cash -= 1000000; say('coins', `Paid ${kr(1000000)} in dividend to its owners`); }
+}
+/** Someone buys the name and starts again, smaller, eight months later. */
+function reopen(v, month) {
+  if (++v.closed <= 8) return;
+  const x = info[v.id], moves = v.moves, hist = v.hist;
+  Object.assign(v, fresh({ ...x, brand: Math.max(30, v.brand - 8), aware: x.aware * 0.75, shops: x.shops * 0.6, lines: 1, loan: 300000, cash: 600000, units: 300, fresh: 1.08 }), { moves: [{ m: month, icon: 'store', text: 'Is back with new owners' }, ...moves].slice(0, 12), hist });
+}
+
+/** Profit before tax as a share of sales, in percent, over a list of months. */
+export const share = list => { const rev = list.reduce((a, h) => a + h.rev, 0); return rev ? list.reduce((a, h) => a + h.pre, 0) / rev * 100 : 0; };
+
+/** Everyone's figures for the latest month, the player included, sorted by share of sales. */
+export function table(s) {
+  const at = s.month - 1, h = s.history[at];
+  const rows = s.rivals.list.map(v => { const x = v.hist[v.hist.length - 1], live = x && x.m === at; return { id: v.id, name: info[v.id].name, closed: !!v.closed, rev: live ? x.rev : 0, price: v.closed ? 0 : shelf(v), brand: v.closed ? 0 : r(v.brand), margin: v.closed ? null : share(v.hist.slice(-12)), v }; });
+  rows.push({ id: 'you', name: s.name, you: true, rev: h?.pl.revenue || 0, price: E.shelfPrice(s), brand: r(s.brand), margin: h ? s.history.slice(-12).reduce((a, x) => a + x.pl.pretax, 0) / Math.max(1, s.history.slice(-12).reduce((a, x) => a + x.pl.revenue, 0)) * 100 : null });
+  const all = rows.reduce((a, x) => a + x.rev, 0);
+  for (const x of rows) x.share = all ? x.rev / all * 100 : 0;
+  return rows.sort((a, b) => b.share - a.share || a.closed - b.closed);
+}
+/** The player's share month by month, for the months the rivals have been followed. */
+export const shares = s => s.history.filter(h => h.market).slice(-12).map(h => ({ m: h.m, y: h.market.all ? h.pl.revenue / h.market.all * 100 : 0, rank: h.market.rank }));
+/** What the market did in one month. */
+export const movesIn = (s, month) => s.rivals.list.flatMap(v => v.moves.filter(x => x.m === month).map(x => ({ ...x, id: v.id, name: info[v.id].name })));
+
+export const canSale = v => !v.closed && !v.sale && !info[v.id].never;
+/** News: the rival closest to the player starts a sale. */
+export function startSale(s) {
+  const l = s.rivals.list.filter(canSale).sort((a, b) => overlap(s.plan.quality, b.quality) - overlap(s.plan.quality, a.quality) || Math.abs(a.price - s.plan.price) - Math.abs(b.price - s.plan.price));
+  const v = l[0]; v.sale = 2; v.moves = [{ m: s.month, icon: 'percent', text: 'Started a sale, 25% off for two months' }, ...v.moves].slice(0, 12);
+  return info[v.id].name;
+}
+export { playerPull };

@@ -66,6 +66,9 @@ button.row:active{background:var(--fill)}
 .team{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 32px;width:100%;padding-top:24px;position:relative}.team::before{content:"";position:absolute;left:calc(50% - 1px);top:0;bottom:calc((100% - 38px)/4);width:2px;background:var(--rule)}
 .team .node::before{content:"";position:absolute;top:calc(50% - 1px);width:16px;height:2px;background:var(--rule)}.team .node:nth-child(odd)::before{left:100%}.team .node:nth-child(even)::before{right:100%}
 .team{grid-auto-rows:1fr}
+/* Competitors. You are in the accent colour, the others are neutral. */
+.comp .t b{font-weight:500}.comp .meter{display:block;margin-top:7px}.comp .meter i{background:var(--rule)}.comp .me .t b{font-weight:700}.comp .me .meter i{background:var(--accent)}.comp .me .a{font-weight:700}.comp .row{min-height:60px}.comp .gap{width:15px;margin-left:-4px;flex:none}
+@media(max-width:350px){.seg button{font-size:13.5px}}
 /* Setup wizard */
 .wiz{height:min(94dvh,860px);max-height:none}.wiz #sheet-body{min-height:calc(100% - 24px);grid-template-rows:auto 1fr auto;padding-bottom:0;gap:18px}.locked #grab i{visibility:hidden}
 .wbar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;padding:4px 2px 0}.wbar i{height:4px;border-radius:2px;background:var(--fill);overflow:hidden}.wbar .on{background:var(--accent)}.wbar .new{background:linear-gradient(var(--accent) 0 0) left/100% 100% no-repeat var(--fill);animation:fill .5s var(--spring) backwards}@keyframes fill{from{background-size:0 100%}}

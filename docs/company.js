@@ -4,7 +4,7 @@ export const COMPANY = {
   product: 'sneakers', unit: 'pair', units: 'pairs',
   // January to December
   season: [0.82, 0.85, 1.05, 1.18, 1.2, 1.0, 0.86, 1.06, 1.08, 0.98, 1.1, 1.3],
-  price: { min: 500, max: 1900, step: 10, start: 990 },
+  price: { min: 500, max: 1900, step: 10, start: 990, months: 6 },
   wholesaleShare: 0.65, // what a retailer pays, as a share of the online price
   qualities: [
     { id: 'basic', name: 'Basic', note: 'Synthetic upper, simple sole', material: 150, ref: 790, target: 38, reach: 1.6 },
@@ -43,6 +43,18 @@ export const COMPANY = {
   rep: { wage: 50000, retailers: 12 },
   overhead: { people: 2, rent: 40000, admin: 105000, perHead: 7000, freeHeads: 4 },
   model: { cost: 240000, months: 3 },
+  // The competitors, all invented. guess: how far off their forecasts are. every/at: how often and when they look at the price, which then holds for price.months.
+  // renew: how old a model gets before it is replaced. flop: risk that a new one fails. saleAt: months of stock before a sale. never: no sales at all.
+  rivals: [
+    { id: 'pocket', icon: 'tag', name: 'Pocket Sneakers', idea: 'Lowest price', plan: 'Wants to be the cheapest and win on volume.', habit: 'Follows prices down without checking what a pair costs, so its margins are thin.', quality: 'basic', price: 760, way: 'cheapest', every: 3, at: 1, guess: 0.08, renew: 0.78, flop: 0.15, saleAt: 0.8, ads: 2, splash: 0, most: 4, safe: 1.4, borrows: false, follows: false, office: 0.02, care: 0, sat: 48, lift: 0,
+      brand: 42, aware: 50, shops: 20, lines: 2, loan: 500000, cash: 700000, units: 500, fresh: 0.96 },
+    { id: 'holm', icon: 'star', name: 'Holm & Vester', idea: 'Classic premium', plan: 'Sells well-made shoes at a high price and never runs a sale.', habit: 'Makes too few pairs and keeps its models too long, so customers are turned away.', quality: 'premium', price: 1420, way: 'proud', every: 6, at: 2, guess: -0.16, renew: 0.72, flop: 0.05, never: true, ads: 1, splash: 0, most: 3, safe: 2.2, borrows: false, follows: false, office: 0.05, care: 38000, sat: 72, lift: 2,
+      brand: 74, aware: 48, shops: 18, lines: 1, loan: 0, cash: 900000, units: 260, fresh: 0.9 },
+    { id: 'neon', icon: 'horn', name: 'Neon Lab', idea: 'Always new', plan: 'Lives on new models and big campaigns.', habit: 'Expects every model to be a hit, makes too many and ends up with sales and loans.', quality: 'standard', price: 1090, way: 'trend', every: 3, at: 0, guess: 0.22, renew: 0.95, flop: 0.35, saleAt: 0.75, ads: 4, splash: 0.12, most: 4, safe: 0.9, borrows: true, follows: false, office: 0.13, care: 0, sat: 56, lift: 4,
+      brand: 55, aware: 58, shops: 12, lines: 2, loan: 900000, cash: 600000, units: 520, fresh: 1.04 },
+    { id: 'midtown', icon: 'store', name: 'Midtown Shoes', idea: 'Safe middle', plan: 'Sells ordinary shoes in many shops and copies what works for others.', habit: 'Always reacts late, so it follows price changes and trends when they are nearly over.', quality: 'standard', price: 960, way: 'follow', every: 3, at: 2, guess: 0, renew: 0.84, flop: 0.1, saleAt: 0.9, ads: 1, splash: 0, most: 4, safe: 1.6, borrows: false, follows: true, office: 0.05, care: 38000, sat: 62, lift: 0,
+      brand: 54, aware: 44, shops: 28, lines: 2, loan: 400000, cash: 800000, units: 420, fresh: 0.94 },
+  ],
   // Choices when the company is started
   setup: {
     position: [

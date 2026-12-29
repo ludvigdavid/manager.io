@@ -4,8 +4,9 @@ import { COMPANY as C } from './company.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
 import * as Setup from './setup.js';
+import * as M from './rivals.js';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 export const TAX = 0.206;
 export const OVERDRAFT_RATE = 0.18;
 export const RUN_MONTHS = 36;
@@ -55,9 +56,10 @@ export function newGame({ name = C.defaultName, owner = '', level = 'normal', se
     offer: null, accepted: false, news: null, history: [],
     stockLabour: units * labour(), // the part of the stock value that is staff time, the rest is material
     want: { ...B.OWNERS[level], ...S.TARGETS[level] }, budgets: {}, reviews: [],
-    owner, strategy: { ...S.START }, sat: 60, lastYear: 0, paidOut: 0,
+    owner, strategy: { ...S.START }, sat: 60, lastYear: 0, paidOut: 0, rivals: M.newMarket(seed),
   };
   Setup.apply(s, setup);
+  s.held = { price: s.plan.price, quality: s.plan.quality, until: 0 }; // price and material, fixed until this month
   B.newBudget(s);
   Setup.requirements(s);
   return s;
@@ -81,6 +83,7 @@ export function upgrade(s) {
     s.v = 3;
   }
   if (s?.v === 3) { s.vision = null; s.setup = null; s.v = 4; } // 0.4: no vision
+  if (s?.v === 4) { s.rivals = M.newMarket(s.seed); s.held = { price: s.plan.price, quality: s.plan.quality, until: 0 }; s.v = 5; } // 0.5: no competitors, prices could change every month
   return s?.v === SAVE_VERSION ? s : null;
 }
 /** Results per level. The three levels are the same in the reports and in the budget. */
@@ -132,10 +135,10 @@ export function valuation(s) {
   return Math.max(0, r(Math.max(equity(s), year * 4 * (0.7 + s.brand / 170) + net)));
 }
 
-/** Demand for the coming month before any random variation. */
-export function demand(s) {
+/** Demand for the coming month before any random variation. alone leaves out what the competitors take. */
+export function demand(s, alone = false) {
   const q = quality(s), p = promo(s), L = LEVELS[s.level];
-  const month = C.season[s.month % 12] * s.market.factor * s.fresh * L.demand * q.reach;
+  const month = C.season[s.month % 12] * s.market.factor * s.fresh * L.demand * q.reach * (alone ? 1 : M.pressure(s).factor);
   const worth = q.ref * (0.86 + s.brand / 360);
   const ch = C.channels.filter(c => s.plan.channels.includes(c.id));
   const aware = clamp(s.awareness + ch.reduce((a, c) => a + c.aware, 0) * (1 - s.awareness / 100), 0, 100);
@@ -178,7 +181,7 @@ const OFFERS = {
 };
 const NEWS = [
   { ok: s => s.materials.months === 0, run: s => { s.materials = { factor: 1.14, months: 4 }; return ['Leather prices are up', 'Materials cost 14% more for the next four months.']; } },
-  { ok: s => s.market.months === 0, run: s => { s.market = { factor: 0.85, months: 2 }; return ['A competitor started a sale', 'Expect about 15% lower demand for two months.']; } },
+  { ok: s => s.rivals.list.some(M.canSale), run: s => { const before = M.pressure(s).factor, name = M.startSale(s), n = r((1 - M.pressure(s).factor / before) * 100); return [`${name} started a sale`, `Their shoes are 25% cheaper for two months. ${n > 0 ? `Expect about ${n}% fewer orders.` : 'It should hardly affect you.'}`]; } },
   { ok: s => s.market.months === 0, run: s => { s.market = { factor: 1.15, months: 2 }; return ['Retro sneakers are trending', 'Expect about 15% higher demand for two months.']; } },
   { ok: () => true, run: s => { s.awareness = clamp(s.awareness + 14, 0, 100); return ['An artist wore your shoes', 'More people know the brand. Demand should follow this month.']; } },
   { ok: s => s.b.receivables > 80000, run: (s, post) => { const loss = r(s.b.receivables * 0.25); return ['A retailer went bankrupt', `You will not be paid for ${fmt(loss)} kr of invoices.`, loss]; } },
@@ -186,9 +189,13 @@ const NEWS = [
 export const offerInfo = s => s.offer && { ...OFFERS[s.offer.id], body: OFFERS[s.offer.id].text(s.offer) };
 export const fmt = n => r(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0').replace('-', '\u2212');
 
+/** Shops order from a price list, so the price and the shoe itself stay the same for a while after a change. */
+export const locked = s => !!s.held && s.month < s.held.until;
+
 /** Keeps every choice inside what is possible right now. */
 export function cleanPlan(s) {
   const p = s.plan;
+  if (locked(s)) { p.price = s.held.price; p.quality = s.held.quality; }
   p.price = clamp(p.price, C.price.min, C.price.max);
   p.make = clamp(p.make, 0, capacity(s));
   p.workers = clamp(p.workers, 0, 40);
@@ -204,6 +211,11 @@ export function step(old, { noise = true } = {}) {
   const s = cleanPlan(structuredClone(old));
   if (s.over) return s;
   const pl = zero(PL), cf = zero(CF), open = { ...s.b }, plan = s.plan, notes = [];
+
+  if (s.held && (plan.price !== s.held.price || plan.quality !== s.held.quality)) {
+    s.held = { price: plan.price, quality: plan.quality, until: s.month + C.price.months };
+    notes.push(`Your new price holds until ${monthName(s.held.until)}`);
+  }
 
   // Ledger. Each helper keeps assets = debts + equity by itself.
   const cash = (kind, n) => { cf[kind] += n; s.b.cash += n; };
@@ -245,6 +257,7 @@ export function step(old, { noise = true } = {}) {
   s.units += made;
 
   // 4. Demand and sales
+  const pull = M.playerPull(s), mood = s.market.factor;
   const d = demand(s), shake = () => (noise ? 0.92 + rnd(s) * 0.16 : 1);
   const want = { online: r(d.online * shake()), wholesale: r(d.wholesale * shake()) };
   const sellable = s.units;
@@ -311,7 +324,7 @@ export function step(old, { noise = true } = {}) {
   s.brand = clamp(s.brand + (s.sat - 60) * 0.02, 5, 100);
   s.awareness = clamp(d.aware * 0.85, 5, 100);
   s.fresh = Math.max(0.6, s.fresh - 0.012);
-  if (s.model && --s.model === 0) { s.fresh = 1.12; notes.push('The new model is ready and goes on sale next month'); }
+  if (s.model && --s.model === 0) { s.fresh = 1.12; if (s.held) s.held.until = 0; notes.push('The new model is ready and goes on sale next month, so you can set a new price'); }
   const room = retailerRoom(s.reps);
   const unhappy = want.wholesale ? (want.wholesale - wholesale) / want.wholesale : 0;
   s.retailers = Math.max(0, Math.round((s.retailers + (room - s.retailers) * (room > s.retailers ? 0.28 : 0.4) - s.retailers * unhappy * 0.15) * 10) / 10);
@@ -332,6 +345,11 @@ export function step(old, { noise = true } = {}) {
     s.loss = Math.max(0, s.loss - s.ytd); s.ytd = 0; s.taxYtd = 0;
   }
   if (noise && s.month % 12 === 11) s.reviews.push(B.review(s, s.month));
+  if (noise) {
+    M.play(s.rivals, s, { month: s.month, mood, pull, price: shelfPrice(old), quality: plan.quality, ads: ch.reduce((a, c) => a + c.cost, 0) });
+    const rev = s.rivals.list.map(v => { const x = v.hist[v.hist.length - 1]; return x?.m === s.month ? x.rev : 0; });
+    s.history[s.history.length - 1].market = { all: rev.reduce((a, x) => a + x, pl.revenue), rank: 1 + rev.filter(x => x > pl.revenue).length };
+  }
   s.month++;
   s.workers = plan.workers; s.reps = plan.reps; s.lines += s.newLines || 0; s.newLines = 0;
   plan.lines = 0; plan.loan = 0; plan.model = false;

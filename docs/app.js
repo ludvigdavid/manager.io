@@ -5,8 +5,9 @@ import * as R from './reports.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
 import * as Setup from './setup.js';
+import * as M from './rivals.js';
 
-export const VERSION = '0.5.0';
+export const VERSION = '0.6.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -18,7 +19,7 @@ const share = (a, b) => (b ? a / b * 100 : 0);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const set = { theme: 'auto', forecast: true, ...store.get('manager-settings') };
 let s, tab = 'home', busy = false, sheet = null;
-const ui = { hero: 'cash', report: 'pl', span: 'month', at: null, budget: 'follow', undo: null, page: 'aims' };
+const ui = { hero: 'cash', report: 'pl', span: 'month', at: null, budget: 'follow', undo: null, page: 'aims', rank: 'share' };
 const save = () => store.set('manager-game', s);
 
 const last = () => s.history[s.history.length - 1];
@@ -50,6 +51,8 @@ function insights() {
   if (l.missed > 25) out.push([`${fmt(l.missed)} pairs could not be delivered`, 'Demand was higher than your stock. That also costs some reputation.', 'make']);
   if (want > E.capacity(s) + s.units) out.push(['Demand is above what you can make', s.workers * C.worker.output < s.lines * C.line.capacity ? 'More production staff would help.' : 'Another production line would help.', s.workers * C.worker.output < s.lines * C.line.capacity ? 'workers' : 'lines']);
   if (s.units > want * 1.6 && s.units > 200) out.push(['A lot of stock', `${fmt(s.units)} pairs, or about ${(s.units / Math.max(1, want)).toFixed(1)} months of sales.`, 'make']);
+  const pr = M.pressure(s); if (pr.factor < 0.93) { const worst = pr.parts.reduce((a, b) => b.effect < a.effect ? b : a); out.push(['Competitors are taking customers', `${effect(pr.factor)}, mostly because of ${M.about(worst).name}.`, 'market']); }
+  if (s.month && s.held.until === s.month) out.push(['You can set a new price', `The season is over. A new price holds for ${C.price.months} months.`, 'price']);
   if (s.fresh < 0.86 && !s.model) out.push(['The model is getting old', 'Demand fades a little every month. A new model brings it back.', 'model']);
   const st = B.standing(s), l3 = st?.rows.find(x => x.id === 'l3');
   if (s.month % 12 === 0 && budgetNow()?.auto) out.unshift([`Budget for year ${E.yearOf(s.month)}`, 'It is filled in from your plan. Look it over before you close January.', 'budget']);
@@ -74,7 +77,8 @@ const V = {
       ${tile('use', 'factory', 'Production', num('cap', cap), 'pairs a month, at most', l ? l.use * 100 : 0)}
       ${tile('brand', 'star', 'Reputation', num('brand', Math.round(s.brand)), 'out of 100', s.brand)}
     </div>
-    ${insights().length ? `<h3>Worth knowing</h3><section class="pan list">${insights().map(x => row({ t: x[0], sub: x[1], a: x[2] === 'plan' || x[2] === 'budget' ? 'tab' : x[2] === 'bridge' ? 'why' : x[2].startsWith('target-') ? 'target' : 'edit', id: x[2].replace('target-', '') })).join('')}</section>` : ''}`;
+    <section class="pan list icons">${row({ a: 'gomarket', icon: 'store', t: 'Competitors', sub: homeMarket(), v: l?.market ? num('h-share', shareNow(), 'pct') : '' })}</section>
+    ${insights().length ? `<h3>Worth knowing</h3><section class="pan list">${insights().map(x => row({ t: x[0], sub: x[1], a: x[2] === 'market' ? 'gomarket' : x[2] === 'plan' || x[2] === 'budget' ? 'tab' : x[2] === 'bridge' ? 'why' : x[2].startsWith('target-') ? 'target' : 'edit', id: x[2].replace('target-', '') })).join('')}</section>` : ''}`;
   },
   plan() {
     const p = s.plan, q = E.quality(s), ch = C.channels.filter(c => p.channels.includes(c.id));
@@ -82,7 +86,7 @@ const V = {
     const g = (h, rows) => `<h3>${h}</h3><section class="pan list icons">${rows.map(x => row({ a: 'edit', ...x })).join('')}</section>`;
     return `<h1>Plan</h1><section class="pan" ${set.forecast ? '' : 'hidden'}>${est('v')}</section>
     ${g('Product', [
-      { id: 'price', icon: 'tag', t: 'Price', sub: `Shops pay ${fmt(p.price * C.wholesaleShare)} kr`, v: num('p-price', p.price, 'kr') },
+      { id: 'price', icon: 'tag', t: 'Price', sub: E.locked(s) ? `Fixed until ${until()}` : `Shops pay ${fmt(p.price * C.wholesaleShare)} kr`, v: num('p-price', p.price, 'kr') },
       { id: 'quality', icon: 'layers', t: 'Material', sub: `Costs ${fmt(E.unitCost(s))} kr a pair to make`, v: q.name },
       { id: 'model', icon: 'pen', t: 'New model', sub: s.model ? `Ready in ${s.model} ${s.model > 1 ? 'months' : 'month'}` : s.fresh > 0.97 ? 'The current model is new' : `Demand is at ${Math.round(s.fresh * 100)}% of a fresh model`, v: s.model ? 'In progress' : p.model ? 'Starting' : 'None' }])}
     ${g('Production', [
@@ -105,7 +109,7 @@ const V = {
     return `${nav}${sheetRows(R.cashRows(h), h)}<h3>From profit to cash</h3>${bridgeList(h)}`;
   },
   budget() { return budgetView(); },
-  strategy() { return `<h1>Strategy</h1>${seg('org', [['aims', 'Targets'], ['org', 'Organisation']], ui.page, 'View')}${ui.page === 'org' ? orgView() : aimsView()}`; },
+  strategy() { return `<h1>Strategy</h1>${seg('org', [['aims', 'Targets'], ['market', 'Market'], ['org', 'Organisation']], ui.page, 'View')}${ui.page === 'org' ? orgView() : ui.page === 'market' ? marketView() : aimsView()}`; },
 };
 function period(point) {
   const n = s.history.length, at = ui.at ?? n - 1, m = s.history[at].m, year = ui.span === 'year';
@@ -325,8 +329,49 @@ function draw(enter) {
   $('tabs').querySelectorAll('button').forEach((b, i) => { const on = b.dataset.id === tab; if (on) { b.setAttribute('aria-current', 'page'); $('tabs').style.setProperty('--i', i); } else b.removeAttribute('aria-current'); });
   $('close').hidden = !(tab === 'home' || tab === 'plan');
   if (!busy) $('close').firstChild.textContent = s.over ? 'See how it ended' : `Close ${E.monthName(s.month)}`;
-  if (tab === 'home') drawHero();
+  if (tab === 'home') drawHero(); else if (tab === 'strategy') drawShare();
   paintEst();
+}
+
+/* ---------- Market and competitors ---------- */
+const shareNow = () => { const m = last()?.market; return m?.all ? last().pl.revenue / m.all * 100 : 0; };
+const nth = n => n + (['', 'st', 'nd', 'rd'][n] || 'th');
+const rivalsOn = () => s.rivals.list.filter(v => !v.closed);
+const effect = f => { const n = Math.round((f - 1) * 100); return n < 0 ? `About ${-n}% fewer orders than in a normal market` : n > 0 ? `About ${n}% more orders than in a normal market` : 'No effect on your orders right now'; };
+const homeMarket = () => { const m = last()?.market; if (!m) return `${rivalsOn().length} companies sell to the same customers`; return `You are ${nth(m.rank)} of ${rivalsOn().length + 1} in sales`; };
+const nearPrices = () => { const l = rivalsOn().filter(v => v.quality === s.plan.quality).map(v => `${M.about(v).name} asks ${kr(M.shelf(v))}`); return l.length ? ` For a similar shoe, ${l.join(' and ')}.` : ''; };
+const RANK = { share: ['Share', x => x.share, 'pct'], price: ['Price', x => x.price, 'kr'], brand: ['Reputation', x => x.brand, 'n'], margin: ['Margin', x => x.margin, 'pct'] };
+function marketView() {
+  const played = !!last()?.market, k = played ? ui.rank : ['share', 'margin'].includes(ui.rank) ? 'price' : ui.rank, [, of, f] = RANK[k], h = M.shares(s), m = last()?.market;
+  const list = M.table(s).sort((a, b) => a.closed - b.closed || (of(b) ?? -999) - (of(a) ?? -999)), top = Math.max(1, ...list.map(x => of(x) || 0)), before = h[Math.max(0, h.length - 4)], diff = h.length > 1 ? h[h.length - 1].y - before.y : 0;
+  const moves = M.movesIn(s, s.month - 1), pr = M.pressure(s);
+  return `${played ? `<section class="pan hero"><p class="mut sm">Your share of sales</p><p class="big" style="margin-top:2px">${num('m-share', shareNow(), 'pct')}</p>
+      <p class="mut sm" id="ms-t">${nth(m.rank)} of ${rivalsOn().length + 1}${h.length > 1 ? `, ${Math.abs(diff) < 0.05 ? 'unchanged' : `${diff > 0 ? 'up' : 'down'} ${Math.abs(diff).toFixed(1)} points`} since ${E.monthName(before.m)}` : ''}</p><div class="chart" id="ms-c"></div></section>`
+    : `<section class="pan"><h2>You are not alone</h2><p class="mut" style="margin-top:4px">These companies sell to the same customers. Your share of the market is shown here after ${E.monthName(s.month)}.</p></section>`}
+    <section class="pan list icons">${row({ a: 'pressure', icon: 'gauge', t: 'Effect on your orders', sub: effect(pr.factor), v: `${pr.factor > 1.004 ? '+' : ''}${Math.round((pr.factor - 1) * 100)}%`.replace('-', '\u2212') })}</section>
+    <h3>Competitors</h3>${seg('rank', Object.entries(RANK).filter(([id]) => played || !['share', 'margin'].includes(id)).map(([id, x]) => [id, x[0]]), k, 'Compare by')}
+    <section class="pan list comp">${list.map(x => { const v = of(x), body = `<span class="t"><b>${x.you ? esc(x.name) : x.name}</b>${x.closed ? '<small>Closed</small>' : `<span class="meter"><i style="width:${Math.max(0, v || 0) / top * 100}%"></i></span>`}</span><span class="a ${v < 0 ? 'neg' : ''}">${x.closed || v === null ? '\u2013' : num(`c-${k}-${x.id}`, v, f)}</span>`; return x.you ? `<div class="row me">${body}<span class="gap"></span></div>` : `<button class="row" data-a="rival" data-id="${x.id}">${body}${ic('go', 'go')}</button>`; }).join('')}</section>
+    ${k === 'margin' ? '<p class="mut sm" style="padding-inline:16px">Margin before tax over the last 12 months.</p>' : k === 'price' ? '<p class="mut sm" style="padding-inline:16px">Online price, with any sale taken off.</p>' : ''}
+    ${played ? `<h3>What they did in ${E.monthName(s.month - 1)}</h3><section class="pan list icons">${moves.length ? moves.map(x => row({ a: 'rival', id: x.id, icon: x.icon, t: x.text, sub: x.name })).join('') : '<div class="row"><span class="t mut">Nothing you could see from the outside</span></div>'}</section>` : ''}`;
+}
+const drawShare = () => { const el = $('ms-c'), h = M.shares(s); if (!el || h.length < 2) return; const text = $('ms-t').textContent; chart(el, { type: 'line', data: h.map(x => ({ x: mlabel(x.m), y: x.y })), label: 'Your share of sales', axis: v => v.toFixed(1) + '%', onPick: i => { slot('ms-t', i === null ? text : `${pctf(h[i].y)} in ${E.monthName(h[i].m)}, ${nth(h[i].rank)} in sales`); } }); };
+function pressureSheet() {
+  const p = M.pressure(s), max = Math.max(1, ...p.parts.map(x => Math.abs(x.effect)));
+  open(`${title('Effect on your orders')}<section class="pan list comp">${p.parts.map(x => { const v = s.rivals.list.find(y => y.id === x.id), n = Math.round(x.effect * 10) / 10; return `<div class="row"><span class="t"><b>${M.about(x).name}</b>${v.closed ? '<small>Closed, so its customers buy elsewhere</small>' : `<small>${n < -0.4 ? 'Stronger than usual' : n > 0.4 ? 'Weaker than usual' : 'About as usual'}${v.sale ? ', has a sale' : ''}</small>`}</span><span class="a">${signed1(n)}</span></div>`; }).join('')}<div class="row sum"><span class="t">Together</span><span class="a">${signed1((p.factor - 1) * 100)}</span></div></section>
+    ${say('Compared with a normal market. A competitor pulls more customers when its reputation, marketing or number of shops grows, when it cuts the price or when it has a new model. Those with the same kind of shoe as you matter most. It works both ways: when you do well, they sell less.')}`);
+}
+const signed1 = v => (v >= 0.05 ? '+' : '') + (Math.abs(v) < 0.05 ? '0.0%' : pctf(v));
+function rivalSheet(id) {
+  const v = s.rivals.list.find(x => x.id === id), x = M.about(v), h = v.hist[v.hist.length - 1], l = last(), T = M.table(s), them = T.find(y => y.id === id), me = T.find(y => y.you), e = M.pressure(s).parts.find(y => y.id === id).effect;
+  const line = (t, a, b) => `<div class="row"><span class="t">${t}</span><span class="a">${a}</span><span class="bd">${b}</span></div>`;
+  const live = h && l?.market && !v.closed;
+  open(`${title(x.name)}<section class="pan"><p class="idea">${x.idea}</p><p class="mut" style="margin-top:4px">${x.plan}</p></section>
+    ${v.closed ? '<section class="pan"><h2>Closed</h2><p class="mut" style="margin-top:4px">The money ran out. Someone may buy the name and start again.</p></section>' : `<div class="cols bcols"><span></span><span>Them</span><span>You</span></div><section class="pan list">
+      ${line('Price online', kr(M.shelf(v)) , kr(E.shelfPrice(s)))}${line('Material', M.matter(v).name, E.quality(s).name)}${line('Reputation', Math.round(v.brand), Math.round(s.brand))}${line('Customer satisfaction', Math.round(v.sat), Math.round(s.sat))}${line('Shops', Math.round(v.shops), Math.round(s.retailers))}
+      ${live ? `${line('Pairs sold', fmt(h.sold), fmt(l.sold))}${line('Sales', short(h.rev) + NB + 'kr', short(l.pl.revenue) + NB + 'kr')}${line('Margin, 12 months', pctf(them.margin), pctf(me.margin))}` : ''}${line('Solidity', pctf(M.solidity(v)), pctf(E.solidity(s.b)))}</section>
+    <h3>Good to know</h3><section class="pan"><p>${x.habit}</p><p class="mut sm" style="margin-top:6px">${Math.abs(e) < 0.5 ? 'It has about its usual effect on your orders right now.' : e < 0 ? `It takes about ${Math.max(1, Math.round(-e))}% more of your orders than usual right now.` : `It is weaker than usual, which gives you about ${Math.max(1, Math.round(e))}% more orders.`}</p></section>`}
+    ${v.moves.length ? `<h3>What they have done</h3><section class="pan list icons">${v.moves.slice(0, 6).map(y => row({ icon: y.icon, t: y.text, sub: `${E.monthName(y.m)}, year ${E.yearOf(y.m)}` })).join('')}</section>` : ''}
+    ${v.closed ? '' : `<h3>Your answer</h3>${links(['price', 'quality', 'channels', 'delivery'])}`}`);
 }
 
 /* ---------- Sheet ---------- */
@@ -348,10 +393,13 @@ const range = (key, min, max, step, val, a, b) => `<div><input type="range" id="
 const stepper = (key, val, name) => `<section class="pan step"><button class="round" data-a="nudge" data-id="${key}" data-v="-1" aria-label="Fewer">${ic('minus')}</button><p class="val" id="val" aria-live="polite">${val}</p><button class="round" data-a="nudge" data-id="${key}" data-v="1" aria-label="More">${ic('plus')}</button></section>`;
 const picks = (key, list, on, right, multi) => `<section class="pan list" style="--in:54px" role="${multi ? 'group' : 'radiogroup'}">${list.map(x => `<button class="row" role="${multi ? 'checkbox' : 'radio'}" aria-checked="${on(x)}" data-a="pick" data-id="${key}" data-v="${x.id}">${ck()}<span class="t">${x.name}<small>${x.note}</small></span><span class="v">${right(x)}</span></button>`).join('')}</section>`;
 const say = t => `<p class="mut sm" style="padding-inline:16px" id="say">${t}</p>`;
+// Shown instead of the choice while the price list is fixed
+const until = () => E.monthName(s.held.until);
+const heldCard = v => `<section class="pan"><p class="val">${v}</p><p class="mut sm" style="text-align:center;margin-top:4px">Fixed until ${until()}</p></section><h3>What you can do now</h3>${linkRows([LINK.promo(), { a: 'edit', id: 'model', icon: 'pen', t: 'New model', v: s.model ? 'In progress' : 'Opens the price' }])}`;
 const EDIT = {
-  price: () => [ 'Price', `<section class="pan"><p class="val" id="val"></p>${range('price', C.price.min, C.price.max, C.price.step, s.plan.price, C.price.min + ' kr', fmt(C.price.max) + ' kr')}</section>${say('')}`],
+  price: () => [ 'Price', `${E.locked(s) ? heldCard(`${fmt(s.plan.price)}<small>kr</small>`) : `<section class="pan"><p class="val" id="val"></p>${range('price', C.price.min, C.price.max, C.price.step, s.plan.price, C.price.min + ' kr', fmt(C.price.max) + ' kr')}</section>`}${say('')}`],
   make: () => ['Pairs to make', `<section class="pan"><p class="val" id="val"></p>${range('make', 0, E.capacity(s), 10, s.plan.make, '0', fmt(E.capacity(s)) + ' at most')}<div class="two"><button class="sec" data-a="makefor">Match demand</button><button class="sec" data-a="makemax">Full capacity</button></div></section>${say('')}`],
-  quality: () => ['Material', picks('quality', C.qualities, x => x.id === s.plan.quality, x => fmt(x.material * s.materials.factor) + ' kr') + say('Better material raises your reputation over time and lets you charge more, but fewer people shop at the higher price. Changing affects the pairs you make from now on.')],
+  quality: () => ['Material', E.locked(s) ? heldCard(E.quality(s).name) + say('The price and the material belong together, so they are changed at the same time.') : picks('quality', C.qualities, x => x.id === s.plan.quality, x => fmt(x.material * s.materials.factor) + ' kr') + say('Better material raises your reputation over time and lets you charge more, but fewer people shop at the higher price. A new material or price holds for six months. Changing affects the pairs you make from now on.')],
   model: () => ['New model', `<section class="pan list" style="--in:54px"><button class="row" role="checkbox" aria-checked="${s.plan.model || !!s.model}" data-a="model" ${s.model ? 'disabled' : ''}>${ck()}<span class="t">${s.model ? 'Work is under way' : 'Design a new model'}<small>${C.model.months} months, ${kr(C.model.cost / C.model.months)} a month</small></span></button></section>${say('Every model loses a little of its appeal each month. When a new one is ready, demand goes back up.')}`],
   workers: () => ['Production staff', stepper('workers', s.plan.workers) + say('')],
   lines: () => ['Production lines', stepper('lines', s.lines + s.plan.lines) + say('')],
@@ -375,7 +423,7 @@ const facts = {
   terms: () => [0, `The figure is how much more or less shops order. Shops owe you ${kr(s.b.receivables)} right now. Longer terms tie up more cash in unpaid invoices.`],
   buffer: () => { const d = E.demand(s), n = Math.round((d.online + d.wholesale) * s.strategy.buffer / 100); return [s.strategy.buffer ? `${s.strategy.buffer}<small>%</small>` : 'None', `About ${fmt(n)} extra pairs at today\u2019s demand, worth ${kr(n * E.unitCost(s))}. It is used when you tap Match demand in Pairs to make, and in the budget. More stock means fewer lost orders but less cash.`]; },
   dividend: () => { const y = E.yearOf(s.month), first = s.month % 12 === 0 && s.month > 0, base = first ? s.lastYear : s.history.slice(s.month - s.month % 12).reduce((a, h) => a + h.pl.net, 0), x = S.dividend(s, base); return [s.strategy.dividend ? `${s.strategy.dividend}<small>%</small>` : 'None', `${first ? `Paid when you close January, from the profit in year ${y - 1}` : `Paid next January. With the profit so far in year ${y}`}: ${kr(x)}. It is held back if cash is short or if solidity would fall below your target of ${s.want.solidity}%. A dividend is not a cost, but it lowers cash and equity.`]; },
-  price: () => { const d = E.demand(s), q = E.quality(s); return [`${fmt(s.plan.price)}<small>kr</small>`, `Customers think about ${kr(Math.round(d.worth / 10) * 10)} is fair for this shoe. Shops pay ${fmt(s.plan.price * C.wholesaleShare)} kr, and a pair costs ${fmt(E.unitCost(s))} kr to make.`]; },
+  price: () => { const d = E.demand(s), q = E.quality(s); return [`${fmt(s.plan.price)}<small>kr</small>`, `Customers think about ${kr(Math.round(d.worth / 10) * 10)} is fair for this shoe. Shops pay ${fmt(s.plan.price * C.wholesaleShare)} kr, and a pair costs ${fmt(E.unitCost(s))} kr to make.${nearPrices()} ${E.locked(s) ? 'Shops order from your price list, so it stays the same for the season.' : `Shops order from your price list, so a new price or material holds for ${C.price.months} months.`}`]; },
   make: () => { const d = E.demand(s); return [`${fmt(s.plan.make)}<small>pairs</small>`, `You have ${fmt(s.units)} pairs in stock and can expect demand of about ${fmt(d.online + d.wholesale)}. ${s.strategy.buffer ? `Match demand adds your safety stock of ${s.strategy.buffer}%. ` : ''}Material for this month costs ${kr(s.plan.make * E.materialCost(s))}, ${s.materials.prepay ? 'paid now' : 'paid next month'}.`]; },
   workers: () => [s.plan.workers, `Each costs ${kr(C.worker.wage)} a month and makes up to ${C.worker.output} pairs. It takes ${Math.ceil(s.lines * C.line.capacity / C.worker.output)} to use your lines fully. Changes start next month, and letting someone go costs one month\u2019s wage.`],
   lines: () => [s.lines + s.plan.lines, `A line costs ${kr(C.line.cost)}, paid now, plus ${kr(C.line.rent)} rent a month. It is ready next month and needs staff to run. ${s.plan.lines ? `You are buying ${s.plan.lines}.` : ''}`],
@@ -442,7 +490,7 @@ function ending() {
   const v = last().value, start = s.history[0].open.capital;
   open(`${title(s.over ? 'The bank has said stop' : 'Three years done')}
    <section class="pan"><p class="mut sm">${s.over ? 'Cash when it ended' : 'Company value'}</p><p class="val ${s.over ? 'neg' : ''}" style="text-align:left">${fmt(s.over ? s.b.cash : v)}<small>kr</small></p></section>
-   ${say(s.over ? `The overdraft limit was ${kr(E.LEVELS[s.level].overdraft)}. ${last().pl.net > 0 ? 'The last month was profitable. The company ran out of cash, not of profit.' : 'Look at the cash flow report to see where the money went.'}` : `You put in ${kr(start)}${s.paidOut ? ' ' : '. '}${s.paidOut ? `and took ${kr(s.paidOut)} in dividends. ` : ''}In year 3 you met ${s.reviews[s.reviews.length - 1].met} of ${s.reviews[s.reviews.length - 1].of} targets. You can carry on with the same company or start a new one.`)}
+   ${say(s.over ? `The overdraft limit was ${kr(E.LEVELS[s.level].overdraft)}. ${last().pl.net > 0 ? 'The last month was profitable. The company ran out of cash, not of profit.' : 'Look at the cash flow report to see where the money went.'}` : `You put in ${kr(start)}${s.paidOut ? ' ' : '. '}${s.paidOut ? `and took ${kr(s.paidOut)} in dividends. ` : ''}In year 3 you met ${s.reviews[s.reviews.length - 1].met} of ${s.reviews[s.reviews.length - 1].of} targets. ${last().market ? `Your share of the market is ${pctf(shareNow())}, ${nth(last().market.rank)} in sales. ` : ''}You can carry on with the same company or start a new one.`)}
    ${s.vision && !s.over ? `<h3>${Setup.progress(s).every(a => a.met) ? 'You reached your vision' : 'Your vision'}: ${Setup.vision(s).name.toLowerCase()}</h3><section class="pan list" style="--in:54px">${aimRows().replaceAll('class="ck on"', 'class="ck on draw"')}</section>` : ''}
    ${s.over ? '' : '<button class="pri" data-a="shut">Carry on</button>'}<button class="${s.over ? 'pri' : 'sec'}" data-a="restart">Start a new company</button>${s.over ? '<button class="sec" data-a="shut">Look at the reports</button>' : ''}`);
 }
@@ -544,7 +592,8 @@ const A = {
     slot('w-facts', wizFacts()); roll($('w-facts'));
   },
   setvision: (_, v, el) => { s.vision = v; save(); [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el)); slot('v-aims', aimRows()); },
-  myvision: () => visionSheet(),
+  myvision: () => visionSheet(), rival: id => rivalSheet(id), pressure: () => pressureSheet(),
+  gomarket: () => { ui.page = 'market'; tab = 'strategy'; draw(true); scrollTo(0, 0); },
   begin: () => { s = E.newGame({ name: w.name.trim() || C.defaultName, owner: w.owner.trim(), level: w.level, setup: setupOf() }); s.begun = true; ui.at = null; ui.undo = null; ui.budget = 'follow'; ui.seen = {}; tab = 'home'; save(); shut(); scrollTo(0, 0); },
 };
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && !el.disabled) A[el.dataset.a]?.(el.dataset.id, el.dataset.v, el); });
