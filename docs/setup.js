@@ -4,6 +4,7 @@ import * as E from './engine.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
 import * as M from './rivals.js';
+import { fixedCosts } from './insights.js';
 
 const sales = (s, year) => s.history.slice((year - 1) * 12, year * 12).reduce((a, h) => a + h.pl.revenue, 0);
 const upTo = (v, goal) => Math.max(0, Math.min(1, v / goal));
@@ -31,15 +32,43 @@ export const pickOf = (setup, k) => C.setup[k].find(x => x.id === (setup?.[k] ||
 export function apply(s, setup = {}) {
   const pos = pickOf(setup, 'position'), way = pickOf(setup, 'sales'), money = pickOf(setup, 'money'), v = VISIONS.find(x => x.id === setup.vision), workers = pos.workers + (way.extraWorkers || 0);
   s.vision = v?.id || null; s.setup = { position: pos.id, sales: way.id, money: money.id };
+  const go = setup.start, shops = way.id !== 'online'; // go: the player's own first budget
   Object.assign(s.plan, { quality: pos.quality, price: pos.price, channels: [...way.channels], workers, reps: way.reps });
   Object.assign(s, { workers, reps: way.reps, retailers: way.retailers, awareness: way.awareness, brand: pos.brand });
   s.strategy = { ...S.START, delivery: pos.delivery, terms: way.terms, ...(v?.strategy || {}) };
   const b = s.b; b.loan = money.loan; b.cash += money.cash;
   b.capital = b.cash + b.equipment - b.loan;
+  if (!go) return;
+  s.setup.start = structuredClone(go);
+  s.workers = s.plan.workers = go.workers ?? workers; if (shops) s.reps = s.plan.reps = go.reps ?? way.reps;
+  if (go.channels) s.plan.channels = [...go.channels]; if (go.service) s.strategy.service = go.service;
+  const x = calc(s, go.online, shops ? go.shops : 0);
+  s.plan.price = go.price ?? (x.lowest ? Math.max(C.price.min, Math.min(C.price.max, Math.ceil(x.lowest / C.price.step) * C.price.step)) : pos.price);
+  if (x.pairs) s.estimate = { online: x.online, shops: x.shops, price: s.plan.price, lowest: x.lowest, fixed: x.fixed };
+}
+/** Cost-based pricing on the player's own estimate, for an average month. Shops pay a share of the price, so a pair sold to them carries less.
+    lowest is the price that covers every cost at that volume. Nothing here says if the volume is realistic. */
+export function calc(s, online, shops) {
+  const pairs = online + shops, fixed = fixedCosts(s).reduce((a, x) => a + x[1], 0), material = E.materialCost(s), ship = S.choice(s, 'delivery').cost, full = online + shops * C.wholesaleShare;
+  const cover = fixed + pairs * material + online * ship;
+  return { online, shops, pairs, fixed, material, ship, full, cover, lowest: pairs ? Math.ceil(cover / full) : null };
+}
+/** What one average month gives at a price, and how many pairs it takes to cover the costs with the same mix. */
+export function at(x, price) {
+  const revenue = x.online * price + x.shops * Math.round(price * C.wholesaleShare), left = x.pairs ? (revenue - x.pairs * x.material - x.online * x.ship) / x.pairs : 0;
+  return { revenue, left, profit: Math.round(left * x.pairs - x.fixed), even: left > 0 ? Math.ceil(x.fixed / left - 1e-9) : null };
+}
+const norms = new Map();
+/** What the strategy itself asks for, whatever price the player has set. */
+function norm(s) {
+  if (!s.estimate) { const t = B.add(B.project(s)); return [B.margin(t.l1, t.sales), B.margin(t.l2, t.sales)]; }
+  const { start, ...setup } = s.setup, key = s.level + Object.values(setup);
+  if (!norms.has(key)) norms.set(key, norm(E.newGame({ seed: 1, level: s.level, setup })));
+  return norms.get(key);
 }
 /** Required margins start a little under what the starting plan gives on the first two levels. The rest comes from the difficulty and the vision. */
 export function requirements(s) {
-  const t = B.add(B.project(s)), slack = { easy: 5, normal: 2, hard: 1 }[s.level], add = vision(s)?.want || {};
-  s.want.l1 = Math.round(B.margin(t.l1, t.sales) - slack); s.want.l2 = Math.round(B.margin(t.l2, t.sales) - slack);
+  const [l1, l2] = norm(s), slack = { easy: 5, normal: 2, hard: 1 }[s.level], add = vision(s)?.want || {};
+  s.want.l1 = Math.round(l1 - slack); s.want.l2 = Math.round(l2 - slack);
   for (const k in add) s.want[k] = Math.max(1, Math.min(99, s.want[k] + add[k]));
 }

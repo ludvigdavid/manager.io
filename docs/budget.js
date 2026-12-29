@@ -84,13 +84,19 @@ export function newBudget(s, start = s.month) {
   const past = from % 12 === 0 && s.history.length >= from && from >= 12 ? add(s.history.slice(from - 12, from).map(h => actual(h.pl))) : null;
   const now = Object.fromEntries(fixedCosts(s)), get = (...k) => k.reduce((a, x) => a + (now[x] || 0), 0), price = E.shelfPrice(s);
   const today = { staff: get('Production staff'), lines: get('Production lines, rent', 'Wear on equipment'), ads: get('Marketing'), team: get('Sales team', 'Customer service'), office: get('Office and management', 'Premises'), other: 0, interest: get('Interest'), material: E.materialCost(s) / price * 100, delivery: C.delivery.find(x => x.id === s.strategy.delivery).cost / price * 100 };
-  for (const k of KEYS) {
+  const e = year === 1 && s.estimate; // the calculation the company was started with
+  if (e) {
+    const rev = e.online * s.plan.price + e.shops * r(s.plan.price * C.wholesaleShare), pct = v => r(v / rev * 10000) / 100;
+    Object.assign(plan, today, { sales: old?.plan.sales || rev * 12, material: pct((e.online + e.shops) * E.materialCost(s)), delivery: pct(e.online * C.delivery.find(x => x.id === s.strategy.delivery).cost) });
+  } else for (const k of KEYS) {
     const by = LINES[k].by;
     plan[k] = by === 'year' ? (past ? r(past.sales / 10000) * 10000 : old?.plan.sales || 0) : by === 'share' ? r((past ? margin(-past[k], past.sales) : today[k]) * 2) / 2 : Math.max(0, r((past ? -past[k] / 12 : today[k]) / 1000)) * 1000;
   }
   s.budgets[year] = { year, from, ytd: old ? old.ytd : s.ytd, loss: old ? old.loss : s.loss, plan, auto: true };
   return s.budgets[year];
 }
+/** The pairs the player counted on in a month: the estimate for an average month, moved by the season. Null after the first year. */
+export const expected = (s, m) => (s.estimate && m < 12 ? r((s.estimate.online + s.estimate.shops) * C.season[m] * 12 / C.season.reduce((a, x) => a + x, 0)) : null);
 /** Sales in the same months a year earlier, or null in the first year. */
 export function yearBefore(s, from, to) {
   if (from < 12) return null;

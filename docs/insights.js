@@ -68,8 +68,13 @@ export function findings(s, n = 1) {
   const net = sum('net'), cash = h.b.cash - list[0].open.cash;
   if (net > 0 && cash < 0) { const why = E.bridge(many ? E.sum(list) : h).slice(1).filter(x => x[1] < 0).sort((a, b) => a[1] - b[1]); add('cash', Math.min(-cash, 60000) * 0.6, 'A profit, but less money in the bank', `You earned ${kr(net)}, yet cash fell by ${kr(-cash)}. Profit is counted when you sell, cash when somebody pays. The largest reason: ${why[0][0].toLowerCase()}.`, why.slice(0, 4).map(x => [x[0], kr(x[1])]), ['terms', 'make', 'loan']); }
 
+  const e = s.estimate, on = e && list.every(x => x.m < 12) ? list.reduce((a, x) => a + B.expected(s, x.m), 0) : 0;
+  if (on && wanted < on * 0.85) {
+    const last = h.price === e.price, got = wanted ? r(fixed / wanted) : 0;
+    add('estimate', Math.max(9000, (on - wanted) * Math.max(0, left) * 0.7), 'Fewer orders than you counted on', `You counted on ${pairs(on)} and ${E.fmt(wanted)} were ordered. ${wanted ? `The fixed costs are the same, so each ordered pair had to carry ${kr(got)} of them instead of ${kr(r(fixed / on))}. ` : ''}${last ? `Your price of ${kr(e.price)} was worked out for the higher number.` : ''}`, [['You counted on', pairs(on)], ['Ordered', pairs(wanted)], ['Fixed costs', kr(fixed)], ['Price', kr(h.price)]], ['price', 'channels', 'budget']);
+  }
   const g = B.follow(s, h.m - h.m % 12, h.m);
-  if (g && g.budget.sales && g.to - g.from > 1) { const gap = B.margin(g.actual.sales - g.budget.sales, g.budget.sales); if (gap < -8) add('budget', 16000, 'Sales are below your own budget', `So far this year you have sold for ${kr(g.actual.sales)}. Your budget said ${kr(g.budget.sales)}, so you are ${pct(-gap)} behind. The costs you planned were based on that higher figure.`, [['Sales', kr(g.actual.sales)], ['Budget', kr(g.budget.sales)], ['Profit before tax', kr(g.actual.l3)], ['Budget', kr(g.budget.l3)]], ['budget', 'price', 'channels']); }
+  if (!out.some(x => x.id === 'estimate') && g && g.budget.sales && g.to - g.from > 1) { const gap = B.margin(g.actual.sales - g.budget.sales, g.budget.sales); if (gap < -8) add('budget', 16000, 'Sales are below your own budget', `So far this year you have sold for ${kr(g.actual.sales)}. Your budget said ${kr(g.budget.sales)}, so you are ${pct(-gap)} behind. The costs you planned were based on that higher figure.`, [['Sales', kr(g.actual.sales)], ['Budget', kr(g.budget.sales)], ['Profit before tax', kr(g.actual.l3)], ['Budget', kr(g.budget.l3)]], ['budget', 'price', 'channels']); }
   return out.sort((a, b) => b.weight - a.weight);
 }
 
@@ -83,6 +88,8 @@ export function works(s, n = 1) {
   if (m?.all && p?.all && share(h) > share(prev) + 0.5) out.push(['You are taking market share', `${pct(share(h))} of the sales in the market, up from ${pct(share(prev))}.`]);
   const want = list.reduce((a, y) => a + y.want, 0), missed = list.reduce((a, y) => a + y.missed, 0);
   if (want && missed <= want * 0.02) out.push(['Customers got their shoes', `${pct((want - missed) / want * 100)} of the orders were delivered.`]);
+  const on = list.every(y => y.m < 12) ? list.reduce((a, y) => a + (B.expected(s, y.m) || 0), 0) : 0;
+  if (on && want >= on * 0.95) out.push([want > on * 1.15 ? 'More orders than you counted on' : 'Your sales estimate held', `You counted on ${pairs(on)} and ${E.fmt(want)} were ordered.`]);
   if (h.sat >= s.want.satisfaction) out.push(['Satisfied customers', `Satisfaction is ${r(h.sat)}, and your target is ${s.want.satisfaction}.`]);
   return out;
 }

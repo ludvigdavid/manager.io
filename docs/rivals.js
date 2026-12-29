@@ -45,6 +45,8 @@ export function own(v) {
     shops: v.shops * 26 * feel * (0.7 + v.aware / 170) * Math.exp(-2.1 * (v.price / worth - 1)),
   };
 }
+/** What anyone in the trade can find out about the competitors before the start: price, size and how known they are. */
+export const known = s => s.rivals.list.map(v => { const o = own(v), n = Math.min(o.online + o.shops, v.lines * C.line.capacity) / (o.online + o.shops); return { id: v.id, name: info[v.id].name, price: v.price, quality: v.quality, aware: r(v.aware), shops: r(v.shops), brand: r(v.brand), online: r(o.online * n / 10) * 10, wholesale: r(o.shops * n / 10) * 10 }; });
 const TIER = { basic: 0, standard: 1, premium: 2 };
 /** How far two companies fight over the same customers: the same kind of shoe fully, very different ones hardly. */
 const overlap = (a, b) => [1, 0.55, 0.2][Math.abs(TIER[a] - TIER[b])];
