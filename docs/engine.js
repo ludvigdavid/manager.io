@@ -114,12 +114,13 @@ export const solidity = b => { const a = b.cash + b.receivables + b.inventory + 
 /** The bank charges a strong company less. */
 export const loanRate = b => clamp(0.115 - 0.0008 * solidity(b), 0.05, 0.115);
 
-/** What the bank will lend in total, and how much you can owe without going under your own solidity target. */
+/** What the bank will lend in total, and how much you can owe without going under your own solidity target.
+    Only the bank stops a loan. Going under your own target is allowed and shows in the follow-up. */
 export function loanCaps(s) {
   const assets = s.b.cash + s.b.receivables + s.b.inventory + s.b.equipment, t = s.want.solidity / 100;
   return { bank: bankLimit(s), own: t ? Math.max(0, Math.floor((equity(s) / t - assets + s.b.loan) / 10000) * 10000) : Infinity };
 }
-export const loanLimit = s => { const c = loanCaps(s); return Math.max(s.b.loan, Math.min(c.bank, c.own)); };
+export const loanLimit = s => Math.max(s.b.loan, bankLimit(s));
 function bankLimit(s) {
   const last = s.history.slice(-6);
   const avg = last.length ? last.reduce((a, h) => a + h.pl.ebitda, 0) / last.length : 20000;

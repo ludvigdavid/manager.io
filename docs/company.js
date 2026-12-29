@@ -4,7 +4,7 @@ export const COMPANY = {
   product: 'sneakers', unit: 'pair', units: 'pairs',
   // January to December
   season: [0.82, 0.85, 1.05, 1.18, 1.2, 1.0, 0.86, 1.06, 1.08, 0.98, 1.1, 1.3],
-  price: { min: 500, max: 1900, step: 10, start: 990, months: 6 },
+  price: { min: 300, max: 2500, step: 10, start: 990, months: 6 },
   wholesaleShare: 0.65, // what a retailer pays, as a share of the online price
   qualities: [
     { id: 'basic', name: 'Basic', note: 'Synthetic upper, simple sole', material: 150, ref: 790, target: 38, reach: 1.6 },

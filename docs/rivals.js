@@ -4,7 +4,7 @@ import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-const r = Math.round, ten = x => clamp(r(x / 10) * 10, C.price.min, C.price.max);
+const r = Math.round, ten = x => clamp(r(x / 10) * 10, 500, 1900);
 const info = Object.fromEntries(C.rivals.map(x => [x.id, x]));
 export const about = v => info[v.id];
 export const matter = v => C.qualities.find(q => q.id === v.quality);

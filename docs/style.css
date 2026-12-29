@@ -74,8 +74,16 @@ button.row:active{background:var(--fill)}
 /* Competitors. You are in the accent colour, the others are neutral. */
 .comp .t b{font-weight:500}.comp .meter{display:block;margin-top:7px}.comp .meter i{background:var(--rule)}.comp .me .t b{font-weight:700}.comp .me .meter i{background:var(--accent)}.comp .me .a{font-weight:700}.comp .row{min-height:60px}.comp .gap{width:15px;margin-left:-4px;flex:none}
 @media(max-width:350px){.seg button{font-size:13.5px}}
+/* Welcome */
+#welcome{position:fixed;inset:0;z-index:8;background:var(--bg);overflow:auto;overscroll-behavior:contain;transition:opacity .4s,transform .4s var(--spring)}#welcome[hidden]{display:none}#welcome.out{opacity:0;transform:scale(1.03);pointer-events:none}
+.wl{min-height:100%;max-width:480px;margin:auto;padding:calc(28px + env(safe-area-inset-top)) 20px calc(18px + env(safe-area-inset-bottom));display:grid;grid-template-rows:1fr auto auto;gap:26px;grid-template-columns:minmax(0,1fr)}.wl>*{animation:rise .6s var(--spring) backwards}.wl>:nth-child(2){animation-delay:.1s}.wl>:nth-child(3){animation-delay:.2s}
+.brand{display:grid;justify-items:center;align-content:center;gap:6px;text-align:center}.brand h1:focus{outline:0}.mark{width:84px;height:84px;border-radius:22px;background:var(--accent);color:var(--on);display:grid;place-items:center;margin-bottom:14px}.mark .ic{width:48px;height:48px;stroke-width:3}
+.mark path{stroke-dasharray:32;animation:draw .8s .25s var(--spring) backwards}@keyframes draw{from{stroke-dashoffset:32}}
+.feat{display:grid;gap:18px}.feat>div{display:flex;gap:14px;align-items:flex-start}.feat b{display:block;font-weight:600}.feat p{font-size:16px;line-height:1.35}.feat .tile{width:40px;height:40px}
+.go{display:grid;gap:10px;text-align:center}
+@media(max-height:640px){.wl{gap:16px;padding-top:calc(14px + env(safe-area-inset-top))}.mark{width:56px;height:56px;border-radius:16px;margin-bottom:6px}.mark .ic{width:34px;height:34px}.feat{gap:10px}.feat>div{align-items:center}.feat .mut{display:none}}
 /* Setup wizard */
-.wiz{height:min(94dvh,860px);max-height:none}.wiz #sheet-body{min-height:calc(100% - 24px);grid-template-rows:auto 1fr auto;padding-bottom:0;gap:18px}.locked #grab i{visibility:hidden}
+.wiz{height:min(94dvh,860px);max-height:none}.wiz #sheet-body{min-height:calc(100% - 24px);grid-template-rows:auto 1fr auto;padding-bottom:0;gap:18px}
 .wbar{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;padding:4px 2px 0}.wbar i{height:4px;border-radius:2px;background:var(--fill);overflow:hidden}.wbar .on{background:var(--accent)}.wbar .new{background:linear-gradient(var(--accent) 0 0) left/100% 100% no-repeat var(--fill);animation:fill .5s var(--spring) backwards}@keyframes fill{from{background-size:0 100%}}
 .wstep{display:grid;gap:14px;align-content:start;grid-template-columns:minmax(0,1fr)}.wstep h2{font-size:30px;letter-spacing:-.022em;line-height:1.12}.wstep .top{min-height:44px}.wstep .top+.mut{margin-top:-8px}
 .fwd>*{animation:fwd .42s var(--spring) backwards}.bwd>*{animation:bwd .42s var(--spring) backwards}.wstep>:nth-child(3){animation-delay:.04s}.wstep>:nth-child(n+4){animation-delay:.08s}@keyframes fwd{from{opacity:0;transform:translateX(36px)}}@keyframes bwd{from{opacity:0;transform:translateX(-36px)}}

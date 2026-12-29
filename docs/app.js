@@ -7,7 +7,7 @@ import * as S from './strategy.js';
 import * as Setup from './setup.js';
 import * as M from './rivals.js';
 
-export const VERSION = '0.7.0';
+export const VERSION = '0.8.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -175,7 +175,7 @@ const roomText = gap => gap >= 0 ? `${kr(gap)} to spare` : `${kr(-gap)} too much
 function budgetEdit(k, want) {
   const L = want ? B.LEVELS.find(x => x.id === k) : B.LEVELS.find(x => x.lines.includes(k)), g = budgetNow(), by = want ? 'share' : B.LINES[k].by;
   const v = want ? s.want[k] : g.plan[k];
-  const [max, stepBy] = want ? [k === 'l1' ? 95 : k === 'l2' ? 80 : 50, 1] : by === 'year' ? [Math.max(4e6, Math.ceil(v * 2 / 1e6) * 1e6), 50000] : by === 'share' ? [k === 'material' ? 60 : 30, 0.5] : [Math.max(100000, Math.ceil(v * 2.5 / 50000) * 50000), 1000];
+  const [max, stepBy] = want ? [100, 1] : by === 'year' ? [Math.max(4e6, Math.ceil(v * 2 / 1e6) * 1e6), 50000] : by === 'share' ? [k === 'material' ? 60 : 30, 0.5] : [Math.max(100000, Math.ceil(v * 2.5 / 50000) * 50000), 1000];
   const name = want ? (L ? L.margin : 'Sales growth') : B.LINES[k].name;
   open(`${title(name)}<section class="pan"><p class="val" id="val"></p><input type="range" id="b-${k}" data-b="${k}" aria-label="${name}" min="0" max="${max}" step="${stepBy}" value="${v}"><div class="ends"><span>0</span><span>${by === 'share' ? max + '%' : kr(max)}</span></div></section>${say('')}
     ${L ? '<section class="pan" id="b-mg"></section>' : ''}<button class="pri" data-a="shut">Done</button>`);
@@ -222,9 +222,17 @@ function levelSheet(id) {
 
 /* ---------- Strategy ---------- */
 const showT = (y, v) => y.points ? `${Math.round(v)} of 100` : y.id === 'growth' || y.id.startsWith('l') || y.id === 'solidity' || y.id === 'delivered' ? (Number.isInteger(v) ? v + '%' : pctf(v)) : v;
-const limitText = () => { const c = E.loanCaps(s); return c.own < c.bank ? `Your own solidity target of ${s.want.solidity}% stops new loans at ${kr(Math.max(c.own, s.b.loan))}. The bank would lend ${kr(c.bank)}.` : `The bank lends up to ${kr(c.bank)}, based on your equity and profits.`; };
+const limitText = () => `The bank lends up to ${kr(E.loanCaps(s).bank)}, based on your equity and profits.`;
+// What a loan of this size does to solidity, and a word when it goes under the owner's own target
+const loanEffect = v => { const add = v - s.b.loan, a = s.b.cash + s.b.receivables + s.b.inventory + s.b.equipment + add, x = a > 0 ? E.equity(s) / a * 100 : 0; return add ? `Solidity becomes about ${Math.round(x)}%${x < s.want.solidity ? `, below your target of ${s.want.solidity}%` : ''}. ` : ''; };
+// The target can be anything. The text says what it leads to instead of stopping it.
+function solidityText() {
+  const t = s.want.solidity, x = s.b, debts = x.payables + x.taxDebt, all = x.cash + x.receivables + x.inventory + x.equipment, y = Math.max(0, s.lastYear || s.history.slice(-12).reduce((a, h) => a + h.pl.net, 0));
+  const best = Math.max(0, Math.round(E.equity(s) / Math.max(1, all - x.loan) * 100));
+  return `${t === 0 ? 'No target, so nothing holds back a dividend except cash. ' : t >= 95 ? `Supplier bills (${kr(x.payables)}) and tax you owe (${kr(x.taxDebt)}) count as debt too, so ${debts ? `the most you could reach today is about ${best}%, with the whole loan paid back` : 'you only get here with no debts at all'}. ` : ''}${t && s.strategy.dividend && !S.dividend(s, y) ? `With this target no dividend can be paid${y ? ', and the profit stays in the company' : ''}. ` : ''}${limitText()}`;
+}
 const AIMS = {
-  solidity: { name: 'Solidity', icon: 'shield', max: 90, note: 'Your own money as a share of everything the company owns. High solidity means low interest and a company that survives bad months. Low solidity means you grow with borrowed money.' },
+  solidity: { name: 'Solidity', icon: 'shield', max: 100, note: 'Your own money as a share of everything the company owns. High solidity means low interest and a company that survives bad months. Low solidity means you grow with borrowed money.' },
   satisfaction: { name: 'Customer satisfaction', icon: 'chat', max: 100, points: true, note: 'Happy customers buy again and tell others, so it raises online demand and, slowly, your reputation.' },
   delivered: { name: 'Orders delivered', icon: 'truck', max: 100, note: 'Share of orders you could deliver from stock. The rest are lost sales, and they make customers less satisfied.' },
 };
@@ -282,7 +290,7 @@ function visionSheet() {
 function targetSheet(id) {
   const y = AIMS[id], h = s.history.slice(-12), of = { solidity: x => E.solidity(x.b), satisfaction: x => x.sat, delivered: x => S.delivered([x]) }[id];
   const line = (t, v) => `<div class="row"><span class="t">${t}</span><span class="a">${v}</span></div>`;
-  const body = id === 'solidity' ? `<h3>What it means now</h3><section class="pan list">${line('Equity', kr(E.equity(s)))}${line('Total assets', kr(s.b.cash + s.b.receivables + s.b.inventory + s.b.equipment))}${line('Interest the bank asks for', pctf(E.loanRate(s.b) * 100))}</section>${say(limitText())}<h3>What moves it</h3>${links(['loan', 'dividend', 'budget'])}`
+  const body = id === 'solidity' ? `<h3>What it means now</h3><section class="pan list">${line('Equity', kr(E.equity(s)))}${line('Total assets', kr(s.b.cash + s.b.receivables + s.b.inventory + s.b.equipment))}${line('Interest the bank asks for', pctf(E.loanRate(s.b) * 100))}</section>${say(solidityText())}<h3>What moves it</h3>${links(['loan', 'dividend', 'budget'])}`
     : id === 'satisfaction' ? `<h3>Where it is heading</h3><section class="pan list">${outlook().parts.filter(x => x[1]).map(x => line(x[0], signed(x[1]))).join('')}<div class="row sum"><span class="t">Heading for</span><span class="a">${outlook().to}</span></div></section><p class="mut sm" style="padding-inline:16px">It moves a quarter of the way each month.</p><h3>What moves it</h3>${links(['delivery', 'service', 'quality', 'price', 'buffer'])}`
       : `<h3>What moves it</h3>${links(['make', 'buffer', 'workers', 'lines'])}`;
   open(`${title(y.name)}<section class="pan"><p class="mut sm">Your target</p><p class="val" id="val"></p><input type="range" id="t-${id}" data-tg="${id}" aria-label="Target" min="0" max="${y.max}" step="1" value="${s.want[id]}"><div class="ends"><span>None</span><span>${y.max}${y.points ? '' : '%'}</span></div></section>
@@ -294,7 +302,7 @@ function targetSheet(id) {
 function paintTarget() {
   const id = sheet?.target; if (!id) return; const r = $('t-' + id), y = aimsNow().find(x => x.id === id), v = s.want[id];
   slot('val', v ? `${v}<small>${y.points ? 'of 100' : '%'}</small>` : 'None'); r.style.setProperty('--p', v / r.max * 100 + '%'); r.setAttribute('aria-valuetext', $('val').textContent);
-  slot('t-bar', aimBar(y)); if (id === 'solidity') slot('say', limitText());
+  slot('t-bar', aimBar(y)); if (id === 'solidity') slot('say', solidityText());
 }
 
 /* ---------- Organisation ---------- */
@@ -409,13 +417,10 @@ const dlg = $('sheet');
 const title = (t, x = true) => `<div class="top"><h2 id="sheet-title" tabindex="-1">${t}</h2>${x ? `<button class="round" data-a="shut" aria-label="Close">${ic('x')}</button>` : ''}</div>`;
 function open(html, after) { sheet = { after }; dlg.style.setProperty('--dy', '0px'); $('sheet-body').innerHTML = html; roll($('sheet-body')); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; $('sheet-title')?.focus({ preventScroll: true }); paintEst(); }
 const shut = () => dlg.open && dlg.close();
-dlg.addEventListener('close', () => { if (sheet?.wiz && !s.begun) return wizard(); const f = sheet?.after; sheet = null; w = null; dlg.classList.remove('wiz', 'locked'); draw(); f?.(); });
-dlg.addEventListener('click', e => { if (e.target === dlg && !(sheet?.wiz && !s.begun)) shut(); });
-// The first company has to be set up. Browsers may close a dialog anyway, so it opens again on the same step
-dlg.addEventListener('cancel', e => { if (sheet?.wiz && !s.begun) e.preventDefault(); });
-dlg.addEventListener('keydown', e => { if (e.key === 'Escape' && sheet?.wiz && !s.begun) e.preventDefault(); });
+dlg.addEventListener('close', () => { const f = sheet?.after; sheet = null; w = null; dlg.classList.remove('wiz'); draw(); if (!$('welcome').hidden) welcome(); f?.(); });
+dlg.addEventListener('click', e => { if (e.target === dlg) shut(); });
 { let y0 = null; const g = $('grab');
-  g.onpointerdown = e => { if (sheet?.wiz && !s.begun) return; y0 = e.clientY; g.setPointerCapture(e.pointerId); dlg.classList.add('drag'); };
+  g.onpointerdown = e => { y0 = e.clientY; g.setPointerCapture(e.pointerId); dlg.classList.add('drag'); };
   g.onpointermove = e => { if (y0 !== null) dlg.style.setProperty('--dy', Math.max(0, e.clientY - y0) + 'px'); };
   g.onpointerup = g.onpointercancel = e => { if (y0 === null) return; const d = e.clientY - y0; y0 = null; dlg.classList.remove('drag'); if (d > 90) shut(); else dlg.style.setProperty('--dy', '0px'); }; }
 
@@ -443,7 +448,7 @@ Object.assign(EDIT, {
   delivery: () => ['Delivery time', picks('delivery', C.delivery, x => x.id === s.strategy.delivery, x => x.cost + ' kr') + say('')],
   service: () => ['Customer service', picks('service', C.service, x => x.id === s.strategy.service, x => x.cost ? kr(x.cost) : 'Free') + say('')],
   terms: () => ['Payment terms for shops', picks('terms', C.terms, x => x.id === s.strategy.terms, x => x.lift === 1 ? '' : `${x.lift > 1 ? '+' : '\u2212'}${Math.round(Math.abs(x.lift - 1) * 100)}%`) + say('')],
-  buffer: () => ['Safety stock', stRange('buffer', 50, 5)],
+  buffer: () => ['Safety stock', stRange('buffer', 100, 5)],
   dividend: () => ['Dividend to you', stRange('dividend', 100, 5)],
 });
 const heading = () => `Customer satisfaction is ${Math.round(s.sat)} now and heading for ${outlook().to}. Your target is ${s.want.satisfaction}.`;
@@ -459,7 +464,7 @@ const facts = {
   lines: () => [s.lines + s.plan.lines, `A line costs ${kr(C.line.cost)}, paid now, plus ${kr(C.line.rent)} rent a month. It is ready next month and needs staff to run. ${s.plan.lines ? `You are buying ${s.plan.lines}.` : ''}`],
   reps: () => [s.plan.reps, `Each costs ${kr(C.rep.wage)} a month. ${s.plan.reps ? `A team of ${s.plan.reps} can look after about ${E.retailerRoom(s.plan.reps)} retailers.` : 'Without a team the retailers leave.'} You have ${Math.round(s.retailers)} now. Shops sell volume, but at a lower margin and with payment ${['on delivery', 'after 30 days', 'after 60 days'][S.choice(s, 'terms').months]}.`],
   channels: () => { const d = E.demand(s); return [0, `About ${Math.round(d.aware)} of 100 people in your market will know the brand this month. It fades when you stop.`]; },
-  loan: () => { const v = s.b.loan + s.plan.loan; return [`${fmt(v)}<small>kr</small>`, `${s.plan.loan > 0 ? `You borrow ${kr(s.plan.loan)} more. ` : s.plan.loan < 0 ? `You pay back ${kr(-s.plan.loan)}. ` : ''}Interest is ${(E.loanRate(s.b) * 100).toFixed(1)}% a year, about ${kr(v * E.loanRate(s.b) / 12)} a month, and falls when solidity rises. ${limitText()} An overdraft costs ${E.OVERDRAFT_RATE * 100}%.`]; },
+  loan: () => { const v = s.b.loan + s.plan.loan; return [`${fmt(v)}<small>kr</small>`, `${s.plan.loan > 0 ? `You borrow ${kr(s.plan.loan)} more. ` : s.plan.loan < 0 ? `You pay back ${kr(-s.plan.loan)}. ` : ''}${loanEffect(v)}Interest is ${(E.loanRate(s.b) * 100).toFixed(1)}% a year, about ${kr(v * E.loanRate(s.b) / 12)} a month, and falls when solidity rises. ${limitText()} An overdraft costs ${E.OVERDRAFT_RATE * 100}%.`]; },
 };
 function edit(key) { const [t, body] = EDIT[key](); open(`${title(t)}${body}${set.forecast ? `<section class="pan">${est('d')}</section>` : ''}<button class="pri" data-a="shut">Done</button>`); sheet.key = key; paintEdit(); }
 function paintEdit() {
@@ -522,7 +527,7 @@ function ending() {
    <section class="pan"><p class="mut sm">${s.over ? 'Cash when it ended' : 'Company value'}</p><p class="val ${s.over ? 'neg' : ''}" style="text-align:left">${fmt(s.over ? s.b.cash : v)}<small>kr</small></p></section>
    ${say(s.over ? `The overdraft limit was ${kr(E.LEVELS[s.level].overdraft)}. ${last().pl.net > 0 ? 'The last month was profitable. The company ran out of cash, not of profit.' : 'Look at the cash flow report to see where the money went.'}` : `You put in ${kr(start)}${s.paidOut ? ' ' : '. '}${s.paidOut ? `and took ${kr(s.paidOut)} in dividends. ` : ''}In year 3 you met ${s.reviews[s.reviews.length - 1].met} of ${s.reviews[s.reviews.length - 1].of} targets. ${last().market ? `Your share of the market is ${pctf(shareNow())}, ${nth(last().market.rank)} in sales. ` : ''}You can carry on with the same company or start a new one.`)}
    ${s.vision && !s.over ? `<h3>${Setup.progress(s).every(a => a.met) ? 'You reached your vision' : 'Your vision'}: ${Setup.vision(s).name.toLowerCase()}</h3><section class="pan list" style="--in:54px">${aimRows().replaceAll('class="ck on"', 'class="ck on draw"')}</section>` : ''}
-   ${s.over ? '' : '<button class="pri" data-a="shut">Carry on</button>'}<button class="${s.over ? 'pri' : 'sec'}" data-a="restart">Start a new company</button>${s.over ? '<button class="sec" data-a="shut">Look at the reports</button>' : ''}`);
+   ${s.over ? '' : '<button class="pri" data-a="shut">Carry on</button>'}<button class="${s.over ? 'pri' : 'sec'}" data-a="again">Restart this company</button><button class="sec" data-a="restart">Start a new company</button>${s.over ? '<button class="sec" data-a="shut">Look at the reports</button>' : ''}`);
 }
 
 /* ---------- Settings and start ---------- */
@@ -531,8 +536,31 @@ function settings() {
    <section class="pan list"><label class="row"><span>Company name</span><input type="text" id="name" maxlength="28" value="${esc(s.name)}" autocomplete="off"></label><label class="row"><span>Your name</span><input type="text" id="owner" maxlength="28" value="${esc(s.owner)}" placeholder="Owner" autocomplete="off"></label></section>
    <h3>Appearance</h3>${seg('theme', [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], set.theme, 'Appearance')}
    <h3>Help</h3><section class="pan list"><button class="row" role="switch" aria-checked="${set.forecast}" data-a="toggle" data-id="forecast"><span class="t">Show forecasts<small>Expected sales, profit and cash while you plan</small></span><span class="sw"></span></button></section>
-   <h3>Game</h3><section class="pan list"><div class="row"><span class="t">Difficulty</span><span class="v">${E.LEVELS[s.level].name}</span></div><div class="row"><span class="t">Three-year run</span><span class="v">${s.month < E.RUN_MONTHS ? `Month ${s.month + 1} of ${E.RUN_MONTHS}` : 'Done'}</span></div>${row({ a: 'restart', t: 'Start a new company', sub: 'Replaces the one you have now' })}</section>
+   <h3>Game</h3><section class="pan list"><div class="row"><span class="t">Difficulty</span><span class="v">${E.LEVELS[s.level].name}</span></div><div class="row"><span class="t">Three-year run</span><span class="v">${s.month < E.RUN_MONTHS ? `Month ${s.month + 1} of ${E.RUN_MONTHS}` : 'Done'}</span></div></section>
+   <section class="pan list icons">${s.history.length ? row({ a: 'again', icon: 'again', t: 'Restart this company', sub: 'Same choices, from January in year 1' }) : ''}${row({ a: 'restart', icon: 'plus', t: 'Start a new company', sub: 'Go through the setup again' })}${row({ a: 'hello', icon: 'home', t: 'Welcome screen' })}</section>
    <p class="mut sm" style="text-align:center">Manager ${VERSION}. Saved on this device.</p>`);
+}
+/* ---------- Welcome and restart ---------- */
+const NEWS = [['doc', 'Three linked reports', 'Every choice shows up in the income statement, balance sheet and cash flow.'], ['target', 'Your own targets', 'Choose a vision, set a budget and decide what margins you require.'], ['store', 'Four competitors', 'They have their own strategies, and their own mistakes.']];
+function welcome(show) {
+  const e = $('welcome'), on = s.begun, m = last()?.market;
+  e.innerHTML = `<div class="wl"><div class="brand"><span class="mark">${ic('bars')}</span><h1 id="wl-t" tabindex="-1">${on ? 'Welcome back' : 'Manager'}</h1><p class="mut">${on ? esc(s.owner ? `Good to see you, ${s.owner}.` : 'Your company is where you left it.') : 'Run your own company, one month at a time.'}</p></div>
+    ${on ? `<section class="pan"><h2>${esc(s.name)}</h2><p class="mut sm" style="margin:2px 0 14px">${s.over ? 'Ended in' : ''} ${E.monthName(s.over ? s.month - 1 : s.month)}, year ${E.yearOf(s.over ? s.month - 1 : s.month)}${Setup.vision(s) ? ` \u00b7 ${Setup.vision(s).name}` : ''}</p>${strip([['Cash', num('wl-cash', s.b.cash, 'short')], ['Company value', num('wl-val', last()?.value ?? E.valuation(s), 'short')], m ? ['Market share', num('wl-share', shareNow(), 'pct')] : ['Solidity', num('wl-sol', E.solidity(s.b), 'pct')]])}</section>`
+    : `<div class="feat">${NEWS.map(x => `<div><span class="tile">${ic(x[0])}</span><p><b>${x[1]}</b><span class="mut">${x[2]}</span></p></div>`).join('')}</div>`}
+    <div class="go">${on ? `<button class="pri" data-a="enter">${s.over ? 'See how it ended' : 'Continue'}</button>${s.history.length ? '<button class="sec" data-a="again">Restart this company</button>' : ''}<button class="sec" data-a="restart">Start a new company</button>` : '<button class="pri" data-a="restart">Create your company</button>'}<p class="mut sm">Saved on this device</p></div></div>`;
+  if (show) { e.hidden = false; e.classList.remove('out'); e.scrollTop = 0; for (const x of document.querySelectorAll('header,main,#dock')) x.inert = true; $('wl-t').focus({ preventScroll: true }); }
+}
+function enter() {
+  const e = $('welcome'); if (e.hidden) return; for (const x of document.querySelectorAll('header,main,#dock')) x.inert = false;
+  e.classList.add('out'); setTimeout(() => { if (e.classList.contains('out')) { e.hidden = true; e.innerHTML = ''; } }, matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 420);
+}
+function launch(game) { s = game; s.begun = true; Object.assign(ui, { at: null, undo: null, budget: 'follow', page: 'aims', rank: 'share', seen: {} }); tab = 'home'; save(); enter(); shut(); draw(true); scrollTo(0, 0); }
+function againSheet() {
+  const n = s.history.length, k = s.setup, name = x => Setup.pickOf(k, x).name;
+  open(`${title('Restart this company?')}<section class="pan"><p>${esc(s.name)} goes back to January, year 1. The ${n > 1 ? `${n} months` : 'month'} you have played, your budget and your targets are replaced and can\u2019t be brought back.</p></section>
+    <h3>You start with the same choices</h3><section class="pan list">${[...(Setup.vision(s) ? [['Vision', Setup.vision(s).name]] : []), ...(k ? [['Strategy', name('position')], ['Sales', name('sales')], ['Financing', name('money')]] : []), ['Difficulty', E.LEVELS[s.level].name]].map(x => `<div class="row"><span class="t">${x[0]}</span><span class="v">${x[1]}</span></div>`).join('')}</section>
+    ${say('Offers, news and what the competitors do will be different this time.')}
+    <button class="pri" data-a="doagain">Restart</button><button class="sec" data-a="shut">Cancel</button>`);
 }
 /* Setting up a company, one question at a time. w holds the answers until the company is created. */
 let w = null;
@@ -576,10 +604,10 @@ function wizard(dir = 0) {
       <label class="fld"><span>Your name</span><input type="text" id="newowner" maxlength="28" value="${esc(w.owner)}" placeholder="Shown at the top of the organisation" autocomplete="off"></label>`
     : end ? wizSummary() : `<div class="opts" role="radiogroup" aria-label="${st.t}">${st.list().map(x => option(st, x)).join('')}</div><section class="pan" id="w-facts" aria-live="polite">${wizFacts()}</section>`;
   const html = `<div class="wbar" role="img" aria-label="Step ${w.i + 1} of ${STEPS.length}">${STEPS.map((_, i) => `<i class="${i <= w.i ? 'on' : ''}"></i>`).join('')}</div>
-    <div class="wstep ${dir > 0 ? 'fwd' : dir < 0 ? 'bwd' : ''}"><div class="top"><h2 id="sheet-title" tabindex="-1">${st.t}</h2>${s.begun ? `<button class="round" data-a="shut" aria-label="Cancel">${ic('x')}</button>` : ''}</div><p class="mut">${st.sub()}</p>${body}</div>
+    <div class="wstep ${dir > 0 ? 'fwd' : dir < 0 ? 'bwd' : ''}"><div class="top"><h2 id="sheet-title" tabindex="-1">${st.t}</h2><button class="round" data-a="shut" aria-label="Cancel">${ic('x')}</button></div><p class="mut">${st.sub()}</p>${body}</div>
     <div class="wfoot">${w.i ? `<button class="round" data-a="wgo" data-id="${w.i - 1}" aria-label="Back">${ic('back')}</button>` : ''}<button class="pri" id="w-next" data-a="${end ? 'begin' : 'wgo'}" data-id="${w.i + 1}" ${need ? 'disabled' : ''}>${end ? 'Start in January' : 'Next'}</button></div>`;
   const old = dlg.querySelectorAll('.wbar .on').length;
-  open(html); sheet.wiz = true; dlg.classList.add('wiz'); dlg.classList.toggle('locked', !s.begun);
+  open(html); sheet.wiz = true; dlg.classList.add('wiz');
   if (dir) { const b = dlg.querySelectorAll('.wbar i')[Math.max(old, w.i + 1) - 1]; if (dir > 0 && b) b.classList.add('new'); }
 }
 function theme() { const d = document.documentElement; if (set.theme === 'auto') d.removeAttribute('data-theme'); else d.dataset.theme = set.theme; }
@@ -625,7 +653,9 @@ const A = {
   setvision: (_, v, el) => { s.vision = v; save(); [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el)); slot('v-aims', aimRows()); },
   myvision: () => visionSheet(), rival: id => rivalSheet(id), risk: () => riskSheet(), position: () => positionSheet(), pressure: () => pressureSheet(),
   gomarket: () => { ui.page = 'market'; tab = 'strategy'; draw(true); scrollTo(0, 0); },
-  begin: () => { s = E.newGame({ name: w.name.trim() || C.defaultName, owner: w.owner.trim(), level: w.level, setup: setupOf() }); s.begun = true; ui.at = null; ui.undo = null; ui.budget = 'follow'; ui.seen = {}; tab = 'home'; save(); shut(); scrollTo(0, 0); },
+  again: () => againSheet(), hello: () => { shut(); welcome(true); }, enter: () => { enter(); if (s.over) ending(); },
+  doagain: () => launch(E.newGame({ name: s.name, owner: s.owner, level: s.level, setup: { vision: s.vision, ...s.setup } })),
+  begin: () => launch(E.newGame({ name: w.name.trim() || C.defaultName, owner: w.owner.trim(), level: w.level, setup: setupOf() })),
 };
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && !el.disabled) A[el.dataset.a]?.(el.dataset.id, el.dataset.v, el); });
 document.addEventListener('input', e => {
@@ -648,7 +678,7 @@ function boot(kept) {
   s = E.upgrade(kept?.s || store.get('manager-game')) || E.newGame(); if (kept?.tab) tab = kept.tab;
   $('gear').innerHTML = ic('gear');
   $('tabs').innerHTML = TABS.map(t => `<button data-a="tab" data-id="${t[0]}">${ic(t[2])}${t[1]}</button>`).join('');
-  theme(); draw(true); if (!s.begun) { start(); if (kept?.w) { w = kept.w; wizard(); } }
+  theme(); draw(true); if (!kept || kept.hi || !s.begun) welcome(true); if (kept?.w) { w = kept.w; wizard(); }
 }
-const hot = window.claude?.hot; hot?.snapshot?.(() => ({ s, tab, w }));
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ s, tab, w, hi: !$('welcome').hidden }));
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
