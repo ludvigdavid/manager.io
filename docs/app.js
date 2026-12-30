@@ -3,6 +3,7 @@ import * as E from './engine.js';
 import * as K from './customers.js';
 import * as Stock from './stock.js';
 import * as Ads from './ads.js';
+import * as Cap from './capital.js';
 import { esc, ic, ck, seg, chart, short, num, roll, setNum, formats } from './parts.js';
 import * as R from './reports.js';
 import * as B from './budget.js';
@@ -12,7 +13,7 @@ import * as M from './rivals.js';
 import * as I from './insights.js';
 import * as U from './update.js';
 
-export const VERSION = '0.22.0';
+export const VERSION = '0.23.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -67,7 +68,8 @@ function meetingSheet(n = 1) {
     <h3>1. The result</h3><section class="pan list">${li('Sales', kr(x.sales), plan ? kr(plan.sales) : undefined)}${li('EBITDA', kr(x.ebitda), plan ? kr(plan.ebitda) : undefined)}${li('EBIT', kr(x.ebit), plan ? kr(plan.ebit) : undefined)}${li('EBT, profit before tax', kr(x.l3), plan ? kr(plan.l3) : undefined)}${li('EBT margin', x.sales ? pctf(B.margin(x.l3, x.sales)) : '\u2013', plan ? pctf(B.margin(plan.l3, plan.sales)) : undefined)}${li('Change in cash', signed(cash) + NB + 'kr')}</section>
     <h3>2. What is working</h3><section class="pan list"${good.length ? ' style="--in:54px"' : ''}>${good.map(y => `<div class="row">${ck('on')}<span class="t">${y[0]}<small>${y[1]}</small></span></div>`).join('') || '<div class="row"><span class="t">Nothing to point to<small>No margin, delivery or sales figure reached what you asked for</small></span></div>'}</section>
     <h3>3. What isn\u2019t working</h3><section class="pan list">${findingRows(s, 5, n) || '<div class="row"><span class="t">Nothing stands out<small>No large losses, lost orders or idle money</small></span></div>'}</section>
-    ${decide.length ? `<h3>4. Yours to decide</h3>${links(decide)}` : ''}
+    <h3>4. How the company is financed</h3>${moneyRow()}
+    ${decide.length ? `<h3>5. Yours to decide</h3>${links(decide)}` : ''}
     <button class="pri" data-a="shut">End the meeting</button>`);
   sheet.meet = n;
 }
@@ -126,6 +128,7 @@ const pairsBy = (id, c) => {
   return E.has(s, 'production') ? `<button class="${c}" role="checkbox" id="${id}" aria-checked="${!!s.plan.follow}" data-a="follow">${ck()}${t(`${x.name} decides`)}</button>`
     : s.plan.place === 'home' ? '' : `<button class="${c}" id="${id}" ${c === 'row' ? 'data-a="edit" data-id="managers"' : 'data-a="goarea" data-id="management"'}>${t(x.name)}${ic('go', 'go')}</button>`;
 };
+const costNow = () => { const x = E.equity(s) > 0 && Cap.at(s, s.b.loan); return x ? pctf(x.total * 100) : '\u2013'; };
 const slider = (key, min, max, step, val, a, b) => `<input type="range" id="h-r-${key}" data-k="${key}" aria-label="${CTL[key].t()}" min="${min}" max="${max}" step="${step}" value="${val}"><div class="ends"><span>${a}</span><span>${b}</span></div>`;
 const count2 = (k, v, name) => `<span class="cnt"><button class="round" data-a="nudge" data-id="${k}" data-v="-1" aria-label="Fewer, ${name}">${ic('minus')}</button><b id="h-c-${k}" aria-live="polite">${v}</b><button class="round" data-a="nudge" data-id="${k}" data-v="1" aria-label="More, ${name}">${ic('plus')}</button></span>`;
 const adsCost = () => Ads.total(s.plan.ads);
@@ -148,7 +151,7 @@ const AREAS = {
     ctl: () => ['price', 'promo', ...(s.plan.place === 'home' ? [] : ['reps'])], rows: () => [['sold', 'Pairs sold', last() ? fmt(last().sold) : '\u2013', last() ? `${fmt(last().online)} online, ${fmt(last().sold - last().online)} to shops` : 'After the first month'], ['customers', 'Customer base', fmt(K.size(s.customers)), last()?.base === undefined ? 'People who may come back' : `${fmt(last().again)} came back in ${E.monthName(last().m)}`]] },
   marketing: { name: 'Marketing', icon: 'horn', v: () => kr(adsCost()), sub: () => { const h = last()?.ads && Ads.sum([last()]); return h?.clicks ? `${fmt(h.clicks)} clicks and ${fmt(h.orders)} orders in ${E.monthName(last().m)}` : `Reputation ${Math.round(s.brand)} of 100`; }, ctl: () => ['channels'], rows: () => [...(last() ? [['ads', 'Results from the ads', last().ads ? perKr(Ads.sum([last()]).roas) : '\u2013', 'Sales for each krona of ads']] : []), ['brand', 'Reputation', Math.round(s.brand), 'Out of 100']] },
   management: { name: 'Management', icon: 'people', v: () => `${count(s.plan.managers)} hired`, sub: () => led(s.plan.managers) || 'You run everything yourself', ctl: () => ['managers'], rows: () => [] },
-  money: { name: 'Financing', icon: 'bank', v: () => kr(s.b.loan + s.plan.loan), sub: () => `The bank lends up to ${kr(E.loanLimit(s))}`, ctl: () => ['loan'], rows: () => [] },
+  money: { name: 'Financing', icon: 'bank', v: () => kr(s.b.loan + s.plan.loan), sub: () => `The bank lends up to ${kr(E.loanLimit(s))}`, ctl: () => ['loan'], rows: () => E.has(s, 'cfo') ? [['capital', 'Debt and equity', costNow(), 'What your money costs. Your CFO\u2019s advice']] : [] },
 };
 const itemsOf = () => Stock.items(s), cameIn = f => f.own ? 'Made' : 'Bought';
 AREAS.stock = { name: 'Inventory', icon: 'box', v: () => `${fmt(s.units)} pairs`, sub: () => s.b.inventory ? `Worth ${kr(s.b.inventory)}` : 'The shelves are empty', ctl: () => [],
@@ -369,7 +372,42 @@ function riskSheet() {
     <h3>Return</h3><section class="pan list"><div class="row"><span class="t">Return on equity<small>Net profit on your own money${s.history.length && s.history.length < 12 ? ', counted up to a full year' : ', last 12 months'}</small></span><span class="a">${x.roe === null ? '\u2013' : pctf(x.roe)}</span></div></section>
     ${say('Loans can raise the return on equity, because you earn on other people\u2019s money, but they also raise the risk. High return with low risk is rare and hard to keep.')}
     <h3>Debt against earnings</h3><section class="pan list"><div class="row"><span class="t">Net debt to EBITDA<small>${!s.history.length ? 'Needs a closed month' : x.debt <= 0 ? 'More cash than loans, so there is no net debt' : x.leverage === null ? 'EBITDA is below zero, so nothing is earned to repay with' : `Loan minus cash, ${kr(x.debt)}. Years of EBITDA it would take to repay`}</small></span><span class="a">${!s.history.length || x.debt > 0 && x.leverage === null ? '\u2013' : x.debt <= 0 ? 'None' : x.leverage.toFixed(1)}</span></div><div class="row"><span class="t">Interest cover<small>${x.cover === null ? 'No interest paid in the last 12 months' : 'How many times EBIT covers the interest. Below 1 it doesn\u2019t'}</small></span><span class="a">${x.cover === null ? '\u2013' : x.cover.toFixed(1).replace('-', '\u2212')}</span></div></section>
-    <h3>What changes it</h3>${links(['loan', 'dividend', 'channels', 'workers', 'lines'])}`);
+    ${E.has(s, 'cfo') ? `<section class="pan list icons">${row({ a: 'detail', id: 'capital', icon: 'bank', t: 'Debt and equity', sub: 'Your CFO\u2019s advice on the mix', v: costNow() })}</section>` : ''}<h3>What changes it</h3>${links(['loan', 'dividend', 'channels', 'workers', 'lines'])}`);
+}
+/* The CFO's view of debt and equity. Only with a CFO, and only from today's rates and closed months. */
+const pc1 = v => pctf(v * 100), mixOf = x => x.low.p === x.high.p ? `${x.low.p}%` : `${x.low.p}\u2013${x.high.p}%`;
+const ADVICE = {
+  none: () => ['There is no equity left', 'The company owes more than it owns. No mix of debt and equity helps until it earns money again.'],
+  keep: x => ['Keep the mix you have', `${pc1(x.now.share)} of the money is borrowed. That is where the total cost is about as low as it gets.`],
+  borrow: x => [`Borrow about ${kr(x.move)} more, if you have a use for it`, `The loan costs ${pc1(x.now.after)} after tax and your own money ${pc1(x.now.owner)}. With more of the cheaper kind, the total goes from ${pc1(x.now.total)} to ${pc1(x.next.total)}. It has to pay for something that earns more than that.`],
+  idle: x => ['Use the cash before you borrow', `A larger share of debt would cost less in total. But you hold about ${kr(Math.round(x.idle / 10000) * 10000)} more cash than three months of bills, so a new loan would only lie in the account. Use the money for something that earns more than ${pc1(x.now.total)}, or pay out a dividend. Both take less of your expensive own money.`],
+  wait: x => ['Wait with new loans', `On paper more debt would lower the total cost. But the company has made a loss over the last three months, and interest has to be paid in bad months too.`],
+  repay: x => [`Pay back about ${kr(-x.move)} of the loan`, x.saves ? `So much debt makes both the bank and you ask for more. The total goes from ${pc1(x.now.total)} to ${pc1(x.next.total)}, and you keep cash for more than two months of bills.` : `You have no profit to pay tax on, so the interest doesn\u2019t lower any tax. Then the loan does more harm than good. You keep cash for more than two months of bills.`],
+  short: x => ['Too much debt, but no cash to spare', `About ${kr(-x.want)} less in loans would lower the total cost. You need the cash for the bills, so the way there is to earn more and tie up less in stock.`],
+};
+const adviceNow = () => { const x = Cap.advice(s); return { x, t: ADVICE[x ? x.act : 'none'](x) }; };
+const moneyRow = () => { const { x, t } = adviceNow(); return `<section class="pan list">${row({ a: 'detail', id: 'capital', t: t[0], sub: x ? `Your money costs ${pc1(x.now.total)} a year in total: the loan ${pc1(x.now.after)} after tax, your own money ${pc1(x.now.owner)}` : t[1] })}</section>`; };
+const WAYS = {
+  supplier: x => ['Supplier credit', x.offer ? `Paying after 30 days means saying no to ${Math.round(x.offer * 100)}% off. That is a very expensive month` : x.off ? 'You pay on delivery now, for the discount' : 'You pay after 30 days and there is no discount to miss, so it is free'],
+  loan: () => ['Bank loan', 'Cheaper the higher your solidity is'], overdraft: () => ['Overdraft', 'Below zero in the bank. For short gaps only'],
+  invoices: x => ['Selling invoices', `A fee of ${Math.round(E.FACTORING * 100)}% to get paid about ${x.wait < 1.5 ? 'a month' : 'two months'} earlier. Only when somebody offers it`],
+};
+const VERDICT = { below: ['Lowers the total cost', 0], above: ['Raises the total cost', 1], over: ['Costs more than equity', 2], enough: ['More would raise the cost', 1] };
+function capitalSheet() {
+  const { x, t } = adviceNow(), back = sheet?.meet, ways = Cap.sources(s), roe = S.risk(s).roe;
+  const term = (name, v, text, c = '') => `<div class="row exp ${c}"><button data-a="explain" aria-expanded="false"><span class="t">${name}</span><span class="a">${v}</span>${ic('go', 'go')}</button><p hidden>${text}</p></div>`;
+  const cmp = (name, a, b) => `<div class="row"><span class="t">${name}</span><span class="a">${a}</span><span class="bd">${b}</span></div>`;
+  open(`${title('Debt and equity')}<section class="pan"><h2>${t[0]}</h2><p class="mut" style="margin-top:4px">${t[1]}</p></section>
+    ${x ? `<h3>What your money costs a year</h3><section class="pan list">${term('Cost of debt', pc1(x.now.after), `The interest, ${pc1(x.now.rate)}. ${x.saves ? `It is a cost, so it lowers the tax. After ${pctf(E.TAX * 100)} tax it is ${pc1(x.now.after)}.` : 'You have no profit to pay tax on, so the interest doesn\u2019t lower any tax.'}`)}${term('Cost of equity', pc1(x.now.owner), `What you should require on your own money, because you take the risk and are paid last. ${pc1(Cap.OWNER.base)} is what safe money gives, and the rest is for the risk in a small company. ${Cap.business(s).why}. Loans make it higher.`)}${term('Total cost (WACC)', pc1(x.now.total), `The two weighed together: ${pc1(x.now.share)} debt and ${pc1(1 - x.now.share)} equity. WACC stands for weighted average cost of capital. What you spend money on has to earn more than this.`, 'sum')}</section>
+    <h3>The total cost at different mixes</h3><section class="pan"><p class="mut sm" id="cp-t"></p><p class="val" id="cp-n" style="text-align:left"></p><div class="chart" id="cp-c"></div></section>
+    ${say(`The share of debt is on the bottom line. A loan is cheaper than your own money, so the cost falls at first. Then both the bank and you want more for the risk, and it rises again. The cheapest mix now is ${mixOf(x)} debt${x.stop === 'bank' ? ', as far as the bank lends' : x.stop === 'cover' ? ', as far as the profit covers the interest three times' : ''}.`)}
+    <div class="cols bcols"><span></span><span>Now</span><span>Advice</span></div><section class="pan list">${(y => cmp('Share of debt', pc1(x.now.share), mixOf(x)) + cmp('Bank loan', kr(s.b.loan), kr(y.loan)) + cmp('Solidity', pctf(x.now.solidity), pctf(y.solidity)) + cmp('Total cost', pc1(x.now.total), pc1(y.total)))(['borrow', 'repay'].includes(x.act) ? x.next : x.now)}</section>
+    ${say(`Your solidity target is ${s.want.solidity ? s.want.solidity + '%' : 'not set'}.${roe === null ? '' : ` Your own money gave ${pctf(roe)} over the last year, ${roe / 100 >= x.now.owner ? 'more' : 'less'} than the ${pc1(x.now.owner)} it should cost.`}`)}` : ''}
+    <h3>Ways to borrow, by yearly cost</h3><section class="pan list">${ways.map(y => { const [name, note] = WAYS[y.id](y), v = y.verdict && !(y.id === 'supplier' && y.off) && VERDICT[x?.want < 0 && y.rate && y.verdict === 'below' ? 'enough' : y.verdict]; return `<div class="row"><span class="t">${name}<small>${note}</small></span><span class="a">${pc1(y.rate)}${v ? `<small class="lv l${v[1]}">${v[0]}</small>` : ''}</span></div>`; }).join('')}</section>
+    ${say('Before tax. The advice uses today\u2019s rates and the months you have closed. It doesn\u2019t know how sales will go, and you decide.')}<h3>Decisions</h3>${linkRows([LINK.loan(), LINK.dividend(), { a: 'target', id: 'solidity', icon: 'shield', t: 'Solidity target', v: s.want.solidity ? s.want.solidity + '%' : 'None' }])}${back ? '<button class="pri" data-a="meeting" data-id="' + back + '">Back to the meeting</button>' : ''}`);
+  if (!x) return;
+  const c = x.curve.filter(y => y.p % 5 === 0), here0 = c.reduce((a, y, i) => Math.abs(y.p / 100 - x.now.share) < Math.abs(c[a].p / 100 - x.now.share) ? i : a, 0);
+  chart($('cp-c'), { type: 'line', data: c.map(y => ({ x: y.p + '%', y: y.total * 100 })), label: 'Total cost by share of debt', axis: v => v.toFixed(1) + '%', at: here0, onPick: i => { const y = i === null ? x.now : c[i]; slot('cp-n', pc1(y.total)); slot('cp-t', `${i === null ? `Now, with ${pc1(y.share)} debt` : `With ${y.p}% debt`}: loan ${pc1(y.after)}, own money ${pc1(y.owner)}`); } });
 }
 const linkRows = list => `<section class="pan list icons">${list.map(x => row(x)).join('')}</section>`;
 const LINK = {
@@ -637,7 +675,7 @@ const calmly = () => matchMedia('(prefers-reduced-motion:reduce)').matches ? 'au
 const DETAIL = {
   customers: () => customerSheet(),
   sold: () => trend('Pairs sold', h => h.sold, 'Online customers are served first, then shops. If stock runs out, sales are lost.'),
-  stock: () => stockSheet(), ads: () => adsSheet(),
+  stock: () => stockSheet(), capital: () => capitalSheet(), ads: () => adsSheet(),
   use: () => trend(buys() ? 'Pairs ordered' : 'Pairs made', h => h.made, buys() ? `There is room for ${fmt(E.capacity(s))} pairs a month where you are now.` : `You can make ${fmt(E.capacity(s))} pairs a month, set by whichever is lower: ${s.lines} ${s.lines > 1 ? 'lines' : 'line'} (${fmt(s.lines * C.line.capacity)}) or ${s.workers} staff (${fmt(s.workers * E.output(s))}).`, 'bar', ['workers', 'lines', 'make']),
   brand: () => trend('Reputation', h => h.brand, 'Rises with good material, fair prices and community events. Falls with sales and missed deliveries. It lets you charge more.', 'line'),
 };
@@ -862,6 +900,7 @@ const A = {
     else { s.plan[key] = v; [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el)); }
     changed();
   },
+  explain: (_, __, el) => { const on = el.getAttribute('aria-expanded') !== 'true'; el.setAttribute('aria-expanded', on); el.nextElementSibling.hidden = !on; },
   ownposts: (_, __, el) => { s.plan.ads.own = s.plan.ads.own ? 0 : 1; el.setAttribute('aria-checked', !!s.plan.ads.own); changed(); },
   model: (_, __, el) => { s.plan.model = !s.plan.model; el.setAttribute('aria-checked', s.plan.model); changed(); },
   nudge: (key, v) => { s.plan[key] += +v; changed(); },

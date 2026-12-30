@@ -11,6 +11,7 @@ import * as M from './rivals.js';
 export const SAVE_VERSION = 13;
 export const TAX = 0.206;
 export const OVERDRAFT_RATE = 0.18;
+export const FACTORING = 0.06; // what a finance company keeps when it buys your invoices
 export const RUN_MONTHS = 36;
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -224,7 +225,7 @@ const OFFERS = {
   },
   factoring: {
     title: 'Get paid early for your invoices', yes: 'Sell the invoices', no: 'Wait for payment',
-    ok: s => s.b.receivables > 60000 && s.b.cash < 350000, make: s => ({ amount: s.b.receivables, fee: r(s.b.receivables * 0.06) }),
+    ok: s => s.b.receivables > 60000 && s.b.cash < 350000, make: s => ({ amount: s.b.receivables, fee: r(s.b.receivables * FACTORING) }),
     text: o => `A finance company pays out your ${fmt(o.amount)} kr in unpaid invoices now, for a fee of ${fmt(o.fee)} kr.`,
   },
 };

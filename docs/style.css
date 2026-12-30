@@ -167,3 +167,6 @@ input[type=text]{width:100%;min-height:52px;border:0;border-radius:16px;backgrou
 #st-m{display:contents}
 /* Ad spend */
 .adr{padding-top:14px}.adr+.adr{margin-top:10px;border-top:1px solid var(--line)}.pan.ads{padding-top:2px}.ctl .row.posts,.ads .row.posts{margin:6px -16px 0;width:calc(100% + 32px);border-bottom:1px solid var(--line)}.flat{display:contents}
+/* Rows that explain a term */
+.row.exp{display:block;padding-top:0;padding-bottom:0}.row.exp>button{display:flex;align-items:center;gap:12px;width:100%;min-height:52px}.row.exp>button .t{flex:1}.row.exp>button svg{transition:transform .2s}.row.exp>button[aria-expanded=true] svg{transform:rotate(90deg)}.row.exp p{color:var(--mute);font-size:15px;font-weight:400;line-height:1.4;padding:0 0 14px}
+.row.exp>button svg{color:var(--mute);width:16px;height:16px}

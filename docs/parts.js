@@ -37,7 +37,7 @@ export const short = n => { const a = Math.abs(n), m = n < 0 ? '\u2212' : ''; re
 export const seg = (id, opts, now, label) => `<div class="seg" role="group" aria-label="${label}" style="--n:${opts.length};--i:${Math.max(0, opts.findIndex(o => o[0] === now))}">${opts.map(o => `<button data-a="seg" data-id="${id}" data-v="${o[0]}" aria-pressed="${o[0] === now}">${o[1]}</button>`).join('')}</div>`;
 
 /** Draws one series into el. Bars for amounts per month, a line for levels. onPick gets an index, or null when the finger leaves. */
-export function chart(el, { type, data, label, onPick, axis = short }) {
+export function chart(el, { type, data, label, onPick, axis = short, at: rest = data.length - 1 }) {
   const W = el.clientWidth || 320, H = 150, right = 44, base = H - 22;
   const ys = data.map(d => d.y); let lo = Math.min(0, ...ys), hi = Math.max(0, ...ys);
   if (type === 'line') { lo = Math.min(...ys); hi = Math.max(...ys); if (lo > 0) lo = Math.max(0, lo - (hi - lo) * 0.35); }
@@ -57,8 +57,8 @@ export function chart(el, { type, data, label, onPick, axis = short }) {
   g += data.map((d, i) => (data.length - 1 - i) % every ? '' : `<text x="${x(i)}" y="${H - 3}" text-anchor="middle">${d.x}</text>`).join('');
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${g}</svg>`;
   el.tabIndex = 0; el.setAttribute('role', 'img'); el.setAttribute('aria-label', label + ': ' + data.map(d => d.x + ' ' + Math.round(d.y)).join(', '));
-  let cur = data.length - 1;
-  const mark = i => { const on = i !== null; cur = on ? i : data.length - 1;
+  let cur = rest;
+  const mark = i => { const on = i !== null; cur = on ? i : rest;
     el.querySelector('.dot')?.setAttribute('transform', `translate(${x(cur)} ${y(data[cur].y)})`);
     el.querySelectorAll('.bar').forEach((b, k) => { b.style.opacity = !on || k === i ? 1 : 0.35; }); onPick?.(i); };
   const at = e => { const px = (e.clientX - el.getBoundingClientRect().left); let b = 0; data.forEach((_, i) => { if (Math.abs(x(i) - px) < Math.abs(x(b) - px)) b = i; }); mark(b); };

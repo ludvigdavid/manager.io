@@ -1,3 +1,4 @@
+import * as Cap from '../docs/capital.js';
 import * as Ads from '../docs/ads.js';
 import * as Stock from '../docs/stock.js';
 import * as Kn from '../docs/customers.js';
@@ -169,4 +170,18 @@ test('large orders and the trade fair follow how the company is doing, and vary'
   const offers = (want, brand) => { const out = []; for (let seed = 1; seed < 160; seed++) { let s = newGame({ seed, level: 'easy' }); s.b.cash += 1e7; s.b.capital += 1e7; s.plan.make = 500; for (let i = 0; i < 3; i++) s = step(s); s.offer = null; s.lastOffer = null; for (const h of s.history) h.want = want; s.brand = brand; s.plan.make = 0; s.history.at(-1).want = want; const t = step(s); if (t.offer?.id === 'bulk') out.push(t.offer); } return out; };
   const avg = a => a.reduce((x, o) => x + o.units, 0) / a.length, small = offers(60, 30), big = offers(900, 80);
   assert(small.length > 5 && big.length > 5); assert(avg(big) > avg(small) * 4); assert(new Set(big.map(o => o.units)).size > 4); assert(Math.max(...big.map(o => o.units)) > 900);
+});
+test('cost of capital: debt is cheaper at first and dearer in the end, and the advice keeps within the bank and the interest cover', () => {
+  let seen = 0;
+  for (const file of ['0.2', '0.6', '0.15', '0.17']) for (const loan of [0, 300000, 900000]) {
+    const s = En.upgrade(JSON.parse(readFileSync(new URL(`./save-${file}.json`, import.meta.url)))); s.b.cash += loan - s.b.loan; s.b.loan = loan; if (En.equity(s) <= 0) { assert.equal(Cap.advice(s), null); continue; }
+    const x = Cap.advice(s), c = x.curve; seen++;
+    for (let i = 1; i < c.length; i++) assert(c[i].owner > c[i - 1].owner); // more debt, more risk for the owner
+    if (x.saves) { assert(c[10].total < c[0].total); assert(c[70].total > c[35].total); }
+    for (const y of [x.low, x.high]) assert(!y.p || y.loan <= En.loanCaps(s).bank && y.interest * 3 <= Math.max(0, x.ebit) + 1);
+    if (x.act === 'borrow') assert(x.move > 0 && s.b.loan + x.move <= En.loanCaps(s).bank + 10000 && x.next.total <= x.now.total);
+    if (x.act === 'repay') assert(x.move < 0 && s.b.loan + x.move >= 0 && s.b.cash + x.move >= x.bills);
+    const ways = Cap.sources(s); assert.equal(ways.length, 4); assert(ways.find(w => w.id === 'invoices').rate > ways.find(w => w.id === 'overdraft').rate);
+  }
+  assert(seen > 5);
 });
