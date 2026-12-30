@@ -12,7 +12,7 @@ export function fixedCosts(s) {
   const ads = C.channels.filter(c => s.plan.channels.includes(c.id)).reduce((a, c) => a + c.cost, 0), service = C.service.find(x => x.id === s.strategy.service).cost;
   return [
     ['Production staff', s.workers * C.worker.wage], ['Production lines, rent', s.lines * C.line.rent], ['Sales team', s.reps * C.rep.wage], ['Customer service', service], ['Marketing', ads],
-    ['Managers', E.managerCost(s.managers)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', E.placeOf(s).rent], ['New model', s.model || s.plan.model ? r(E.modelCost(s) / C.model.months) : 0],
+    ['Managers', E.managerCost(s)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', E.placeOf(s).rent], ['New model', s.model || s.plan.model ? r(E.modelCost(s) / C.model.months) : 0],
     ['Interest', r(s.b.loan * E.rate(s) / 12)], ['Wear on equipment', s.lineAssets.reduce((a, x) => a + Math.min(x.left, x.monthly), 0)],
   ].filter(x => x[1]);
 }
@@ -66,7 +66,7 @@ export function findings(s, n = 1) {
   if (lost > won && lost > 20) add('leaving', (lost - won) * Math.max(0, left) * 0.3 + 8000, 'You lose more customers than you win', `${E.fmt(lost)} customers left and ${E.fmt(won)} new ones came. Those who leave no longer buy, so later months get fewer orders unless marketing replaces them.`, [['New customers', E.fmt(won)], ['Returning customers', E.fmt(again)], ['Lost customers', E.fmt(lost)], ['Customer base', E.fmt(h.base)], ['Satisfaction', r(h.sat)]], ['delivery', 'service', 'quality', 'make']);
   const each1 = won ? -known.reduce((a, x) => a + x.pl.marketing, 0) / won : 0;
   if (left > 0 && each1 > left && !out.some(x => x.id === 'ads')) add('cac', Math.min(ads, 60000) * 0.3, 'A new customer costs more than a pair leaves', `Marketing cost ${kr(each1)} for each new customer, and a pair left ${kr(left)}. It only pays if they come back.`, [['Marketing for each new customer', kr(each1)], ['Left per pair', kr(left)], ['Returning customers', E.fmt(again)]], ['channels', 'delivery', 'service', 'price']);
-  const lead = E.managerCost(s.managers);
+  const lead = E.managerCost(s);
   if (lead && rev && lead * list.length > rev * 0.12) add('managers', lead * list.length * 0.25, 'Managers cost a lot for a company this size', `The managers you have now cost ${kr(lead)} a month, against sales of ${kr(per(rev))}${each}. A manager pays off when the gain is spread over many pairs, shops or loans.`, [['Managers a month', kr(lead)], ['Sales' + each, kr(per(rev))], ['Share of sales', pct(lead * list.length / rev * 100)]], ['managers', 'workers', 'reps']);
   const interest = -sum('interest'), before = pre + interest;
   if (interest > 5000 * list.length && interest > before * 0.25) add('interest', interest, 'The bank takes a large part of the profit', before > 0 ? `Before interest you earned ${kr(before)}, and ${kr(interest)} of it went to the bank. Borrowed money only helps if it earns more than it costs.` : `The business didn\u2019t earn anything before interest, and the loans cost another ${kr(interest)}. Borrowed money only helps if it earns more than it costs.`, [['Profit before interest', kr(before)], ['Interest', kr(interest)], ['Loan', kr(h.b.loan)]], ['loan', 'dividend']);

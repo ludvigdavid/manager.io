@@ -7,7 +7,7 @@ import * as Setup from './setup.js';
 import * as K from './customers.js';
 import * as M from './rivals.js';
 
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 export const TAX = 0.206;
 export const OVERDRAFT_RATE = 0.18;
 export const RUN_MONTHS = 36;
@@ -96,6 +96,10 @@ export function upgrade(s) {
     s.v = 10;
   }
   if (s?.v === 10) { s.customers = K.fromHistory(s.history); s.v = 11; } // 0.19: nobody counted the customers
+  if (s?.v === 11) { // 0.20: following the orders was a setting anyone could use. Now it is what the production manager does
+    if (s.plan.follow && !has(s, 'production')) { s.plan.follow = false; s.notice = 'follow'; }
+    s.v = 12;
+  }
   return s?.v === SAVE_VERSION ? s : null;
 }
 /** Results per level. The three levels are the same in the reports and in the budget. */
@@ -118,17 +122,19 @@ export const overdraft = (s, level = s.level) => r(LEVELS[level].overdraft * pla
 export const modelCost = s => (buys(s) ? C.collection : C.model.cost);
 export const capacity = s => buys(s) ? placeOf(s).room : Math.min(s.lines * C.line.capacity, s.workers * output(s));
 export const manager = id => C.managers.find(x => x.id === id);
+/** What a manager is called, costs and does where the company is now. Without own production, the production manager is a purchasing manager. */
+export const role = (s, id) => { const x = manager(id); return x.buying && buys(s) ? { ...x, output: 0, waste: 0, ...x.buying } : x; };
 export const has = (s, id) => !!s?.managers?.[id];
 /** Pairs each person makes in a month. */
 export const output = s => C.worker.output + (has(s, 'production') ? manager('production').output : 0);
-/** Standing order to follow the orders: what was ordered last month and a safety stock, less what is in stock. */
+/** The number of pairs the production manager asks for: what was ordered last month and a safety stock, less what is in stock. */
 export const followed = s => { const h = s.history[s.history.length - 1]; return h ? Math.max(0, Math.min(capacity(s), r(h.want * (1 + s.strategy.buffer / 100)) - s.units)) : s.plan.make; };
-export const managerCost = (on = {}) => C.managers.reduce((a, x) => a + (on[x.id] ? x.wage : 0), 0);
+export const managerCost = (s, on = s.managers) => C.managers.reduce((a, x) => a + (on?.[x.id] ? role(s, x.id).wage : 0), 0);
 export const equity = s => s.b.capital + s.b.retained;
 export const labour = s => buys(s) ? 0 : r(C.worker.wage / output(s));
 /** What a pair costs before staff time: the material, or the supplier's price for a finished pair. */
-export const pairPrice = (s, q) => r((buys(s) ? q.buy : q.material) * s.materials.factor);
-export const materialCost = s => r(quality(s)[buys(s) ? 'buy' : 'material'] * s.materials.factor * (!buys(s) && has(s, 'production') ? 1 - manager('production').waste : 1));
+export const pairPrice = (s, q) => { const m = has(s, 'production') ? role(s, 'production') : {}; return r((buys(s) ? q.buy * (1 - (m.saving || 0)) : q.material * (1 - (m.waste || 0))) * s.materials.factor); };
+export const materialCost = s => pairPrice(s, quality(s));
 export const unitCost = s => materialCost(s) + labour(s);
 export const shelfPrice = s => r(s.plan.price * (1 - promo(s).cut));
 
@@ -237,6 +243,7 @@ export function cleanPlan(s) {
   if (locked(s)) { p.price = s.held.price; p.quality = s.held.quality; }
   p.price = clamp(p.price, C.price.min, C.price.max);
   p.make = clamp(p.make, 0, capacity(s));
+  if (!has(s, 'production')) p.follow = false;
   p.workers = clamp(p.workers, 0, 40);
   p.reps = clamp(p.reps, 0, 12);
   p.lines = clamp(p.lines, 0, 3);
@@ -329,7 +336,7 @@ export function step(old, { noise = true } = {}) {
   spend('service', 'staff', S.choice(s, 'service').cost);
   spend('rent', 'running', placeOf(s).rent);
   spend('lineRent', 'running', s.lines * C.line.rent);
-  spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s.managers));
+  spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s));
   if (plan.model && !s.model) { s.model = C.model.months; notes.push('Started work on a new model'); }
   if (s.model) spend('design', 'running', r(modelCost(s) / C.model.months));
 
@@ -343,7 +350,7 @@ export function step(old, { noise = true } = {}) {
     s.newLines = (s.newLines || 0) + plan.lines;
   }
   if (plan.place !== s.place) { if (plan.place === 'store') spend('other', 'running', C.move); notes.push({ home: 'You are moving everything home', store: 'The small warehouse is ready next month', factory: 'Your own production is ready next month' }[plan.place]); }
-  const leaving = Math.max(0, s.workers - plan.workers) * C.worker.wage + Math.max(0, s.reps - plan.reps) * C.rep.wage + C.managers.reduce((a, x) => a + (s.managers[x.id] && !plan.managers[x.id] ? x.wage : 0), 0);
+  const leaving = Math.max(0, s.workers - plan.workers) * C.worker.wage + Math.max(0, s.reps - plan.reps) * C.rep.wage + C.managers.reduce((a, x) => a + (s.managers[x.id] && !plan.managers[x.id] ? role(s, x.id).wage : 0), 0);
   if (leaving) { spend('other', 'staff', leaving); notes.push(`Paid ${fmt(leaving)} kr in notice pay`); }
 
   // 8. Interest and tax
@@ -396,13 +403,14 @@ export function step(old, { noise = true } = {}) {
     s.history[s.history.length - 1].market = { all: rev.reduce((a, x) => a + x, pl.revenue), rank: 1 + rev.filter(x => x > pl.revenue).length, factor: push.factor, parts: push.parts };
   }
   s.month++;
+  if (plan.managers.production && !has(s, 'production')) plan.follow = true; // a new production manager takes over the number of pairs
   s.place = plan.place; s.workers = plan.workers; s.reps = plan.reps; s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
   plan.lines = 0; plan.loan = 0; plan.model = false;
-  s.offer = null; s.accepted = false; s.news = null;
+  s.offer = null; s.accepted = false; s.news = null; delete s.notice;
   if (s.b.cash < -overdraft(s)) s.over = true;
   if (s.month === RUN_MONTHS) s.finished = true;
   if (noise && !s.over) { surprise(s); if (s.month % 12 === 0) B.newBudget(s); }
-  if (noise && plan.follow) plan.make = followed(s);
+  if (noise && plan.follow && has(s, 'production')) plan.make = followed(s);
   return cleanPlan(s);
 }
 

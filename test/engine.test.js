@@ -1,3 +1,4 @@
+import * as Stock from '../docs/stock.js';
 import * as Kn from '../docs/customers.js';
 import test from 'node:test';import assert from 'node:assert';
 import {newGame,step,balances,bridge,forecast,CF,PL} from '../docs/engine.js';import {bots,play} from './bots.mjs';
@@ -88,7 +89,7 @@ test('staff and lines chosen before the start: more lines are paid from the star
 import {newer} from '../docs/update.js';
 test('one version number everywhere, and versions compare as numbers',()=>{const f=p=>rd(new URL(p,import.meta.url),'utf8'),v=JSON.parse(f('../docs/version.json')).version;assert.equal(v,JSON.parse(f('../package.json')).version);assert.equal(v,f('../docs/app.js').match(/VERSION = '(.+?)'/)[1]);assert(newer('0.14.0','0.9.9')&&newer('1.0.0','0.99.0')&&!newer('0.14.0','0.14.0')&&!newer('0.9.0','0.14.0'))});
 
-test('a company saved in the middle of a month on the clock opens at the start of that month, and following the orders sets the next month',()=>{const old=JSON.parse(readFileSync(new URL('./save-0.15.json',import.meta.url))),cash=old.b.cash;assert(old.clock.part>0);let s=En.upgrade(old);assert(!s.clock);assert.equal(s.month,3);assert.equal(s.b.cash,cash);assert.equal(s.history.length,3);
+test('a company saved in the middle of a month on the clock opens at the start of that month, and following the orders sets the next month',()=>{const old=JSON.parse(readFileSync(new URL('./save-0.15.json',import.meta.url))),cash=old.b.cash;assert(old.clock.part>0);let s=En.upgrade(old);assert(!s.clock);assert.equal(s.plan.follow,false);assert.equal(s.notice,'follow');s.managers={production:true};s.plan.managers={production:true};s.plan.follow=true;assert.equal(s.month,3);assert.equal(s.b.cash,cash);assert.equal(s.history.length,3);
  for(let i=0;i<5;i++){s=step(s);const h=s.history.at(-1);assert(balances(s.b));assert.equal(s.plan.make,Math.max(0,Math.min(En.capacity(s),Math.round(h.want*1.1)-s.units)))}assert.equal(s.history[3].cf.loan,50000);assert.equal(s.history[3].price,1200)});
 
 test('a start from home: goods are paid for the month after, but cost of goods follows the sale', () => {
@@ -127,4 +128,28 @@ test('happy customers return and unhappy ones leave, and every buyer is counted 
 test('a company from before customers were counted gets a base from its own history', () => {
   const old = JSON.parse(readFileSync(new URL('./save-0.17.json', import.meta.url))), s = En.upgrade(structuredClone(old)), all = old.history.reduce((a, h) => a + h.online, 0);
   assert(Kn.size(s.customers) > 100 && Kn.size(s.customers) < all); assert(step(s).history.at(-1).again > 0);
+});
+test('the production manager sets the pairs from last month, for bought and made pairs, and the player can take over', () => {
+  for (const place of ['store', 'factory']) {
+    let s = newGame({ seed: 5, level: 'easy', setup: { place: place === 'store' ? 'home' : 'factory', position: 'value', sales: 'both' } });
+    if (place === 'store') { s.plan.place = 'store'; s.b.cash += 5e5; s.b.capital += 5e5; s.plan.make = 100; s = step(s); }
+    s.plan.make = 200; s.plan.follow = true;
+    s = step(s); assert.equal(s.plan.follow, false); assert.equal(s.plan.make, Math.min(200, En.capacity(s))); // nobody hired: the number stays
+    const wage = En.role(s, 'production').wage, before = En.materialCost(s);
+    assert.equal(En.role(s, 'production').name, place === 'store' ? 'Purchasing manager' : 'Production manager');
+    s.plan.managers.production = true; s = step(s);
+    assert.equal(s.plan.follow, true); assert.equal(s.plan.make, En.followed(s)); assert.equal(En.managerCost(s), wage); assert(En.materialCost(s) < before || s.materials.factor !== 1);
+    s.plan.follow = false; s.plan.make = 40; s = step(s);
+    assert.equal(s.plan.follow, false); assert.equal(s.plan.make, 40); // taken over: the manager stays out of it
+    s.plan.follow = true; s.plan.managers.production = false; s = step(s);
+    assert.equal(s.plan.follow, false); assert(balances(s.b));
+  }
+});
+test('the inventory adds up in pairs: opening stock, plus what came in, less what was sold', () => {
+  for (const file of ['0.2', '0.6', '0.17']) {
+    let s = En.upgrade(JSON.parse(readFileSync(new URL(`./save-${file}.json`, import.meta.url)))); for (let i = 0; i < 4 && !s.over; i++) s = step(s);
+    const [x] = Stock.items(s); assert.equal(x.units, s.units);
+    x.months.forEach((f, i) => { assert.equal(f.open + f.made - f.sold, f.left); assert.equal(f.online + f.shops, f.sold); assert(f.open >= 0); if (i) assert.equal(f.open, x.months[i - 1].left); });
+  }
+  assert.equal(Stock.days([{ open: 100, left: 100, sold: 50 }]), 60); assert.equal(Stock.days([{ open: 1, left: 1, sold: 0 }]), null);
 });
