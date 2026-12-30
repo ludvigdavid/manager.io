@@ -123,7 +123,13 @@ export const channelsFor = s => C.channels.filter(c => buys(s) || !c.small);
 export const overdraft = (s, level = s.level) => r(LEVELS[level].overdraft * placeOf(s).bank);
 /** A new model costs less when it is picked from the supplier's collection. */
 export const modelCost = s => (buys(s) ? C.collection : C.model.cost);
-export const capacity = s => buys(s) ? placeOf(s).room : Math.min(s.lines * C.line.capacity, s.workers * output(s));
+/** Pairs that fit where the company is now, and how many more there is room for. A company that already has more keeps them. */
+export const storage = s => placeOf(s).room + (placeOf(s).perLine || 0) * s.lines;
+export const space = s => Math.max(0, storage(s) - s.units);
+/** What staff and lines can make in a month. */
+export const makes = s => Math.min(s.lines * C.line.capacity, s.workers * output(s));
+/** The most that can be ordered or made this month. Stock and new pairs have to fit together. */
+export const capacity = s => buys(s) ? space(s) : Math.min(makes(s), space(s));
 export const manager = id => C.managers.find(x => x.id === id);
 /** What a manager is called, costs and does where the company is now. Without own production, the production manager is a purchasing manager. */
 export const role = (s, id) => { const x = manager(id); return x.buying && buys(s) ? { ...x, output: 0, waste: 0, ...x.buying } : x; };
@@ -207,7 +213,7 @@ const OFFERS = {
     title: 'Large order from a department store', yes: 'Accept order', no: 'Decline',
     ok: s => s.month > 1 && usual(s) >= 20,
     // Mostly a part of an ordinary month, now and then more than you can deliver. A known brand gets larger orders and a better price, and a large order a lower one
-    make: s => { const size = Math.pow(rnd(s), 1.5) * 1.5 + 0.25; return { units: Math.max(10, r(usual(s) * size * (0.6 + s.brand / 125) / 10) * 10), price: r(s.plan.price * clamp(between(s, 0.52, 0.6) + (s.brand - 50) / 1000 - size * 0.03, 0.4, 0.65) / 5) * 5, whole: true }; },
+    make: s => { const size = Math.pow(rnd(s), 1.5) * 1.5 + 0.25; return { units: Math.min(storage(s), Math.max(10, r(usual(s) * size * (0.6 + s.brand / 125) / 10) * 10)), price: r(s.plan.price * clamp(between(s, 0.52, 0.6) + (s.brand - 50) / 1000 - size * 0.03, 0.4, 0.65) / 5) * 5, whole: true }; },
     text: o => `They want ${o.units} pairs at ${o.price} kr each and pay after 60 days. The pairs are taken from stock first.${o.whole ? ' If you deliver fewer, they pay for fewer, and your reputation suffers.' : ''}`,
   },
   fair: {
@@ -307,7 +313,7 @@ export function step(old, { noise = true } = {}) {
   }
 
   // 3. Production. Material and the staff time used become stock, spare staff time is a cost.
-  const made = Math.min(plan.make, capacity(s)), material = made * materialCost(s);
+  const can = capacity(s), made = Math.min(plan.make, can), material = made * materialCost(s);
   if (prepaid) cash('toSuppliers', -material); else s.b.payables += material;
   s.b.inventory += material;
   const wages = s.workers * C.worker.wage, used = Math.min(wages, made * labour(s));
@@ -394,9 +400,9 @@ export function step(old, { noise = true } = {}) {
   if (s.materials.months && --s.materials.months === 0) s.materials = { factor: 1, months: 0 };
   if (s.market.months && --s.market.months === 0) s.market = { factor: 1, months: 0 };
 
-  const share = made / Math.max(1, capacity(s));
+  const share = made / Math.max(1, can);
   s.history.push({
-    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made, missed, units: s.units, use: share,
+    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made, missed, units: s.units, use: share, can,
     place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
     fair: r(fair * 10) / 10, parts, promo: plan.promo, quality: plan.quality, fresh: was,
     shelf: shelfPrice(old), ads: Ads.share(d.paid, d.fresh, online - again), adsWant: Ads.share(d.paid, d.fresh, want.online - wantAgain).reduce((a, x) => a + x.orders, 0),
@@ -426,6 +432,7 @@ export function step(old, { noise = true } = {}) {
   if (noise && !s.over) { surprise(s); if (s.month % 12 === 0) B.newBudget(s); }
   if (noise && plan.adsBy && has(s, 'marketing')) plan.ads = Ads.divide(s, plan.adTotal);
   if (noise && plan.follow && has(s, 'production')) plan.make = followed(s);
+  if (!plan.follow && plan.make > space(s)) notes.push(space(s) ? `There is only room for ${fmt(space(s))} more pairs, so the next order was lowered to that` : 'The storage is full, so nothing more fits until you have sold some');
   return cleanPlan(s);
 }
 

@@ -44,10 +44,11 @@ export const COMPANY = {
   ],
   // Where the company is run from. Without its own production it buys finished pairs (buy, freight and customs included) and pays after 30 days.
   // room: pairs a month there is space and time for. bank: how much of the usual overdraft the bank allows. loan: what it always lends.
+  // room: pairs that fit in storage. perLine: extra for each production line
   places: [
-    { id: 'home', icon: 'home', name: 'Home', rent: 0, admin: 3000, room: 120, bank: 0.1, loan: 50000, note: 'You alone. Room for 120 pairs a month, and no place for staff' },
-    { id: 'store', icon: 'box', name: 'Small warehouse', rent: 14000, admin: 10000, room: 800, bank: 0.3, loan: 150000, note: 'Room for 800 pairs a month and for people in sales and management' },
-    { id: 'factory', icon: 'factory', name: 'Own production', rent: 40000, admin: 35000, bank: 1, loan: 400000, note: 'You make the shoes yourself, with your own lines and staff' },
+    { id: 'home', icon: 'home', name: 'Home', rent: 0, admin: 3000, room: 120, bank: 0.1, loan: 50000, note: 'You alone. Storage for 120 pairs, and no place for staff' },
+    { id: 'store', icon: 'box', name: 'Small warehouse', rent: 14000, admin: 10000, room: 800, bank: 0.3, loan: 150000, note: 'Storage for 800 pairs, and room for people in sales and management' },
+    { id: 'factory', icon: 'factory', name: 'Own production', rent: 40000, admin: 35000, room: 1000, perLine: 1000, bank: 1, loan: 400000, note: 'You make the shoes yourself, with your own lines and staff' },
   ],
   // Customers who come back. back: share of the waiting ones who order in an ordinary month. rest: months before anyone needs a new pair.
   // leave: share who go elsewhere each month at a satisfaction of 60, how much one point changes it, and the share of those turned away by an empty shelf.

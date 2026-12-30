@@ -108,7 +108,7 @@ test('home can grow into a warehouse and own production, and the balance sheet a
   let s = newGame({ seed: 5, setup: { place: 'home', position: 'value' } }); s.b.cash += 2e6; s.b.capital += 2e6;
   const go = f => { f(s.plan); s = step(s); const b = s.b, h = s.history.at(-1); assert.ok(Math.abs(b.cash + b.receivables + b.inventory + b.equipment - b.payables - b.taxDebt - b.loan - En.equity(s)) < 1); return h; };
   go(p => { p.make = 60; p.workers = 3; p.reps = 2; p.lines = 1; }); assert.equal(s.workers + s.reps + s.lines, 0);
-  go(p => { p.place = 'store'; p.make = 999; p.reps = 1; }); assert.equal(s.place, 'store'); assert.equal(s.reps, 1); assert.equal(s.history.at(-1).made, Co.places[0].room);
+  go(p => { p.place = 'store'; p.make = 999; p.reps = 1; }); assert.equal(s.place, 'store'); assert.equal(s.reps, 1); assert.equal(s.history.at(-1).units + s.history.at(-1).sold, Co.places[0].room);
   go(p => { p.place = 'factory'; p.workers = 2; p.make = 100; }); assert.equal(s.lines, 1); assert.equal(s.workers, 2);
   const h = go(p => { p.place = 'home'; p.make = 400; }); assert.equal(s.place, 'factory'); assert.equal(h.made, 400); assert.ok(h.pl.rent < 0);
 });
@@ -214,3 +214,10 @@ test('economic figures agree with the books',()=>{
   for(const h of s.history){const x=Eco.balance(h);assert.equal(x.supply-x.left,x.demand-x.missed)}
   for(const n of [1,3,12])for(const f of I.findings(s,n)){assert(!/NaN|undefined/.test(JSON.stringify(f)));}}
  for(const k in TERMS)assert(TERMS[k].endsWith('.'))});
+
+test('stock and new pairs fit in the storage together, everywhere, and too much stock is kept but not added to',()=>{
+ let s=newGame({seed:5,level:'easy',setup:{place:'home',position:'value',sales:'online'}});s.plan.price=2400;s.plan.ads={};
+ for(let i=0;i<8;i++){s.plan.make=120;s=step(s);assert(s.units<=En.storage(s));assert(s.plan.make<=En.space(s));}
+ assert(s.history.some(h=>h.notes.some(n=>/room for|storage is full/.test(n))));
+ s.units=600;s.b.inventory+=300000;s.b.capital+=300000;s.plan.make=120;const n=step(s);assert.equal(n.history.at(-1).made,0);assert(n.units>400);assert(balances(n.b));
+ for(const b in bots)for(const h of play(b,12).history)assert(h.units+h.sold<=1000+1000*h.lines+1,b)});
