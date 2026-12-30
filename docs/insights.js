@@ -93,16 +93,16 @@ export function findings(s, n = 1) {
 export function works(s, n = 1) {
   const list = s.history.slice(-n); if (!list.length) return [];
   const x = B.add(list.map(h => B.actual(h.pl))), h = list[list.length - 1], out = [], got = id => B.margin(x[id], x.sales), prev = s.history[s.history.length - list.length - 1];
-  if (x.sales && got('l3') >= s.want.l3) out.push(['Profitable enough', `The EBT margin was ${pct(got('l3'))}. You require ${s.want.l3}%.`]);
-  else if (x.sales && got('l1') >= s.want.l1) out.push(['A good margin on each pair', `The gross margin was ${pct(got('l1'))}. You require ${s.want.l1}%, so price and material fit together.`]);
+  if (x.sales && got('l3') >= s.want.l3) out.push(['Profitable enough', `The EBT margin was ${pct(got('l3'))}. You require ${s.want.l3}%.`, 'l3']);
+  else if (x.sales && got('l1') >= s.want.l1) out.push(['A good margin on each pair', `The gross margin was ${pct(got('l1'))}. You require ${s.want.l1}%, so price and material fit together.`, 'l1']);
   const m = h.market, p = prev?.market, share = y => y.pl.revenue / y.market.all * 100;
-  if (m?.all && p?.all && share(h) > share(prev) + 0.5) out.push(['You are taking market share', `${pct(share(h))} of the sales in the market, up from ${pct(share(prev))}.`]);
+  if (m?.all && p?.all && share(h) > share(prev) + 0.5) out.push(['You are taking market share', `${pct(share(h))} of the sales in the market, up from ${pct(share(prev))}.`, 'share']);
   const want = list.reduce((a, y) => a + y.want, 0), missed = list.reduce((a, y) => a + y.missed, 0);
-  if (want && missed <= want * 0.02) out.push(['Customers got their shoes', `${pct((want - missed) / want * 100)} of the orders were delivered.`]);
+  if (want && missed <= want * 0.02) out.push(['Customers got their shoes', `${pct((want - missed) / want * 100)} of the orders were delivered.`, 'delivered']);
   const on = list.every(y => y.m < 12) ? list.reduce((a, y) => a + (B.expected(s, y.m) || 0), 0) : 0;
-  if (on && want >= on * 0.95) out.push([want > on * 1.15 ? 'More orders than you counted on' : 'Your sales estimate held', `You counted on ${pairs(on)} and ${E.fmt(want)} were ordered.`]);
+  if (on && want >= on * 0.95) out.push([want > on * 1.15 ? 'More orders than you counted on' : 'Your sales estimate held', `You counted on ${pairs(on)} and ${E.fmt(want)} were ordered.`, 'held']);
   const known = list.filter(y => y.base !== undefined), on2 = known.reduce((a, y) => a + y.online, 0), again = known.reduce((a, y) => a + y.again, 0);
-  if (on2 && again >= on2 * 0.25) out.push(['Customers come back', `${pct(again / on2 * 100)} of the pairs sold online went to returning customers, who buy without marketing.`]);
-  if (h.sat >= s.want.satisfaction) out.push(['Satisfied customers', `Satisfaction is ${r(h.sat)}, and your target is ${s.want.satisfaction}.`]);
+  if (on2 && again >= on2 * 0.25) out.push(['Customers come back', `${pct(again / on2 * 100)} of the pairs sold online went to returning customers, who buy without marketing.`, 'back']);
+  if (h.sat >= s.want.satisfaction) out.push(['Satisfied customers', `Satisfaction is ${r(h.sat)}, and your target is ${s.want.satisfaction}.`, 'sat']);
   return out;
 }

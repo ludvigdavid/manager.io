@@ -119,7 +119,7 @@ function totals(pl) {
 }
 
 /** Where the company is run from. A company without its own production buys finished pairs. */
-export const placeOf = s => C.places.find(x => x.id === s?.place) || C.places[2];
+export const placeOf = s => C.places.find(x => x.id === s?.place) || C.places.find(x => x.id === 'factory');
 export const buys = s => placeOf(s).id !== 'factory';
 export const channelsFor = s => C.channels.filter(c => buys(s) || !c.small);
 export const overdraft = (s, level = s.level) => r(LEVELS[level].overdraft * placeOf(s).bank);
@@ -390,7 +390,7 @@ export function step(old, { noise = true } = {}) {
     for (let i = 0; i < plan.lines; i++) s.lineAssets.push({ left: C.line.cost, monthly: C.line.cost / C.line.life });
     s.newLines = (s.newLines || 0) + plan.lines;
   }
-  if (plan.place !== s.place) { if (plan.place === 'store') spend('other', 'running', C.move); notes.push({ home: 'You are moving everything home', store: 'The small warehouse is ready next month', factory: 'Your own production is ready next month' }[plan.place]); }
+  if (plan.place !== s.place) { if (C.move[plan.place]) spend('other', 'running', C.move[plan.place]); notes.push({ home: 'You are moving everything home', store: 'The small warehouse is ready next month', depot: 'The large warehouse is ready next month', factory: 'Your own production is ready next month' }[plan.place]); }
   const leaving = Math.max(0, s.workers - plan.workers) * C.worker.wage + Math.max(0, s.reps - plan.reps) * C.rep.wage + C.managers.reduce((a, x) => a + (s.managers[x.id] && !plan.managers[x.id] ? role(s, x.id).wage : 0), 0);
   if (leaving) { spend('other', 'staff', leaving); notes.push(`Paid ${fmt(leaving)} kr in notice pay`); }
 

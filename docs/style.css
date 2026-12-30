@@ -183,3 +183,8 @@ input[type=text]{width:100%;min-height:52px;border:0;border-radius:16px;backgrou
 /* A dot when a manager has something new to say, and what they say */
 .tile{position:relative}.ping{position:absolute;top:-3px;right:-3px;width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--panel)}
 .area .row.said{margin:0 10px 10px;width:calc(100% - 20px);align-items:flex-start}.area .row.said:first-child{margin-top:4px}.row.said .t>small:first-child{margin:0}
+
+.point{margin-bottom:12px}.point .row.ok{align-items:flex-start}
+.point [data-a=finding] small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chg{display:block;color:var(--accent)}
+.top .round{flex:none}.list.icons .row .v{white-space:normal;min-width:0;overflow-wrap:normal}

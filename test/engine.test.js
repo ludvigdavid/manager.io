@@ -278,3 +278,44 @@ test('every decision a finding or a manager points to has a link in the app', ()
   const used = new Set([...src.matchAll(/\[((?:'[a-z]+'(?:, )?)+)\]\)/g)].flatMap(m => m[1].match(/[a-z]+/g))); assert(used.size > 10);
   for (const k of used) assert(new RegExp(`[ {.]${k}(: \\(\\) =>| = \\(\\) =>) ?\\(\\{ a:`).test(app), k);
 });
+import * as Meet from '../docs/meeting.js';
+test('every employed manager has a point in the meeting, only about their own part, and in line with the dots', () => {
+  let s = newGame({ seed: 9, level: 'easy' }); assert.equal(Meet.agenda(s).length, 0); s.b.cash += 2e6; s.b.capital += 2e6; const all = ['cfo', 'production', 'sales', 'marketing'], split = new Set(); let calm = 0;
+  for (let i = 0; i < 30 && !s.over; i++) {
+    s.plan.make = i % 9 < 5 ? 500 : 200; s.plan.ads = { social: 40000 }; s = step(s); assert.equal(Meet.agenda({ ...s, managers: {} }).length, 0); assert.equal(Meet.differ({ ...s, managers: {} }).length, 0);
+    for (const on of [all, ['marketing'], ['production', 'sales'], ['cfo']]) {
+      const x = { ...s, managers: Object.fromEntries(on.map(k => [k, true])) }, list = Meet.agenda(x, i % 2 ? 1 : 3); assert.deepEqual(list.map(y => y.id).sort(), [...on].sort());
+      for (const y of list) { assert(y.state.length > 20); assert(y.good.length <= 2 && y.asks.every(v => v.who === y.id && v.link[0] !== 'meeting')); if (!y.bad.length && !y.asks.length) calm++; for (const b of y.bad) assert(!y.asks.some(v => Meet.same(b.id, v.id))); }
+      const ids = list.flatMap(y => y.bad.map(b => b.id)); assert.equal(new Set(ids).size, ids.length); if (!on.includes('cfo')) assert(!ids.some(k => ['cash', 'interest', 'breakeven', 'budget', 'pair', 'overdraft'].includes(k)));
+      for (const d of Meet.differ(x)) { split.add(d.id); assert(d.sides.every(y => on.includes(y.who) && y.text)); assert.notEqual(d.sides[0].who, d.sides[1].who); }
+      assert(!/NaN|undefined|Infinity/.test(JSON.stringify([list, Meet.differ(x)])));
+    }
+    Voice.heardAll(s, Voice.voices(s)); assert.equal(Voice.news(s).length, 0);
+  }
+  assert(calm > 3);
+});
+import * as Ord from '../docs/orders.js';
+test('mad managers act within their own area, can be undone, and report the month after', () => {
+  const area = { cfo: ['loan', 'dividend'], production: ['workers', 'lines', 'follow', 'buffer', 'place'], sales: ['reps', 'terms', 'price', 'model', 'service', 'delivery', 'promo'], marketing: ['ads', 'promo'] }, used = new Set(); let better = 0, worse = 0, held = 0;
+  for (let k = 0; k < 24; k++) {
+    let s = newGame({ seed: k * 7 + 2, level: ['easy', 'normal', 'hard'][k % 3], setup: { place: k % 2 ? 'factory' : 'home', position: 'value', sales: k % 2 ? 'both' : 'online' } }); if (!(k % 2)) s.plan.place = 'store'; s.b.cash += k % 4 * 5e5; s.b.capital += k % 4 * 5e5; s.plan.make = 200; s.plan.ads = { social: 30000 };
+    for (let i = 0; i < 26 && !s.over; i++) {
+      if (i === 1) s.plan.managers = k % 5 === 4 ? { sales: true, production: true } : { cfo: true, production: true, sales: true, marketing: true };
+      if (i > 2) {
+        const rep = Ord.report(s); if (i > 3 && s.orders?.m === s.month - 1 && s.orders.done.length) assert(rep.by.length); for (const w of rep?.by || []) { if (w.proof) w.proof.better ? better++ : worse++; } assert(!/NaN|undefined|Infinity/.test(JSON.stringify(rep) || '')); Ord.told(s);
+        const before = JSON.stringify([s.plan, s.strategy]), copy = structuredClone(s); Ord.mad(copy); for (const x of copy.orders.done) assert.notEqual(x.from, x.to); Ord.undo(copy); assert.equal(JSON.stringify([copy.plan, copy.strategy]), before, copy.orders.keep);
+        const o = Ord.mad(s); assert.equal(Ord.mad(s), o); for (const x of o.done) { used.add(x.key); assert(s.managers[x.who] && area[x.who].includes(x.key), x.key); assert(x.why && !/NaN|undefined/.test(x.why + Ord.KEYS[x.key].show(x.to))); } held += o.held.length; assert.deepEqual(En.cleanPlan(structuredClone(s)).plan, s.plan);
+        if (i === 9) s.plan.reps = 5; Ord.settle(s);
+      }
+      s = step(s); assert(balances(s.b));
+    }
+  }
+  assert(used.size >= 9, [...used].join()); assert(better > 20 && worse > 20 && held > 5, [better, worse, held].join());
+});
+test('at the limit the manager suggests the next step with the sums, and tells a season from a lasting need', () => {
+  let s = newGame({ seed: 5, level: 'easy', setup: { place: 'home', position: 'value' } }); s.b.cash += 2e6; s.b.capital += 2e6; s.plan.place = 'store'; s = step(s); s.plan.managers = { production: true, cfo: true }; s = step(s); s.plan.follow = true;
+  const at = (want, k = 1) => { const x = structuredClone(s); x.month = 24; x.units = 0; x.history = [0, 1, 2].map(i => ({ ...structuredClone(s.history.at(-1)), m: 21 + i, place: 'store', can: 800, made: 800, sold: Math.min(800, want[i]), online: Math.min(800, want[i]), wholesale: 0, missed: Math.max(0, want[i] - 800), want: want[i], bulk: 0, pl: { ...s.history.at(-1).pl, revenue: 800 * 990 * k, online: 800 * 990 * k, material: -800 * 480, shipping: -800 * 65 } })); return x; };
+  const season = m => Eco2.season(m), all = f => [21, 22, 23].map(f), g = Adv.growth(at(all(m => Math.round(1500 * season(m))))); assert.equal(g.kind, 'grow'); assert.equal(g.next.to, 'depot'); assert(g.gain > 0 && g.cfo && g.figures.length > 6);
+  const big = at(all(m => Math.round(1500 * season(m)))); assert(Voice.voices(big).some(v => v.id === 'production-grow-grow')); Ord.mad(big); assert.equal(big.plan.place, 'depot'); const after = step(big); assert.equal(after.place, 'depot'); assert.equal(En.storage(after), 2500); assert(balances(after.b));
+  assert.equal(Adv.growth(at(all(m => Math.round(740 * season(m))))).kind, 'season'); assert.equal(Adv.growth(at([300, 300, 300])), null); assert.equal(Adv.growth({ ...at([900, 900, 1200]), managers: {} }), null);
+});

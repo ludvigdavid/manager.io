@@ -13,6 +13,8 @@ A business simulation for the phone. You run a small sneaker company one month a
 | `docs/customers.js` | The customer base: who may come back, who does and who leaves |
 | `docs/rivals.js` | The competitors: how they sell, decide and make mistakes, and how they affect your orders |
 | `docs/insights.js` | What is and is not working after a closed month, with the reason and the figures. Never looks ahead |
+| `docs/voices.js`, `docs/advice.js`, `docs/meeting.js` | What each manager brings up, says about offers, and says in the monthly meeting |
+| `docs/orders.js` | What the managers change when the owner gets mad, and their report a month later |
 | `docs/reports.js` | Rows and explanations for the three reports |
 | `docs/app.js`, `docs/parts.js`, `docs/style.css` | Views, controls, charts, colours by role |
 | `test/` | `save-*.json` are games saved by older versions, which must still open. The books must balance for every way of playing. `bots.mjs` plays many games to check the difficulty. |

@@ -79,6 +79,33 @@ export function advise(s) {
   return { who, name: E.role(s, who).name, ...JUDGE[o.id]({ ...s, accepted: false }, o, u) };
 }
 
+/** When as many pairs as possible are bought or made: is it time for the next step, or is it only the season? From the last three closed months where the limit was the same as now.
+    kind: grow, costly (it doesn't pay yet), season, near (nobody turned away yet) or top (there is no larger step). */
+export function growth(s) {
+  const h = s.history[s.history.length - 1], p = s.plan; if (!h || !E.has(s, 'production') || p.place !== s.place || p.lines || p.workers > s.workers) return null;
+  if ((h.place || 'factory') !== s.place || h.lines !== s.lines || h.workers !== s.workers || h.made < (h.can ?? 0) * 0.97) return null;
+  const u = usual(s), l = s.history.slice(-3), buys = E.buys(s), most = buys ? E.storage(s) : E.makes(s), cap = s.lines * C.line.capacity, full = l.filter(x => x.missed > x.want * 0.03).length; if (!most || u.want < most * 0.88 && !full) return null;
+  const missed = r(u.missed), short = Math.max(0, u.want - most), turned = `${pairs(missed)} a month were ordered and not delivered`, limit = buys ? `There is storage for ${pairs(most)}` : `We can make ${pairs(most)} a month`;
+  // The next step: people for the lines there are, one more line with people, or a larger warehouse
+  const one = E.output(s), wage = n => n * C.worker.wage, people = goal => Math.max(1, Math.ceil(Math.min(u.want, goal) / one) - s.workers), heads = n => Math.max(0, s.workers + s.reps + n - C.overhead.freeHeads) * C.overhead.perHead - Math.max(0, s.workers + s.reps - C.overhead.freeHeads) * C.overhead.perHead;
+  const big = C.places.find(x => x.id === 'depot'), here = E.placeOf(s);
+  const next = buys ? s.place === 'store' ? { key: 'place', to: 'depot', name: 'a larger warehouse', add: big.room - most, once: C.move.depot, month: big.rent + big.admin - here.rent - here.admin } : null
+    : s.workers * one < cap ? (n => ({ key: 'workers', to: s.workers + n, name: n > 1 ? `${n} more people in production` : 'one more person in production', add: Math.min(cap, (s.workers + n) * one) - most, once: 0, month: wage(n) + heads(n) }))(people(cap))
+    : s.lines < 3 ? (n => ({ key: 'lines', to: s.lines + 1, staff: s.workers + n, name: `another line and ${n > 1 ? `${n} people` : 'one person'} to run it`, add: Math.min(cap + C.line.capacity, (s.workers + n) * one) - most, once: C.line.cost, month: C.line.rent + C.line.cost / C.line.life + wage(n) + heads(n) }))(people(cap + C.line.capacity)) : null;
+  if (!next) return full ? { kind: 'top', level: 0.4, title: 'We can\u2019t get any larger', why: `${turned}. ${limit}, and there is no larger step ${buys ? 'as long as somebody else makes the shoes. Own production holds fewer pairs' : 'than three lines'}. When demand is higher than supply, the price can go up.`, figures: [['Orders missed a month', pairs(missed)], ['Contribution per pair', kr(u.left)]], cfo: null, links: ['price', 'channels'], next: null } : null;
+  const extra = Math.min(next.add, short), gives = extra * Math.max(0, u.left), gain = r(gives - next.month), back = gain > 0 && next.once ? Math.ceil(next.once / (gain + (next.key === 'lines' ? C.line.cost / C.line.life : 0))) : null;
+  const cash = after(s, u, next.once + next.month), loan = E.loanLimit(s) - s.b.loan, kind = short <= 0 ? full ? 'season' : 'near' : !full ? 'near' : gain > 0 && !(back > 24) ? 'grow' : 'costly', Next = next.name[0].toUpperCase() + next.name.slice(1);
+  const costs = `${Next} costs ${kr(next.month)} more a month${next.once ? ` and ${kr(next.once)} to begin with` : ''}`;
+  return { kind, next, gain, links: [next.key, ...(next.key === 'lines' ? ['workers'] : []), 'price'], level: { grow: 0.5 + Math.min(0.5, missed / Math.max(1, u.want)), costly: 0.35, season: 0.3, near: 0.3 }[kind],
+    title: { grow: `We need ${next.name}`, costly: 'We are at the limit, but more room doesn\u2019t pay yet', season: 'We are at the limit, but only for the season', near: 'We are close to the limit' }[kind],
+    why: { grow: `${turned}. ${limit}. ${costs}, and the extra pairs would leave about ${kr(gives)} a month${back ? `, so it is earned back in about ${back} ${back > 1 ? 'months' : 'month'}` : ''}.`,
+      costly: `${turned}. ${limit}. ${costs}, and the extra pairs would only leave about ${kr(gives)} a month. A higher price is another way to meet demand.`,
+      season: `${turned}, but in an ordinary month about ${pairs(r(u.want))} are ordered. ${limit}, so I would build stock before the busy months rather than pay for more room all year.`,
+      near: `About ${pairs(r(u.want))} are ordered in an ordinary month. ${limit}. ${missed ? 'Few have been turned away' : 'Nobody has been turned away'} yet, but there is little room to grow. ${costs}.` }[kind],
+    figures: [['Orders in an ordinary month', pairs(r(u.want))], ['Room for', pairs(most)], ['Orders missed a month', pairs(missed)], ['Contribution per pair', kr(u.left)], ['More pairs you could sell', pairs(r(extra))], ['They would contribute', kr(gives)], ['More in fixed costs a month', kr(next.month)], ...(next.once ? [['To pay at once', kr(next.once)]] : []), ['Gain or loss a month', kr(gain), true]],
+    cfo: !E.has(s, 'cfo') || kind === 'season' ? null : cash > 0 ? `The money is there. After the bills and this, with usual sales, about ${kr(cash)} is left in the account.` : loan >= -cash ? `There isn\u2019t enough in the account. It takes a loan of about ${kr(Math.ceil(-cash / 10000) * 10000)}, and the bank would lend it.` : `We can\u2019t pay for it now. About ${kr(-cash)} is missing, and the bank won\u2019t lend that much.` };
+}
+
 /** What the marketing manager says about the total ad budget: raise, keep, lower or stop. From what the ads gave in the last three closed months, after shoes, delivery and the ads themselves.
     The change is a step from last month, so next month shows if it was right. */
 export function adBudget(s) {

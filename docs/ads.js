@@ -42,6 +42,12 @@ export function divide(s, total) {
   for (const c of list) { const more = Math.min(left, c.most - out[c.id]); out[c.id] += more; left -= more; } // what rounding and full channels left over
   return out;
 }
+/** Sets the total. With the manager in charge they divide it, otherwise the player's own split is kept. */
+export function budget(s, to) {
+  const p = s.plan, was = total(p.ads);
+  if (p.adsBy || !was) { p.adTotal = to; p.ads = divide(s, to); return; }
+  for (const c of C.channels) if (c.cost && p.ads[c.id]) p.ads[c.id] = Math.min(c.most, Math.round(p.ads[c.id] * to / was / c.step) * c.step);
+}
 /** What the marketing manager points out: only things seen in the closed months. */
 export function advice(s, kr, month) {
   const h = s.history.filter(x => x.ads).slice(-3), l = h[h.length - 1], out = []; if (!l) return out;

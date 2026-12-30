@@ -50,12 +50,13 @@ export const COMPANY = {
   places: [
     { id: 'home', icon: 'home', name: 'Home', rent: 0, admin: 3000, room: 120, bank: 0.1, loan: 50000, note: 'You alone. Storage for 120 pairs, and no place for staff' },
     { id: 'store', icon: 'box', name: 'Small warehouse', rent: 14000, admin: 10000, room: 800, bank: 0.3, loan: 150000, note: 'Storage for 800 pairs, and room for people in sales and management' },
+    { id: 'depot', icon: 'truck', name: 'Large warehouse', rent: 36000, admin: 16000, room: 2500, bank: 0.6, loan: 250000, note: 'Storage for 2 500 pairs. The supplier still makes the shoes' },
     { id: 'factory', icon: 'factory', name: 'Own production', rent: 40000, admin: 35000, room: 1000, perLine: 1000, bank: 1, loan: 400000, note: 'You make the shoes yourself, with your own lines and staff' },
   ],
   // Customers who come back. back: share of the waiting ones who order in an ordinary month. rest: months before anyone needs a new pair.
   // leave: share who go elsewhere each month at a satisfaction of 60, how much one point changes it, and the share of those turned away by an empty shelf.
   customers: { fresh: 0.86, back: 0.04, rest: 3, leave: { at60: 0.1, point: 0.002, least: 0.03, most: 0.2, refused: 0.6 } },
-  move: 20000, // to a small warehouse
+  move: { store: 20000, depot: 60000 }, // to a warehouse, once
   collection: 30000, // a new model picked from the supplier's collection, instead of model.cost
   home: { cash: { easy: 80000, normal: 40000, hard: 25000 }, awareness: 3, brand: -7 }, // the start from home
   line: { cost: 450000, capacity: 800, rent: 15000, life: 60 },
@@ -64,7 +65,7 @@ export const COMPANY = {
   overhead: { rent: 40000, admin: 35000, perHead: 7000, freeHeads: 4, rivals: 105000 }, // rivals: what a competitor pays for office and managers
   // Nobody is hired at the start. wage is a month's cost for the company.
   managers: [
-    { id: 'cfo', name: 'CFO', icon: 'coins', wage: 70000, rate: 0.01, note: 'Goes through each month with you in a meeting: what works, what doesn\u2019t, and why. Loans cost one percentage point less' },
+    { id: 'cfo', name: 'CFO', icon: 'coins', wage: 70000, rate: 0.01, note: 'Goes through the result and the money in the monthly meeting, and knows what loans and your own money cost. Loans cost one percentage point less' },
     { id: 'production', name: 'Production manager', icon: 'factory', wage: 60000, output: 50, waste: 0.05, note: 'Sets the number of pairs from last month\u2019s orders and the season. Each person makes 300 pairs a month instead of 250, and 5% less material is wasted',
       buying: { name: 'Purchasing manager', icon: 'box', wage: 40000, saving: 0.05, note: 'Sets the number of pairs from last month\u2019s orders and the season, and gets a 5% lower price from the supplier' } },
     { id: 'sales', name: 'Sales manager', icon: 'store', wage: 60000, room: 1.25, lift: 1.1, note: 'The sales team can look after 25% more shops, and each shop orders 10% more' },
