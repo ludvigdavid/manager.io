@@ -108,3 +108,13 @@ test('home can grow into a warehouse and own production, and the balance sheet a
   go(p => { p.place = 'factory'; p.workers = 2; p.make = 100; }); assert.equal(s.lines, 1); assert.equal(s.workers, 2);
   const h = go(p => { p.place = 'home'; p.make = 400; }); assert.equal(s.place, 'factory'); assert.equal(h.made, 400); assert.ok(h.pl.rent < 0);
 });
+test('EBITDA, EBIT and EBT add up in every month, and a company from before them keeps its net profit and its budget', () => {
+  const old = JSON.parse(readFileSync(new URL('./save-0.17.json', import.meta.url))), s = En.upgrade(structuredClone(old));
+  s.history.forEach((h, i) => {
+    const p = h.pl, q = old.history[i].pl; assert.equal(p.net, q.net); assert.equal(p.contribution, q.contribution - q.depreciation);
+    assert.equal(p.ebitda + p.depreciation, p.ebit); assert.equal(p.ebit + p.interest, p.pretax); assert.equal(p.pretax + p.tax, p.net);
+    const x = B.actual(p); assert.equal(x.ebitda, p.ebitda); assert.equal(x.ebit, p.ebit); assert.equal(x.l3, p.pretax);
+  });
+  for (const y in s.budgets) { const a = old.budgets[y].plan, b = s.budgets[y].plan; assert.equal(b.lines + b.wear, a.lines); assert(b.wear > 0); assert(Number.isFinite(B.total(s.budgets[y]).ebitda)); }
+  assert(En.balances(step(s).history.at(-1).b));
+});

@@ -14,7 +14,7 @@ export const TEXT = {
   idle: ['Spare production time', 'Wages for production staff who had nothing to make. Lower it by making more or by having fewer staff.'],
   shipping: ['Deliveries and returns', `Freight, card fees and returns for every pair sold online. The cost per pair follows the delivery time you chose in Strategy.`],
   lineRent: ['Space for production lines', `${C.line.rent} kr a month for each line.`],
-  depreciation: ['Wear on equipment', 'A production line is paid for once, but its cost is spread over five years. This is depreciation. No money leaves the account.'],
+  depreciation: ['Depreciation', 'Wear on equipment. A production line is paid for once, but its cost is spread over five years. No money leaves the account.'],
   contribution: ['Profit after production', 'Level 2. What the shoes earn once they are made and delivered. This has to cover the whole overhead.'],
   marketing: ['Marketing', 'The channels you had running, plus trade fairs.'],
   salesStaff: ['Sales team', 'Salaries for the people who look after retailers.'],
@@ -23,9 +23,10 @@ export const TEXT = {
   admin: ['Office and managers', 'Bookkeeping, systems and the managers you have hired. The office grows when the team gets bigger than four.'],
   design: ['Product design', 'Work on a new model.'],
   other: ['Other', 'Notice pay, unpaid invoices and fees.'],
-  ebit: ['Operating profit', 'What the business itself earns, before the bank is paid.'],
+  ebitda: ['EBITDA', 'Earnings before interest, taxes, depreciation and amortisation. What the business earns from running, before the cost of its equipment and its loans. Close to the cash it brings in, but stock and unpaid invoices are not counted.'],
+  ebit: ['EBIT (operating profit)', 'Earnings before interest and taxes. EBITDA minus depreciation, so the equipment is paid for here. It shows how good the business is, no matter how it is financed.'],
   interest: ['Interest', 'On the loan and on any overdraft.'],
-  pretax: ['Profit before tax', 'Level 3. What is left after overhead, salaries and the bank.'],
+  pretax: ['EBT (profit before tax)', 'Earnings before taxes. Level 3, EBIT minus interest. What is left after overhead, salaries and the bank.'],
   tax: ['Tax', '20.6% of the profit for the year so far. It is paid in January.'],
   net: ['Net profit', 'What the company earned after everything.'],
   cash: ['Cash', 'Money in the bank. If the account is below zero it is an overdraft, and that is a debt.'],
@@ -51,7 +52,7 @@ export const TEXT = {
   toSuppliers: ['Paid to suppliers', 'Material and shoes, normally the month after you bought them.'],
   staff: ['Wages', 'Production, sales, customer service and notice pay.'],
   running: ['Rent, office and deliveries', 'Regular costs, paid the same month.'],
-  wear: ['Wear on equipment', 'A cost in the income statement, but no money left the account. So it is added back.'],
+  wear: ['Depreciation', 'Wear on equipment. A cost in the income statement, but no money left the account. So it is added back.'],
   before: ['Before changes in working capital', 'The cash the business itself brought in, before stock, invoices and supplier bills changed.'],
   dInventory: ['Change in stock', 'Negative when more money is tied up in shoes.'],
   dReceivables: ['Change in unpaid customer invoices', 'Negative when shops owe you more than before.'],
@@ -62,9 +63,9 @@ export const TEXT = {
   change: ['Change in cash', 'All three parts together.'],
   open: ['Cash at the start', 'The same figure as at the end of the month before.'], close: ['Cash at the end', 'The same figure as in the balance sheet, where an overdraft is shown as a debt.'],
 };
-export const PLRows = [['online', 'wholesale', 'revenue', 'material', 'gross'], ['making', 'idle', 'shipping', 'lineRent', 'depreciation', 'contribution'], ['marketing', 'salesStaff', 'service', 'rent', 'admin', 'design', 'other', 'ebit', 'interest', 'pretax'], ['tax', 'net']];
+export const PLRows = [['online', 'wholesale', 'revenue', 'material', 'gross'], ['making', 'idle', 'shipping', 'lineRent', 'contribution'], ['marketing', 'salesStaff', 'service', 'rent', 'admin', 'design', 'other', 'ebitda', 'depreciation', 'ebit', 'interest', 'pretax'], ['tax', 'net']];
 export const PLNames = [...LEVELS.map((l, i) => `${i + 1}. ${l.name}`), 'Tax and result'];
-export const PLSums = new Set(['revenue', 'gross', 'contribution', 'ebit', 'pretax', 'net', 'fixedAssets', 'currentAssets', 'assets', 'equity', 'longDebts', 'shortDebts', 'debts', 'before', 'operating', 'investing', 'financing', 'change', 'close']);
+export const PLSums = new Set(['revenue', 'gross', 'contribution', 'ebitda', 'ebit', 'pretax', 'net', 'fixedAssets', 'currentAssets', 'assets', 'equity', 'longDebts', 'shortDebts', 'debts', 'before', 'operating', 'investing', 'financing', 'change', 'close']);
 /** The bottom lines, with the heavier rule. */
 export const grand = new Set(['assets', 'debts', 'net', 'close']);
 const CFNames = { cf_marketing: 'Marketing', cf_interest: 'Interest', cf_tax: 'Tax', cf_equipment: 'Equipment bought', cf_loan: 'Loan taken or repaid', cf_dividend: 'Dividend to you' };

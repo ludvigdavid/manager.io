@@ -6,7 +6,7 @@ import * as S from './strategy.js';
 import * as Setup from './setup.js';
 import * as M from './rivals.js';
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 export const TAX = 0.206;
 export const OVERDRAFT_RATE = 0.18;
 export const RUN_MONTHS = 36;
@@ -21,7 +21,7 @@ export const LEVELS = {
 const ASSETS = ['cash', 'receivables', 'inventory', 'equipment'];
 const DEBTS = ['payables', 'taxDebt', 'loan', 'capital', 'retained'];
 // Income statement accounts. Revenue is positive, costs are negative.
-export const PL = ['online', 'wholesale', 'material', 'making', 'idle', 'shipping', 'lineRent', 'depreciation', 'marketing', 'salesStaff', 'service', 'rent', 'admin', 'design', 'other', 'interest', 'tax'];
+export const PL = ['online', 'wholesale', 'material', 'making', 'idle', 'shipping', 'lineRent', 'marketing', 'salesStaff', 'service', 'rent', 'admin', 'design', 'other', 'depreciation', 'interest', 'tax'];
 export const CF = ['fromCustomers', 'toSuppliers', 'staff', 'marketing', 'running', 'interest', 'tax', 'equipment', 'loan', 'dividend'];
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -88,17 +88,23 @@ export function upgrade(s) {
   if (s?.v === 6) s.v = 7;
   if (s?.v === 7) { delete s.clock; s.v = 8; } // 0.15 ran on a clock. A month that had begun starts over: its books are not touched until it closes
   if (s?.v === 8) { s.place = s.plan.place = 'factory'; s.v = 9; } // 0.16: every company had its own production
+  if (s?.v === 9) { // 0.17: depreciation was a cost in level 2. Now it comes after EBITDA, and the budget has a line for it. Net profit stays the same
+    for (const h of s.history) totals(h.pl);
+    const wear = r(s.lineAssets.reduce((a, x) => a + Math.min(x.left, x.monthly), 0) / 500) * 500;
+    for (const b of Object.values(s.budgets)) if (b.plan.wear === undefined) { b.plan.wear = Math.min(b.plan.lines, wear); b.plan.lines -= b.plan.wear; }
+    s.v = 10;
+  }
   return s?.v === SAVE_VERSION ? s : null;
 }
 /** Results per level. The three levels are the same in the reports and in the budget. */
 function totals(pl) {
   pl.revenue = pl.online + pl.wholesale;
   pl.gross = pl.revenue + pl.material;
-  pl.contribution = pl.gross + pl.making + pl.idle + pl.shipping + pl.lineRent + pl.depreciation;
-  pl.pretax = pl.contribution + pl.marketing + pl.salesStaff + pl.service + pl.rent + pl.admin + pl.design + pl.other + pl.interest;
+  pl.contribution = pl.gross + pl.making + pl.idle + pl.shipping + pl.lineRent;
+  pl.ebitda = pl.contribution + pl.marketing + pl.salesStaff + pl.service + pl.rent + pl.admin + pl.design + pl.other;
+  pl.ebit = pl.ebitda + pl.depreciation;
+  pl.pretax = pl.ebit + pl.interest;
   pl.net = pl.pretax + pl.tax;
-  pl.ebit = pl.pretax - pl.interest;
-  pl.ebitda = pl.ebit - pl.depreciation;
 }
 
 /** Where the company is run from. A company without its own production buys finished pairs. */
@@ -150,7 +156,7 @@ function bankLimit(s) {
   return Math.max(placeOf(s).loan, r(clamp(equity(s) * 0.6 + avg * 8, 0, 20e6) / 50000) * 50000);
 }
 
-/** Rough company value: a multiple of the last year's operating profit plus net cash, never below book value of cash and debts. */
+/** Rough company value: a multiple of the last year's EBIT plus net cash, never below book value of cash and debts. */
 export function valuation(s) {
   const last = s.history.slice(-12);
   if (!last.length) return Math.max(0, equity(s));

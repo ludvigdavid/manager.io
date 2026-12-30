@@ -84,7 +84,7 @@ export function findings(s, n = 1) {
 export function works(s, n = 1) {
   const list = s.history.slice(-n); if (!list.length) return [];
   const x = B.add(list.map(h => B.actual(h.pl))), h = list[list.length - 1], out = [], got = id => B.margin(x[id], x.sales), prev = s.history[s.history.length - list.length - 1];
-  if (x.sales && got('l3') >= s.want.l3) out.push(['Profitable enough', `The margin before tax was ${pct(got('l3'))}. You require ${s.want.l3}%.`]);
+  if (x.sales && got('l3') >= s.want.l3) out.push(['Profitable enough', `The EBT margin was ${pct(got('l3'))}. You require ${s.want.l3}%.`]);
   else if (x.sales && got('l1') >= s.want.l1) out.push(['A good margin on each pair', `The gross margin was ${pct(got('l1'))}. You require ${s.want.l1}%, so price and material fit together.`]);
   const m = h.market, p = prev?.market, share = y => y.pl.revenue / y.market.all * 100;
   if (m?.all && p?.all && share(h) > share(prev) + 0.5) out.push(['You are taking market share', `${pct(share(h))} of the sales in the market, up from ${pct(share(prev))}.`]);

@@ -2,7 +2,9 @@
 // The result is read in three levels, then tax:
 //   1 Sales                     sales minus material                      = gross profit
 //   2 Production and delivery   staff, lines, deliveries                  = profit after production
-//   3 Overhead and financing    marketing, salaries, office, interest     = profit before tax
+//   3 Overhead and financing    marketing, salaries, office               = EBITDA
+//                               depreciation                              = EBIT
+//                               interest                                  = EBT, profit before tax
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import { strategic } from './strategy.js';
@@ -14,19 +16,21 @@ export const LINES = {
   material: { name: 'Material and goods', by: 'share', of: ['material'] },
   staff: { name: 'Production staff', by: 'month', of: ['making', 'idle'] },
   delivery: { name: 'Deliveries and returns', by: 'share', of: ['shipping'] },
-  lines: { name: 'Production lines', by: 'month', of: ['lineRent', 'depreciation'] },
+  lines: { name: 'Production lines', by: 'month', of: ['lineRent'] },
   ads: { name: 'Marketing', by: 'month', of: ['marketing'] },
   team: { name: 'Sales team and service', by: 'month', of: ['salesStaff', 'service'] },
   office: { name: 'Office and premises', by: 'month', of: ['admin', 'rent'] },
   other: { name: 'Design and other', by: 'month', of: ['design', 'other'] },
+  wear: { name: 'Depreciation', by: 'month', of: ['depreciation'] },
   interest: { name: 'Interest', by: 'month', of: ['interest'] },
 };
 export const LEVELS = [
   { id: 'l1', name: 'Sales', result: 'Gross profit', margin: 'Gross margin', lines: ['sales', 'material'], before: 'sales' },
   { id: 'l2', name: 'Production and delivery', result: 'Profit after production', margin: 'Margin after production', lines: ['staff', 'delivery', 'lines'], before: 'l1' },
-  { id: 'l3', name: 'Overhead and financing', result: 'Profit before tax', margin: 'Margin before tax', lines: ['ads', 'team', 'office', 'other', 'interest'], before: 'l2' },
+  { id: 'l3', name: 'Overhead and financing', result: 'EBT (profit before tax)', margin: 'EBT margin', lines: ['ads', 'team', 'office', 'other', 'wear', 'interest'], sums: { other: 'ebitda', wear: 'ebit' }, before: 'l2' },
 ];
 // What the owner requires at the start: margins in % of sales, growth in % from the year before.
+export const SUMS = { ebitda: 'EBITDA', ebit: 'EBIT (operating profit)' }; // subtotals inside level 3
 export const OWNERS = {
   easy: { l1: 70, l2: 40, l3: 4, growth: 5 },
   normal: { l1: 72, l2: 44, l3: 6, growth: 8 },
@@ -39,7 +43,7 @@ const taxOn = (profit, loss) => r(Math.max(0, profit - loss) * E.TAX);
 
 function results(x) {
   let sum = 0;
-  for (const L of LEVELS) { for (const k of L.lines) sum += x[k]; x[L.id] = sum; }
+  for (const L of LEVELS) { for (const k of L.lines) { sum += x[k]; if (L.sums?.[k]) x[L.sums[k]] = sum; } x[L.id] = sum; }
   x.net = sum + x.tax;
   return x;
 }
@@ -83,7 +87,7 @@ export function newBudget(s, start = s.month) {
   const year = E.yearOf(s.month), old = s.budgets[year], from = old ? old.from : start, plan = {};
   const past = from % 12 === 0 && s.history.length >= from && from >= 12 ? add(s.history.slice(from - 12, from).map(h => actual(h.pl))) : null;
   const now = Object.fromEntries(fixedCosts(s)), get = (...k) => k.reduce((a, x) => a + (now[x] || 0), 0), price = E.shelfPrice(s);
-  const today = { staff: get('Production staff'), lines: get('Production lines, rent', 'Wear on equipment'), ads: get('Marketing'), team: get('Sales team', 'Customer service'), office: get('Office and bookkeeping', 'Managers', 'Premises'), other: 0, interest: get('Interest'), material: E.materialCost(s) / price * 100, delivery: C.delivery.find(x => x.id === s.strategy.delivery).cost / price * 100 };
+  const today = { staff: get('Production staff'), lines: get('Production lines, rent'), wear: get('Wear on equipment'), ads: get('Marketing'), team: get('Sales team', 'Customer service'), office: get('Office and bookkeeping', 'Managers', 'Premises'), other: 0, interest: get('Interest'), material: E.materialCost(s) / price * 100, delivery: C.delivery.find(x => x.id === s.strategy.delivery).cost / price * 100 };
   const e = year === 1 && s.estimate; // the calculation the company was started with
   if (e) {
     const rev = e.online * s.plan.price + e.shops * r(s.plan.price * C.wholesaleShare), pct = v => r(v / rev * 10000) / 100;

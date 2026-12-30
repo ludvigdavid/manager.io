@@ -9,7 +9,7 @@ import * as M from './rivals.js';
 import * as I from './insights.js';
 import * as U from './update.js';
 
-export const VERSION = '0.17.0';
+export const VERSION = '0.18.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -61,7 +61,7 @@ function meetingSheet(n = 1) {
   const li = (t, v, b) => `<div class="row"><span class="t">${t}${b === undefined ? '' : `<small>Budget ${b}</small>`}</span><span class="a">${v}</span></div>`;
   const spans = [[1, E.monthName(z)], [3, '3 months'], [12, '12 months']].filter(y => y[0] <= s.history.length).map(y => [String(y[0]), y[1]]);
   open(`${title(n === 1 ? `${E.monthName(z)} meeting` : `${E.monthName(a)} to ${E.monthName(z)}`)}${spans.length > 1 ? seg('mspan', spans, String(n), 'Period') : ''}
-    <h3>1. The result</h3><section class="pan list">${li('Sales', kr(x.sales), plan ? kr(plan.sales) : undefined)}${li('Profit before tax', kr(x.l3), plan ? kr(plan.l3) : undefined)}${li('Margin before tax', x.sales ? pctf(B.margin(x.l3, x.sales)) : '\u2013', plan ? pctf(B.margin(plan.l3, plan.sales)) : undefined)}${li('Change in cash', signed(cash) + NB + 'kr')}</section>
+    <h3>1. The result</h3><section class="pan list">${li('Sales', kr(x.sales), plan ? kr(plan.sales) : undefined)}${li('EBITDA', kr(x.ebitda), plan ? kr(plan.ebitda) : undefined)}${li('EBIT', kr(x.ebit), plan ? kr(plan.ebit) : undefined)}${li('EBT, profit before tax', kr(x.l3), plan ? kr(plan.l3) : undefined)}${li('EBT margin', x.sales ? pctf(B.margin(x.l3, x.sales)) : '\u2013', plan ? pctf(B.margin(plan.l3, plan.sales)) : undefined)}${li('Change in cash', signed(cash) + NB + 'kr')}</section>
     <h3>2. What is working</h3><section class="pan list"${good.length ? ' style="--in:54px"' : ''}>${good.map(y => `<div class="row">${ck('on')}<span class="t">${y[0]}<small>${y[1]}</small></span></div>`).join('') || '<div class="row"><span class="t">Nothing to point to<small>No margin, delivery or sales figure reached what you asked for</small></span></div>'}</section>
     <h3>3. What isn\u2019t working</h3><section class="pan list">${findingRows(s, 5, n) || '<div class="row"><span class="t">Nothing stands out<small>No large losses, lost orders or idle money</small></span></div>'}</section>
     ${decide.length ? `<h3>4. Yours to decide</h3>${links(decide)}` : ''}
@@ -154,7 +154,7 @@ const REPORT = { bs: ['Balance sheet', R.balanceRows, R.balanceNames], pl: ['Inc
 const upTo = at => s.history.slice(at - s.history[at].m % 12, at + 1);
 /** What the sheet shows: the figures, and the column beside them. */
 function reportData() {
-  const k = ui.report, n = s.history.length, none = Object.fromEntries([...E.PL, 'revenue', 'gross', 'contribution', 'ebit', 'pretax', 'net'].map(x => [x, 0]));
+  const k = ui.report, n = s.history.length, none = Object.fromEntries([...E.PL, 'revenue', 'gross', 'contribution', 'ebitda', 'ebit', 'pretax', 'net'].map(x => [x, 0]));
   if (!n) return { h: { b: s.b, open: s.b, pl: none, cf: Object.fromEntries(E.CF.map(x => [x, 0])) }, when: k === 'bs' ? 'Opening balance, 1 January' : 'Not closed yet', head: k === 'bs' ? '1 Jan' : E.monthName(0), empty: k !== 'bs' };
   const at = ui.at ?? n - 1, m = s.history[at].m, y = E.yearOf(m), name = E.monthName(m), year = ui.span === 'year';
   if (k === 'bs') { const first = s.history[at - m % 12]; return { h: R.withYear(s.history[at], s.history), old: first && { b: first.open, open: first.open, pl: none, cf: {} }, when: `${DAYS[m % 12]} ${name}, year ${y}`, head: `${DAYS[m % 12]} ${mlabel(m)}`, oldHead: '1 Jan', at }; }
@@ -204,7 +204,7 @@ function followView() {
   return `${nav}${f.from > from ? `<p class="mut sm" style="padding-inline:16px">Counted from ${E.monthName(f.from)}, when the budget starts.</p>` : ''}
     ${growthCard(a.sales, B.yearBefore(s, f.from, at), 'Sales growth')}
     <div class="cols bcols"><span></span><span>Result</span><span>Budget</span></div>
-    ${B.LEVELS.map((L, i) => `<h3>${i + 1}. ${L.name}</h3><section class="pan list">${L.lines.filter(k => a[k] || b[k]).map(k => line(k, B.LINES[k].name)).join('')}${line(L.id, L.result, true)}
+    ${B.LEVELS.map((L, i) => `<h3>${i + 1}. ${L.name}</h3><section class="pan list">${L.lines.map(k => (a[k] || b[k] ? line(k, B.LINES[k].name) : '') + (L.sums?.[k] ? line(L.sums[k], B.SUMS[L.sums[k]], true) : '')).join('')}${line(L.id, L.result, true)}
       <button class="lvl" data-a="level" data-id="${L.id}">${marginBar('f', L, a, b.sales ? `, budget ${pctf(B.margin(b[L.id], b.sales))}` : ', no sales budget yet')}${ic('go', 'go')}</button></section>`).join('')}
     <h3>Tax and result</h3><section class="pan list">${line('tax', 'Tax')}${line('net', 'Net profit', true)}<div class="lvl"><div class="mg"><div><span>Net margin</span><b>${num('fm-net', B.margin(a.net, a.sales), 'pct')}</b></div><p>${b.sales ? `Budget ${pctf(B.margin(b.net, b.sales))}` : 'No sales budget yet'}</p></div></div></section>`;
 }
@@ -218,7 +218,7 @@ function setView() {
     <h3>What you require as owner</h3><section class="pan list">${[...B.LEVELS.map(L => [L.id, L.margin]), ['growth', 'Sales growth a year']].map(([k, name]) => `<button class="row" data-a="want" data-id="${k}"><span class="t">${name}${k === 'growth' && !before ? '<small>Counts from year 2</small>' : ''}</span><span class="v">${s.want[k]}%</span>${ic('go', 'go')}</button>`).join('')}</section>
     ${growthCard(t.sales, before, 'Budgeted sales growth')}
     ${B.LEVELS.map((L, i) => { const gap = B.room(t, L.id, s.want[L.id]);
-    return `<h3>${i + 1}. ${L.name}</h3><section class="pan list">${L.lines.map(k => `<button class="row" data-a="line2" data-id="${k}"><span class="t">${B.LINES[k].name}<small>${sub(k)}</small></span><span class="v">${num('s-' + k, t[k])}</span>${ic('go', 'go')}</button>`).join('')}
+    return `<h3>${i + 1}. ${L.name}</h3><section class="pan list">${L.lines.map(k => `<button class="row" data-a="line2" data-id="${k}"><span class="t">${B.LINES[k].name}<small>${sub(k)}</small></span><span class="v">${num('s-' + k, t[k])}</span>${ic('go', 'go')}</button>${L.sums?.[k] ? `<div class="row sum"><span class="t">${B.SUMS[L.sums[k]]}</span><span class="a ${t[L.sums[k]] < 0 ? 'neg' : ''}">${num('s-' + L.sums[k], t[L.sums[k]])}</span></div>` : ''}`).join('')}
       <div class="row sum"><span class="t">${L.result}</span><span class="a ${t[L.id] < 0 ? 'neg' : ''}">${num('s-' + L.id, t[L.id])}</span></div>${t.sales ? `<div class="lvl">${marginBar('s', L, t, `. ${roomText(gap)}`)}</div>` : ''}</section>`; }).join('')}
     <h3>Tax and result</h3><section class="pan list"><div class="row"><span class="t">Tax<small>20.6% of the profit</small></span><span class="a">${num('s-tax', t.tax)}</span></div><div class="row sum"><span class="t">Net profit</span><span class="a ${t.net < 0 ? 'neg' : ''}">${num('s-net', t.net)}</span></div><div class="lvl"><div class="mg"><div><span>Net margin</span><b>${num('sm-net', B.margin(t.net, t.sales), 'pct')}</b></div></div></div></section>
     ${ui.undo ? '<button class="sec" data-a="undo">Undo, use my earlier budget</button>' : `<button class="sec" data-a="refill">${before ? 'Start again from last year\u2019s result' : 'Fill in today\u2019s fixed costs'}</button>`}
@@ -236,18 +236,19 @@ function budgetEdit(k, want) {
 }
 const WANTS = {
   l1: () => { const price = E.materialCost(s) / (1 - s.want.l1 / 100); return `Sales minus material and goods, as a share of sales. A pair costs you ${kr(E.materialCost(s))} ${buys() ? 'from the supplier' : 'in material'} now, so you need to get at least ${kr(Math.ceil(price))} a pair on average. Online you get ${kr(E.shelfPrice(s))} and shops pay ${kr(s.plan.price * C.wholesaleShare)}.`; },
-  l2: () => 'What is left after production staff, deliveries and production lines. Staff without work and empty lines pull it down.',
-  l3: () => `What is left after marketing, salaries, office and interest. After tax this is ${pctf(s.want.l3 * (1 - E.TAX))} net.`,
+  l2: () => 'What is left after production staff, deliveries and production lines. Staff without work and empty lines pull it down. Wear on the lines comes later, as depreciation.',
+  l3: () => `EBT as a share of sales: what is left after marketing, salaries, office, depreciation and interest. After tax this is ${pctf(s.want.l3 * (1 - E.TAX))} net.`,
   growth: () => 'How much more you should sell than in the same months the year before. It counts from year 2.',
 };
 // A budget line is only a plan. These are the decisions that move the real cost.
-const SPEND = { material: ['quality', 'price'], staff: ['workers'], delivery: ['delivery'], lines: ['lines'], ads: ['channels'], team: ['reps', 'service'], office: ['managers'], interest: ['loan'] };
+const SPEND = { material: ['quality', 'price'], staff: ['workers'], delivery: ['delivery'], lines: ['lines'], wear: ['lines'], ads: ['channels'], team: ['reps', 'service'], office: ['managers'], interest: ['loan'] };
 const HINT = {
   sales: g => { const p = g.plan.sales, n = B.last(g) - g.from + 1, a = p ? ` ${kr(p)} is ${kr(Math.round(p / n / 1000) * 1000)} a month on average, the same as ${fmt(p / n / E.shelfPrice(s))} pairs at your online price or ${fmt(p / n / (s.plan.price * C.wholesaleShare))} at the price to shops.` : ''; const b = B.yearBefore(s, g.from, B.last(g)), o = b && b * (1 + s.want.growth / 100); return b ? `Same months last year: ${kr(b)}. Your requirement is at least ${kr(o)}.${a}` : `Your own estimate of sales online and to shops together. Busy months get a larger part than quiet ones.${a}`; },
   material: () => { const u = E.materialCost(s); return `At your price now, ${buys() ? 'the supplier\u2019s price' : 'material'} is ${pctf(u / E.shelfPrice(s) * 100)} of an online sale and ${pctf(u / (s.plan.price * C.wholesaleShare) * 100)} of a sale to shops.`; },
   staff: () => `You have ${s.workers} production staff, ${kr(s.workers * C.worker.wage)} a month.`,
   delivery: () => `${kr(S.choice(s, 'delivery').cost)} for every pair sold online with your delivery time, nothing for shops.`,
-  lines: () => `Space and wear. ${kr(C.line.rent + C.line.cost / C.line.life)} a month for a new line, and you have ${s.lines}.`,
+  lines: () => `Space for the lines, ${kr(C.line.rent)} a month each, and you have ${s.lines}.`,
+  wear: () => `Each line cost ${kr(C.line.cost)} and is spread over ${C.line.life / 12} years, ${kr(C.line.cost / C.line.life)} a month. It lowers EBIT, not EBITDA, and no money leaves the account.`,
   ads: () => `Your plan now costs ${kr(C.channels.filter(c => s.plan.channels.includes(c.id)).reduce((a, c) => a + c.cost, 0))} a month.`,
   team: () => `Sales team and customer service cost ${kr(s.reps * C.rep.wage + S.choice(s, 'service').cost)} a month now.`,
   office: () => `${kr(E.officeCost(s) + here().rent + E.managerCost(s.managers))} a month now, managers included. The office grows with ${kr(C.overhead.perHead)} for each person over ${C.overhead.freeHeads}.`,
@@ -262,7 +263,7 @@ function paintBudget() {
   slot('say', sheet.want ? WANTS[k]() : HINT[k](g));
   input.style.setProperty('--p', v / input.max * 100 + '%'); input.setAttribute('aria-valuetext', $('val').textContent);
   if (L && !t.sales) slot('b-mg', '<p class="mut sm">The margin appears when you have estimated the sales.</p>');
-  if (L && t.sales) slot('b-mg', marginBar('s', L, t, `. ${roomText(B.room(t, L.id, s.want[L.id]))}`).replace('<span>', '<span>Budget: ').replace('Budget: ' + L.margin[0], 'Budget: ' + L.margin[0].toLowerCase()));
+  if (L && t.sales) slot('b-mg', marginBar('s', L, t, `. ${roomText(B.room(t, L.id, s.want[L.id]))}`).replace('<span>', '<span>Budget: ').replace('Budget: ' + L.margin[0], 'Budget: ' + (L.margin.startsWith('EBT') ? 'E' : L.margin[0].toLowerCase())));
   if (L && t.sales) document.querySelectorAll('#b-mg [data-n]').forEach(e => setNum(e, e.dataset.n, +e.dataset.to, 'pct', { now: true }));
 }
 function levelSheet(id) {
@@ -313,6 +314,7 @@ function riskSheet() {
     ${say(`The safety margin is how much sales can fall before you make a loss. Costs and sales are from the last three closed months.`)}
     <h3>Return</h3><section class="pan list"><div class="row"><span class="t">Return on equity<small>Net profit on your own money${s.history.length && s.history.length < 12 ? ', counted up to a full year' : ', last 12 months'}</small></span><span class="a">${x.roe === null ? '\u2013' : pctf(x.roe)}</span></div></section>
     ${say('Loans can raise the return on equity, because you earn on other people\u2019s money, but they also raise the risk. High return with low risk is rare and hard to keep.')}
+    <h3>Debt against earnings</h3><section class="pan list"><div class="row"><span class="t">Net debt to EBITDA<small>${!s.history.length ? 'Needs a closed month' : x.debt <= 0 ? 'More cash than loans, so there is no net debt' : x.leverage === null ? 'EBITDA is below zero, so nothing is earned to repay with' : `Loan minus cash, ${kr(x.debt)}. Years of EBITDA it would take to repay`}</small></span><span class="a">${!s.history.length || x.debt > 0 && x.leverage === null ? '\u2013' : x.debt <= 0 ? 'None' : x.leverage.toFixed(1)}</span></div><div class="row"><span class="t">Interest cover<small>${x.cover === null ? 'No interest paid in the last 12 months' : 'How many times EBIT covers the interest. Below 1 it doesn\u2019t'}</small></span><span class="a">${x.cover === null ? '\u2013' : x.cover.toFixed(1).replace('-', '\u2212')}</span></div></section>
     <h3>What changes it</h3>${links(['loan', 'dividend', 'channels', 'workers', 'lines'])}`);
 }
 const linkRows = list => `<section class="pan list icons">${list.map(x => row(x)).join('')}</section>`;
@@ -731,7 +733,7 @@ const A = {
   settings, edit, restart: () => start(), shut, next: shut, close: closeMonth,
   detail: id => DETAIL[id](),
   why: () => open(`${title('Why cash and profit differ')}${bridgeList(last())}${say(`${E.monthName(last().m)}, year ${E.yearOf(last().m)}. Profit counts sales and costs when they happen. Cash moves when they are paid.`)}`),
-  line: k => { const txt = R.textOf(k); if (!s.history.length) return open(`${title(R.nameOf(k))}${say(txt)}`); trend(R.nameOf(k), h => R.valueOf(R.withYear(h, s.history), k), txt, ui.report === 'bs' || k === 'open' || k === 'close' ? 'line' : 'bar'); },
+  line: k => { const txt = R.textOf(k); if (!s.history.length) return open(`${title(R.nameOf(k))}${say(txt)}`); const d = ui.report === 'pl' && ['gross', 'contribution', 'ebitda', 'ebit', 'pretax', 'net'].includes(k) ? reportData() : null, m = d?.h.pl.revenue ? ` The margin was ${pctf(share(d.h.pl[k], d.h.pl.revenue))} of sales (${d.when}).` : ''; trend(R.nameOf(k), h => R.valueOf(R.withYear(h, s.history), k), txt + m, ui.report === 'bs' || k === 'open' || k === 'close' ? 'line' : 'bar'); },
   at: d => { ui.at = Math.max(0, Math.min(s.history.length - 1, (ui.at ?? s.history.length - 1) + +d)); draw(); },
   target: id => targetSheet(id), dept: id => deptSheet(id), owner: () => ownerSheet(),
   gobudget: () => { ui.budget = 'set'; tab = 'budget'; draw(true); shut(); scrollTo(0, 0); },
@@ -767,7 +769,7 @@ const A = {
     if (k === 'position' && v !== w[k]) delete w.start.price; if (k === 'place' && v !== w[k]) w.start = {}; w[k] = v; w.own[k] = true; [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el));
     // The vision suggests the other choices until you have made them yourself
     if (k === 'vision') { const f = Setup.VISIONS.find(x => x.id === v).suits; for (const q in f) if (!w.own[q]) w[q] = f[q]; $('w-next').disabled = false; }
-    slot('w-facts', wizFacts()); roll($('w-facts'));
+    slot('w-facts', wizFacts()); if ($('w-facts')) roll($('w-facts'));
   },
   setvision: (_, v, el) => { s.vision = v; save(); [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el)); slot('v-aims', aimRows()); },
   meeting: n => meetingSheet(n), toreports: () => { ui.at = null; tab = 'money'; draw(true); scrollTo(0, 0); },

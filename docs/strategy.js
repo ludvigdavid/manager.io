@@ -48,5 +48,7 @@ export function risk(s) {
   const solid = E.solidity(s.b), months = Math.max(0, s.b.cash) / bills, safety = !list.length ? null : left > 0 ? sum('pretax') / left * 100 : -100;
   const score = (v, bad, ok) => v === null ? null : v < bad ? 2 : v < ok ? 1 : 0, parts = { solid: score(solid, 25, 45), months: score(months, 1, 2.5), safety: score(safety, 0, 10) };
   const total = parts.solid + parts.months + (parts.safety ?? 1), year = s.history.slice(-12), eq = E.equity(s);
-  return { level: total > 3 ? 'High' : total > 1 ? 'Medium' : 'Low', parts, solid, months, safety, breakEven: list.length && left > 0 ? fixed / (left / sales) : null, bills, roe: year.length && eq > 0 ? year.reduce((a, h) => a + h.pl.net, 0) / eq * 100 * 12 / year.length : null };
+  // Debt against earnings, over the same twelve months. EBITDA is counted up to a full year
+  const of = k => year.reduce((a, h) => a + h.pl[k], 0), ebitda = year.length ? of('ebitda') * 12 / year.length : 0, debt = s.b.loan - s.b.cash, paid = -(year.length ? of('interest') : 0);
+  return { debt, ebitda, leverage: ebitda > 0 ? debt / ebitda : null, cover: paid > 0 ? of('ebit') / paid : null, level: total > 3 ? 'High' : total > 1 ? 'Medium' : 'Low', parts, solid, months, safety, breakEven: list.length && left > 0 ? fixed / (left / sales) : null, bills, roe: year.length && eq > 0 ? year.reduce((a, h) => a + h.pl.net, 0) / eq * 100 * 12 / year.length : null };
 }
