@@ -65,6 +65,8 @@ export const TEXT = {
 export const PLRows = [['online', 'wholesale', 'revenue', 'material', 'gross'], ['making', 'idle', 'shipping', 'lineRent', 'depreciation', 'contribution'], ['marketing', 'salesStaff', 'service', 'rent', 'admin', 'design', 'other', 'ebit', 'interest', 'pretax'], ['tax', 'net']];
 export const PLNames = [...LEVELS.map((l, i) => `${i + 1}. ${l.name}`), 'Tax and result'];
 export const PLSums = new Set(['revenue', 'gross', 'contribution', 'ebit', 'pretax', 'net', 'fixedAssets', 'currentAssets', 'assets', 'equity', 'longDebts', 'shortDebts', 'debts', 'before', 'operating', 'investing', 'financing', 'change', 'close']);
+/** The bottom lines, with the heavier rule. */
+export const grand = new Set(['assets', 'debts', 'net', 'close']);
 const CFNames = { cf_marketing: 'Marketing', cf_interest: 'Interest', cf_tax: 'Tax', cf_equipment: 'Equipment bought', cf_loan: 'Loan taken or repaid', cf_dividend: 'Dividend to you' };
 export const nameOf = k => CFNames[k] || TEXT[k.replace('cf_', '')][0];
 export const textOf = k => ({ cf_dividend: 'Your share of last year\u2019s profit as owner, paid in January. It is not a cost, it comes out of equity.', cf_tax: 'Last year\u2019s tax, paid in January.', cf_equipment: 'Paid in full when you buy a line, even though the cost is spread over five years in the income statement.', cf_loan: 'New borrowing minus repayments. A loan is not income.', cf_marketing: 'Paid the same month.', cf_interest: 'Paid to the bank every month.' })[k] || TEXT[k.replace('cf_', '')][1];

@@ -8,7 +8,7 @@ import * as Setup from './setup.js';
 import * as M from './rivals.js';
 import * as I from './insights.js';
 
-export const VERSION = '0.11.1';
+export const VERSION = '0.12.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -20,7 +20,7 @@ const share = (a, b) => (b ? a / b * 100 : 0);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const set = { theme: 'auto', ...store.get('manager-settings') };
 let s, tab = 'home', busy = false, sheet = null;
-const ui = { hero: 'cash', report: 'pl', span: 'month', at: null, budget: 'follow', undo: null, page: 'aims', rank: 'share' };
+const ui = { hero: 'cash', report: 'bs', span: 'month', at: null, budget: 'follow', undo: null, page: 'aims', rank: 'share' };
 const save = () => store.set('manager-game', s);
 
 const last = () => s.history[s.history.length - 1];
@@ -28,7 +28,7 @@ const mlabel = m => E.monthName(m).slice(0, 3);
 const slot = (id, html) => { const e = $(id); if (e) e.innerHTML = html; };
 
 /* ---------- Views ---------- */
-const TABS = [['home', 'Home', 'home'], ['plan', 'Plan', 'plan'], ['budget', 'Budget', 'target'], ['money', 'Finances', 'doc'], ['strategy', 'Strategy', 'flag']];
+const TABS = [['home', 'Home', 'home'], ['plan', 'Plan', 'plan'], ['budget', 'Budget', 'target'], ['money', 'Reports', 'doc'], ['strategy', 'Strategy', 'flag']];
 const row = (o) => `<${o.a ? 'button' : 'div'} class="row ${o.c || ''}" ${o.a ? `data-a="${o.a}" data-id="${o.id || ''}"` : ''}>${o.icon ? `<span class="tile">${ic(o.icon)}</span>` : ''}<span class="t">${o.t}${o.sub ? `<small>${o.sub}</small>` : ''}</span>${o.v !== undefined ? `<span class="v">${o.v}</span>` : ''}${o.a ? ic('go', 'go') : ''}</${o.a ? 'button' : 'div'}>`;
 
 const HERO = {
@@ -134,15 +134,7 @@ const V = {
     ${g('Management', [{ id: 'managers', icon: 'people', t: 'Managers', sub: led(s.managers) || 'You run everything yourself', v: nxt(count(s.managers), count(p.managers)) }])}
     ${g('Money', [{ id: 'loan', icon: 'bank', t: 'Bank loan', sub: `Limit ${kr(E.loanLimit(s))}`, v: p.loan ? `${short(s.b.loan)} \u2192 ${short(s.b.loan + p.loan)}` : num('p-loan', s.b.loan, 'kr') }])}`;
   },
-  money() {
-    if (!s.history.length) return `<h1>Finances</h1><section class="pan"><h2>Your first reports come after January</h2><p class="mut" style="margin-top:4px">Close the month and the income statement, balance sheet and cash flow are filled in here. They are linked, so every choice shows up in all three.</p></section><h3>Opening balance</h3>${sheetRows(R.balanceRows, openingReport(), false, R.balanceNames)}`;
-    const h = report();
-    const nav = `<h1>Finances</h1>${seg('report', [['pl', 'Income'], ['bs', 'Balance'], ['cf', 'Cash flow']], ui.report, 'Report')}
-      ${period(ui.report === 'bs')}`;
-    if (ui.report === 'pl') return `${nav}<div class="cols"><span></span><span>kr</span><span>%</span></div>${sheetRows(R.PLRows, h, true, R.PLNames)}`;
-    if (ui.report === 'bs') return `${nav}${sheetRows(R.balanceRows, h, false, R.balanceNames)}<div class="row" style="justify-content:center;min-height:0">${ck('on')}<span class="mut sm">Assets equal equity and liabilities</span></div>`;
-    return `${nav}${sheetRows(R.cashRows, h, false, R.cashNames)}<h3>Operating activities by payment</h3>${sheetRows(R.paidRows, h)}`;
-  },
+  money() { return reportView(); },
   budget() { return budgetView(); },
   strategy() { return `<h1>Strategy</h1>${seg('org', [['aims', 'Targets'], ['market', 'Market'], ['org', 'Organisation']], ui.page, 'View')}${ui.page === 'org' ? orgView() : ui.page === 'market' ? marketView() : aimsView()}`; },
 };
@@ -153,9 +145,32 @@ function period(point) {
       <button class="round" data-a="at" data-id="1" aria-label="Next month" ${at < n - 1 ? '' : 'disabled'}>${ic('go')}</button></div></section>
       ${point ? '' : seg('span', [['month', 'Month'], ['year', 'Year to date']], ui.span, 'Period')}`;
 }
-function report() { const at = ui.at ?? s.history.length - 1, h = s.history[at]; return ui.span === 'year' && ui.report !== 'bs' ? E.sum(s.history.slice(at - h.m % 12, at + 1)) : R.withYear(h, s.history); }
-const openingReport = () => ({ b: s.b, pl: {}, cf: {}, open: s.b });
-const sheetRows = (groups, h, ofRev, names) => groups.map((g, i) => { const rows = g.filter(k => R.PLSums.has(k) || R.always.has(k) || R.valueOf(h, k)); return rows.length ? `${names?.[i] ? `<h3>${names[i]}</h3>` : ''}<section class="pan list">${rows.map(k => { const v = R.valueOf(h, k); return `<button class="row ${R.PLSums.has(k) ? 'sum' : ''}" data-a="line" data-id="${k}"><span class="t">${R.nameOf(k)}</span><span class="a ${v < 0 && R.PLSums.has(k) ? 'neg' : ''}">${num('r-' + k, v)}</span>${ofRev ? `<span class="pc">${num('pc-' + k, share(v, h.pl.revenue), 'pct')}</span>` : ''}</button>`; }).join('')}</section>` : ''; }).join('');
+/* ---------- Reports: one sheet for each, laid out like a page in an annual report ---------- */
+const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const REPORT = { bs: ['Balance sheet', R.balanceRows, R.balanceNames], pl: ['Income statement', R.PLRows, R.PLNames], cf: ['Cash flow statement', R.cashRows, R.cashNames] };
+const upTo = at => s.history.slice(at - s.history[at].m % 12, at + 1);
+/** What the sheet shows: the figures, and the column beside them. */
+function reportData() {
+  const k = ui.report, n = s.history.length, none = Object.fromEntries([...E.PL, 'revenue', 'gross', 'contribution', 'ebit', 'pretax', 'net'].map(x => [x, 0]));
+  if (!n) return { h: { b: s.b, open: s.b, pl: none, cf: Object.fromEntries(E.CF.map(x => [x, 0])) }, when: k === 'bs' ? 'Opening balance, 1 January' : 'Not closed yet', head: k === 'bs' ? '1 Jan' : E.monthName(0), empty: k !== 'bs' };
+  const at = ui.at ?? n - 1, m = s.history[at].m, y = E.yearOf(m), name = E.monthName(m), year = ui.span === 'year';
+  if (k === 'bs') { const first = s.history[at - m % 12]; return { h: R.withYear(s.history[at], s.history), old: first && { b: first.open, open: first.open, pl: none, cf: {} }, when: `${DAYS[m % 12]} ${name}, year ${y}`, head: `${DAYS[m % 12]} ${mlabel(m)}`, oldHead: '1 Jan', at }; }
+  const h = year ? E.sum(upTo(at)) : s.history[at], before = year ? at - 12 : at - 1;
+  return { h, old: k === 'cf' && before >= 0 ? (year ? E.sum(upTo(before)) : s.history[before]) : null, when: `${year && m % 12 ? 'January to ' : ''}${name}, year ${y}`, head: year ? `Year ${y}` : name, oldHead: year ? `Year ${y - 1}` : E.monthName(before), at };
+}
+function reportView() {
+  const [name, groups, names] = REPORT[ui.report], d = reportData(), n = s.history.length, pl = ui.report === 'pl', two = pl || !!d.old;
+  const val = (id, v) => (v ? num(id, v) : '\u2013');
+  const table = (list, titles, tag = '') => list.map((g, i) => {
+    const rows = g.filter(k => d.empty || R.PLSums.has(k) || R.always.has(k) || R.valueOf(d.h, k) || (d.old && R.valueOf(d.old, k)));
+    return `<div class="rg">${titles?.[i] ? `<h3>${titles[i]}</h3>` : ''}${rows.map(k => { const v = R.valueOf(d.h, k), sum = R.PLSums.has(k); return `<button class="rl${sum ? ' sum' : ''}${R.grand.has(k) ? ' grand' : ''}" data-a="line" data-id="${k}"><span>${R.nameOf(k)}</span><b class="${v < 0 && sum ? 'neg' : ''}">${val('r-' + tag + k, v)}</b>${two ? `<i>${pl ? (d.h.pl.revenue ? num('pc-' + k, share(v, d.h.pl.revenue), 'pct') : '\u2013') : val('o-' + tag + k, R.valueOf(d.old, k))}</i>` : ''}</button>`; }).join('')}</div>`; }).join('');
+  return `<h1>Reports</h1><div class="segs">${seg('report', [['bs', 'Balance sheet'], ['pl', 'Income statement'], ['cf', 'Cash flow']], ui.report, 'Report')}</div>
+    ${n && ui.report !== 'bs' ? seg('span', [['month', 'Month'], ['year', 'Year to date']], ui.span, 'Period') : ''}
+    <section class="rep${two ? ' cmp2' : ''}"><div class="rh"><p>${esc(s.name)}</p><h2>${name}</h2><div class="rw"><span>${d.when}</span>${n > 1 ? `<button class="round" data-a="at" data-id="-1" aria-label="Previous month" ${d.at ? '' : 'disabled'}>${ic('back')}</button><button class="round" data-a="at" data-id="1" aria-label="Next month" ${d.at < n - 1 ? '' : 'disabled'}>${ic('go')}</button>` : ''}</div></div>
+      <div class="rc"><span>Amounts in kr</span><b>${d.head}</b>${two ? `<i>${pl ? '% of sales' : d.oldHead}</i>` : ''}</div>
+      ${table(groups, names)}${ui.report === 'cf' ? `<div class="rn"><h2>Note: operating activities by payment</h2></div>${table(R.paidRows, null, 'n-')}` : ''}
+      <p class="rf">${d.empty ? `The figures are filled in when you close ${E.monthName(s.month)}.` : ui.report === 'bs' ? 'Total assets equal total equity and liabilities.' : ui.report === 'cf' ? 'Cash at the end is the same figure as in the balance sheet.' : 'Net profit is carried to equity in the balance sheet.'} Tap a line for an explanation.</p></section>`;
+}
 const bridgeList = h => `<section class="pan list">${R.bridge(h).filter((x, i) => !i || x[1]).map(x => `<div class="row"><span class="t">${x[0]}</span><span class="a">${num('b-' + x[0], x[1], 'signed')}</span></div>`).join('')}<div class="row sum"><span class="t">Change in cash</span><span class="a">${num('b-sum', h.b.cash - h.open.cash, 'signed')}</span></div></section>`;
 
 /* ---------- Budget ---------- */
@@ -343,24 +358,26 @@ function paintTarget() {
 const people = n => `${n} ${n === 1 ? 'person' : 'people'}`;
 const count = m => C.managers.filter(x => m[x.id]).length, led = m => C.managers.filter(x => m[x.id]).map(x => x.name).join(', ');
 const DEPTS = {
-  management: { name: 'Management', icon: 'bank', people: () => count(s.managers), next: () => count(s.plan.managers), none: 'No managers', cost: () => E.officeCost(s) + C.overhead.rent + E.managerCost(s.managers), does: 'The cost includes office, bookkeeping and premises. Without managers you run every part of the company yourself.', aims: ['l3', 'solidity'], links: ['managers', 'budget', 'loan'] },
-  production: { name: 'Production', icon: 'factory', people: () => s.workers, next: () => s.plan.workers, cost: () => s.workers * C.worker.wage + s.lines * C.line.rent, does: 'Makes the shoes and keeps the stock.', aims: ['l2', 'delivered'], links: ['workers', 'lines', 'make', 'managers'] },
-  sales: { name: 'Sales', icon: 'store', people: () => s.reps, next: () => s.plan.reps, cost: () => s.reps * C.rep.wage, does: 'Looks after the shops that sell your shoes, and the prices.', aims: ['l1', 'growth'], links: ['reps', 'price', 'terms'] },
-  marketing: { name: 'Marketing', icon: 'horn', people: () => 0, none: 'Agencies', cost: () => C.channels.filter(c => s.plan.channels.includes(c.id)).reduce((a, c) => a + c.cost, 0), does: 'Buys campaigns from agencies, so there is nobody on the payroll.', aims: [], links: ['channels', 'promo'] },
-  service: { name: 'Customer service', icon: 'chat', people: () => S.choice(s, 'service').people, none: 'No staff yet', cost: () => S.choice(s, 'service').cost, does: 'Answers customers and follows up deliveries and returns.', aims: ['satisfaction'], links: ['service', 'delivery'] },
+  management: { name: 'Management', icon: 'bank', people: () => count(s.managers), next: () => count(s.plan.managers), none: 'No managers', parts: () => C.managers.filter(x => s.managers[x.id]).map(x => [x.name, x.wage]), does: 'The managers you have hired. Without them you run every part of the company yourself.', aims: ['l3', 'solidity'], links: ['managers', 'budget', 'loan'] },
+  production: { name: 'Production', icon: 'factory', people: () => s.workers, next: () => s.plan.workers, parts: () => [['Wages', s.workers * C.worker.wage], ['Space for production lines', s.lines * C.line.rent]], does: 'Makes the shoes and keeps the stock.', aims: ['l2', 'delivered'], links: ['workers', 'lines', 'make', 'managers'] },
+  sales: { name: 'Sales', icon: 'store', people: () => s.reps, next: () => s.plan.reps, parts: () => [['Wages', s.reps * C.rep.wage]], does: 'Looks after the shops that sell your shoes, and the prices.', aims: ['l1', 'growth'], links: ['reps', 'price', 'terms'] },
+  marketing: { name: 'Marketing', icon: 'horn', people: () => 0, none: 'Agencies', parts: () => C.channels.filter(c => s.plan.channels.includes(c.id)).map(c => [c.name, c.cost]), does: 'Buys campaigns from agencies, so there is nobody on the payroll.', aims: [], links: ['channels', 'promo'] },
+  service: { name: 'Customer service', icon: 'chat', people: () => S.choice(s, 'service').people, none: 'No staff yet', parts: () => [['Wages', S.choice(s, 'service').cost]], does: 'Answers customers and follows up deliveries and returns.', aims: ['satisfaction'], links: ['service', 'delivery'] },
 };
+const costOf = d => d.parts().reduce((a, x) => a + x[1], 0);
 const head = d => { const n = d.people(), x = d.next?.(); return (n || !d.none ? people(n) : d.none) + (x !== undefined && x !== n ? `, ${x} next month` : ''); };
-const node = (id, c = '') => { const d = DEPTS[id]; return `<button class="node ${c}" data-a="dept" data-id="${id}"><span class="tile">${ic(d.icon)}</span><b>${d.name}</b><small>${head(d)}</small><small>${d.cost() ? `${fmt(d.cost())} kr a month` : 'No cost'}</small></button>`; };
+const node = (id, c = '') => { const d = DEPTS[id]; return `<button class="node ${c}" data-a="dept" data-id="${id}"><span class="tile">${ic(d.icon)}</span><b>${d.name}</b><small>${head(d)}</small><small>${costOf(d) ? `${fmt(costOf(d))} kr a month` : 'No cost'}</small></button>`; };
 function orgView() {
-  const all = Object.values(DEPTS), n = all.reduce((a, d) => a + d.people(), 0);
+  const all = Object.values(DEPTS), shared = [['Office and bookkeeping', E.officeCost(s)], ['Rent for the premises', C.overhead.rent]], n = all.reduce((a, d) => a + d.people(), 0);
   return `<div class="org"><button class="node own" data-a="owner"><span class="tile">${ic('person')}</span><b>${esc(s.owner || 'You')}</b><small>Owner of ${esc(s.name)}</small></button>
     ${node('management', 'mid')}<div class="team">${['production', 'sales', 'marketing', 'service'].map(k => node(k)).join('')}</div></div>
-    <p class="mut sm" style="text-align:center">${people(n)} on the payroll. ${kr(all.reduce((a, d) => a + d.cost(), 0))} a month in total.</p>`;
+    <h3>Shared costs a month</h3><section class="pan list">${shared.map(x => `<div class="row"><span class="t">${x[0]}</span><span class="a">${kr(x[1])}</span></div>`).join('')}</section>
+    <p class="mut sm" style="text-align:center">${people(n)} on the payroll. ${kr([...all.map(costOf), ...shared.map(x => x[1])].reduce((a, x) => a + x, 0))} a month in total, shared costs included.</p>`;
 }
 const respons = ids => { const rows = [...(B.standing(s)?.rows.filter(x => !(x.id in AIMS)) || []), ...aimsNow().filter(x => x.value !== null)].filter(x => ids.includes(x.id)); return rows.length ? `<h3>Responsible for</h3><section class="pan list">${rows.map(y => `<div class="row"><span class="t">${y.name}<small>Target ${showT(y, y.want)}</small></span>${chip(y)}<span class="a">${showT(y, y.value)}</span></div>`).join('')}</section>` : ''; };
 function deptSheet(id) {
   const d = DEPTS[id];
-  open(`${title(d.name)}<section class="pan list"><div class="row"><span class="t">Staff</span><span class="a">${head(d)}</span></div><div class="row"><span class="t">Cost a month</span><span class="a">${kr(d.cost())}</span></div><div class="row"><span class="t">Reports to</span><span class="a">${E.has(s, id) ? E.manager(id).name : esc(s.owner || 'You')}</span></div></section>${say(d.does)}${respons(d.aims)}<h3>Decisions</h3>${links(d.links)}`);
+  open(`${title(d.name)}<section class="pan list"><div class="row"><span class="t">Staff</span><span class="a">${head(d)}</span></div><div class="row"><span class="t">Reports to</span><span class="a">${E.has(s, id) ? E.manager(id).name : esc(s.owner || 'You')}</span></div></section>${costOf(d) ? `<h3>Cost a month</h3><section class="pan list">${d.parts().filter(x => x[1]).map(x => `<div class="row"><span class="t">${x[0]}</span><span class="a">${kr(x[1])}</span></div>`).join('')}<div class="row sum"><span class="t">Together</span><span class="a">${kr(costOf(d))}</span></div></section>` : ''}${say(d.does)}${respons(d.aims)}<h3>Decisions</h3>${links(d.links)}`);
 }
 function ownerSheet() {
   const v = HERO.value.now(), st = B.standing(s);

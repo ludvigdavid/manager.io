@@ -140,3 +140,17 @@ input[type=text]{width:100%;min-height:52px;border:0;border-radius:16px;backgrou
 /* The first budget in the setup */
 .cnt{display:flex;align-items:center;gap:4px}.cnt b{min-width:52px;text-align:center;font-size:20px;font-variant-numeric:tabular-nums}.cnt .round{background:var(--tint);box-shadow:none;color:var(--accent)}.top .t{font-weight:600}
 .gridgap{display:grid;gap:14px}.pan.list>.lvl{background:none}.pan.list>.lvl+.lvl{border-top:1px solid var(--line)}
+
+/* Reports: a page rather than a list of cards */
+.segs .seg button{font-size:13px;letter-spacing:-.02em;line-height:1.15;padding:0 2px}
+.rep{background:var(--panel);border-radius:16px;padding:22px 0 18px;font-variant-numeric:tabular-nums;box-shadow:0 1px 2px #0000000a,0 8px 28px #0000000d}
+.rh{padding:0 18px 16px}.rh>p{font-size:14px;color:var(--mute)}.rh h2{font-size:25px;letter-spacing:-.022em;line-height:1.15;margin-top:2px}.rw{display:flex;align-items:center;gap:8px;min-height:44px;margin-top:2px}.rw>span{flex:1;color:var(--mute);font-size:15px}.rw .round{background:var(--fill);box-shadow:none}
+.rc,.rl{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center;width:100%;padding:0 18px}.cmp2 .rc,.cmp2 .rl{grid-template-columns:minmax(0,1fr) auto 78px}
+.rc{font-size:13px;color:var(--mute);padding-bottom:7px;position:relative}.rc::after{content:"";position:absolute;left:18px;right:18px;bottom:0;height:2px;background:var(--ink)}.rc b,.rc i{font-style:normal;text-align:right;white-space:nowrap}.rc b{color:var(--ink);font-weight:600}
+.rg{padding-top:14px}.rg h3{padding:0 18px;margin:0 0 2px;font-size:15px;font-weight:700;color:var(--accent)}
+.rl{min-height:44px;padding-block:6px;font-size:16px;line-height:1.2;position:relative;text-align:left;transition:background .2s}.rl:active{background:var(--fill)}.rl b{font-weight:400;text-align:right;white-space:nowrap}.rl i{font-style:normal;text-align:right;color:var(--mute);font-size:14px;white-space:nowrap}
+.rl.sum{font-weight:600}.rl.sum b{font-weight:600}.rl.sum::before{content:"";position:absolute;left:18px;right:18px;top:0;height:1px;background:var(--rule)}
+.rl.grand,.rl.grand b{font-weight:700}.rl.grand{padding-bottom:10px}.rl.grand::before{background:var(--ink)}.rl.grand::after{content:"";position:absolute;left:18px;right:18px;bottom:0;height:3px;border:solid var(--ink);border-width:1px 0}
+.rn{margin:26px 18px 0;padding-top:16px;border-top:1px solid var(--line)}.rn h2{font-size:17px}.rn+.rg{padding-top:4px}
+.rf{margin:16px 18px 0;font-size:13.5px;line-height:1.35;color:var(--mute)}
+@media(max-width:350px){.segs .seg button{font-size:13px}.rl{font-size:15px;column-gap:8px}.cmp2 .rc,.cmp2 .rl{grid-template-columns:minmax(0,1fr) auto 68px;column-gap:8px}.rl i{font-size:13px}}
