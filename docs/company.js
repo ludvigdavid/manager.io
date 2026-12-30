@@ -65,6 +65,7 @@ export const COMPANY = {
     { id: 'production', name: 'Production manager', icon: 'factory', wage: 60000, output: 50, waste: 0.05, note: 'Sets the number of pairs from last month\u2019s orders. Each person makes 300 pairs a month instead of 250, and 5% less material is wasted',
       buying: { name: 'Purchasing manager', icon: 'box', wage: 40000, saving: 0.05, note: 'Sets the number of pairs from last month\u2019s orders, and gets a 5% lower price from the supplier' } },
     { id: 'sales', name: 'Sales manager', icon: 'store', wage: 60000, room: 1.25, lift: 1.1, note: 'The sales team can look after 25% more shops, and each shop orders 10% more' },
+    { id: 'marketing', name: 'Marketing manager', icon: 'horn', wage: 45000, power: 1.3, note: 'Divides your ad budget between the channels from past results and gives advice. The same money reaches as far as 30% more would' },
   ],
   model: { cost: 240000, months: 3 },
   // The competitors, all invented. guess: how far off their forecasts are. every/at: how often and when they look at the price, which then holds for price.months.

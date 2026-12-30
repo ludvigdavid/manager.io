@@ -129,6 +129,8 @@ export const manager = id => C.managers.find(x => x.id === id);
 export const role = (s, id) => { const x = manager(id); return x.buying && buys(s) ? { ...x, output: 0, waste: 0, ...x.buying } : x; };
 export const has = (s, id) => !!s?.managers?.[id];
 /** Pairs each person makes in a month. */
+/** How far each krona of ads goes. A marketing manager gets more out of it. */
+export const adPower = s => has(s, 'marketing') ? manager('marketing').power : 1;
 export const output = s => C.worker.output + (has(s, 'production') ? manager('production').output : 0);
 /** The number of pairs the production manager asks for: what was ordered last month and a safety stock, less what is in stock. */
 export const followed = s => { const h = s.history[s.history.length - 1]; return h ? Math.max(0, Math.min(capacity(s), r(h.want * (1 + s.strategy.buffer / 100)) - s.units)) : s.plan.make; };
@@ -182,12 +184,12 @@ export function demand(s, alone = false) {
   const others = alone ? 1 : M.pressure(s).factor, mood = C.season[s.month % 12] * s.market.factor * s.fresh;
   const month = mood * L.demand * (s.scale || 1) * q.reach * others;
   const worth = q.ref * (0.86 + s.brand / 360);
-  const aware = clamp(s.awareness + Ads.lift(s.plan.ads, 'aware') * (1 - s.awareness / 100), 0, 100);
+  const aware = clamp(s.awareness + Ads.lift(s.plan.ads, 'aware', adPower(s)) * (1 - s.awareness / 100), 0, 100);
   const feel = 0.45 + s.brand / 95, dear = shelfPrice(s) / worth - 1;
   // New customers have to know the brand. Those who come back care less about the price and about what others do
   const appeal = feel * month * p.lift * Math.exp(-2.5 * dear), organic = r(760 * C.customers.fresh * C.ads.organic * Math.pow(aware / 50, 0.9) * appeal);
   // A click becomes an order more often when the price feels fair, people speak well of you and the season is right
-  const paid = Ads.traffic(s.plan.ads).map(x => ({ ...x, orders: Math.min(x.clicks * 0.2, x.clicks * C.ads.buy * x.buy * appeal * (0.4 + s.sat / 100)) }));
+  const paid = Ads.traffic(s.plan.ads, adPower(s)).map(x => ({ ...x, orders: Math.min(x.clicks * 0.2, x.clicks * C.ads.buy * x.buy * appeal * (0.4 + s.sat / 100)) }));
   const fresh = organic + r(paid.reduce((a, x) => a + x.orders, 0));
   const again = r(Math.min(s.customers.ready, K.returning(s.customers) * mood * Math.sqrt(others) * p.lift * Math.exp(-1.2 * dear)));
   const wholesale = S.choice(s, 'terms').lift * (has(s, 'sales') ? manager('sales').lift : 1) * s.retailers * 26 * feel * (0.7 + aware / 170) * month * Math.exp(-2.1 * (s.plan.price / worth - 1));
@@ -253,6 +255,7 @@ export function cleanPlan(s) {
   p.price = clamp(p.price, C.price.min, C.price.max);
   p.make = clamp(p.make, 0, capacity(s));
   if (!has(s, 'production')) p.follow = false;
+  if (!has(s, 'marketing')) p.adsBy = false;
   p.workers = clamp(p.workers, 0, 40);
   p.reps = clamp(p.reps, 0, 12);
   p.lines = clamp(p.lines, 0, 3);
@@ -375,7 +378,7 @@ export function step(old, { noise = true } = {}) {
   // 9. Market reactions
   const q = quality(s), p = promo(s);
   const fair = fairness(s, d);
-  s.brand = clamp(s.brand + (q.target + fair - s.brand) * 0.07 + Ads.lift(plan.ads, 'brand') * (1 - s.brand / 110) + p.brand - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 5, 100);
+  s.brand = clamp(s.brand + (q.target + fair - s.brand) * 0.07 + Ads.lift(plan.ads, 'brand', adPower(s)) * (1 - s.brand / 110) + p.brand - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 5, 100);
   const parts = S.satisfactionParts(s, fair, missed / Math.max(1, sold + missed));
   s.sat = clamp(s.sat + (S.satisfactionPull(s, fair, missed / Math.max(1, sold + missed)) - s.sat) * 0.25, 0, 100);
   if (bulk) { const short = 1 - bulkSold / bulk.units; if (short > 0) { if (bulk.whole) s.brand = clamp(s.brand - 4 * short, 5, 100); notes.push(`The department store got ${fmt(bulkSold)} of the ${fmt(bulk.units)} pairs it ordered`); } }
@@ -414,12 +417,14 @@ export function step(old, { noise = true } = {}) {
   }
   s.month++;
   if (plan.managers.production && !has(s, 'production')) plan.follow = true; // a new production manager takes over the number of pairs
+  if (plan.managers.marketing && !has(s, 'marketing')) { plan.adsBy = true; plan.adTotal = Ads.total(plan.ads); } // and a marketing manager the division of the ad budget
   s.place = plan.place; s.workers = plan.workers; s.reps = plan.reps; s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
   plan.lines = 0; plan.loan = 0; plan.model = false;
   s.offer = null; s.accepted = false; s.news = null; delete s.notice;
   if (s.b.cash < -overdraft(s)) s.over = true;
   if (s.month === RUN_MONTHS) s.finished = true;
   if (noise && !s.over) { surprise(s); if (s.month % 12 === 0) B.newBudget(s); }
+  if (noise && plan.adsBy && has(s, 'marketing')) plan.ads = Ads.divide(s, plan.adTotal);
   if (noise && plan.follow && has(s, 'production')) plan.make = followed(s);
   return cleanPlan(s);
 }

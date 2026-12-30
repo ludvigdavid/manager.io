@@ -185,3 +185,15 @@ test('cost of capital: debt is cheaper at first and dearer in the end, and the a
   }
   assert(seen > 5);
 });
+test('the marketing manager divides the budget from past results, gets more from each krona, and leaves it when you take over', () => {
+  let s = newGame({ seed: 8, level: 'easy', setup: { position: 'value', sales: 'online' } }); s.b.cash += 5e6; s.b.capital += 5e6;
+  s.plan.ads = { social: 60000, creators: 60000 }; s.plan.make = 500; const alone = Ads.traffic(s.plan.ads)[0].clicks;
+  s.plan.managers.marketing = true; s = step(s); assert.equal(s.plan.adsBy, true); assert.equal(s.plan.adTotal, 120000);
+  for (let i = 0; i < 6; i++) { assert.equal(Ads.total(s.plan.ads), 120000); s.plan.make = 500; s = step(s); assert.equal(-s.history.at(-1).pl.marketing, 120000); }
+  assert(Ads.traffic({ social: 60000 }, En.adPower(s))[0].clicks > alone);
+  for (const total of [0, 5000, 45000, 200000, 400000]) assert.equal(Ads.total(Ads.divide(s, total)), total);
+  const h = s.history.at(-1), better = structuredClone(s); for (const x of better.history) for (const a of x.ads || []) if (a.id === 'creators') a.orders = a.orders * 5 + 40; assert(Ads.divide(better, 120000).creators > Ads.divide(s, 120000).creators);
+  s.plan.adsBy = false; s.plan.ads = { social: 10000 }; s = step(s); assert.deepEqual(s.plan.ads, { social: 10000 });
+  s.plan.adsBy = true; s.plan.managers.marketing = false; s = step(s); assert.equal(s.plan.adsBy, false); assert(balances(s.b)); assert(h.ads.length);
+  for (const x of Ads.advice(s, String, m => 'm' + m)) assert(x.t && x.sub && !/NaN|undefined/.test(x.t + x.sub));
+});

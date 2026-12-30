@@ -13,7 +13,7 @@ import * as M from './rivals.js';
 import * as I from './insights.js';
 import * as U from './update.js';
 
-export const VERSION = '0.23.0';
+export const VERSION = '0.24.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -135,11 +135,20 @@ const adsCost = () => Ads.total(s.plan.ads);
 /* Ad spend: a slider for each channel. Under it is what the channel gave in the last closed month. */
 const perKr = v => (v === null ? '\u2013' : v.toFixed(v < 9.95 ? 1 : 0) + NB + 'kr');
 const adNote = c => { const h = last()?.ads && Ads.sum([last()], c.id); return h?.clicks ? `${E.monthName(last().m)}: ${fmt(h.clicks)} clicks, ${fmt(h.orders)} orders, ${perKr(h.roas)} in sales per krona` : c.note; };
-const adRows = () => E.channelsFor(s).map(c => c.cost ? `<div class="adr"><div class="ch"><span class="t">${c.name}<small>${adNote(c)}</small></span><b data-adv="${c.id}"></b></div><input type="range" data-ad="${c.id}" aria-label="${c.name}, ad spend a month" min="0" max="${c.most}" step="${c.step}" value="${s.plan.ads[c.id] || 0}"><div class="ends"><span>0</span><span>${kr(c.most)}</span></div></div>`
+const AD_TOTAL = 400000;
+const adsWho = () => E.has(s, 'marketing') ? s.plan.adsBy ? 'Moves the money to what sold most for each krona in the last three months' : 'You divide the money yourself' : s.plan.managers.marketing ? 'Starts next month and then divides the budget' : 'You divide the money yourself. A manager can do it from past results';
+const adsBy = () => { const t = n => `<span class="t">${n}<small>${adsWho()}</small></span>`;
+  return E.has(s, 'marketing') ? `<button class="row posts" role="checkbox" aria-checked="${!!s.plan.adsBy}" data-a="adsby">${ck()}${t('Marketing manager decides')}</button>` : s.plan.place === 'home' ? '' : `<button class="row posts" data-a="edit" data-id="managers">${t('Marketing manager')}${ic('go', 'go')}</button>`; };
+// With the manager in charge you set one figure, and see how it is divided
+const adTotalRow = () => `<div class="adr"><div class="ch"><span class="t">Budget a month<small>The manager divides it</small></span><b data-adt></b></div><input type="range" data-adtotal aria-label="Ad budget a month" min="0" max="${AD_TOTAL}" step="5000" value="${s.plan.adTotal}"><div class="ends"><span>0</span><span>${kr(AD_TOTAL)}</span></div></div>${E.channelsFor(s).filter(c => c.cost).map(c => `<div class="adr thin"><div class="ch"><span class="t">${c.name}<small>${adNote(c)}</small></span><b data-adv="${c.id}"></b></div></div>`).join('')}`;
+const adRows = () => adsBy() + (s.plan.adsBy ? adTotalRow() : adSliders());
+const adSliders = () => E.channelsFor(s).map(c => c.cost ? `<div class="adr"><div class="ch"><span class="t">${c.name}<small>${adNote(c)}</small></span><b data-adv="${c.id}"></b></div><input type="range" data-ad="${c.id}" aria-label="${c.name}, ad spend a month" min="0" max="${c.most}" step="${c.step}" value="${s.plan.ads[c.id] || 0}"><div class="ends"><span>0</span><span>${kr(c.most)}</span></div></div>`
   : `<button class="row posts" role="checkbox" aria-checked="${!!s.plan.ads[c.id]}" data-a="ownposts">${ck()}<span class="t">${c.name}<small>${c.note}</small></span></button>`).join('');
 const paintAds = () => {
   document.querySelectorAll('[data-ad]').forEach(e => { const v = s.plan.ads[e.dataset.ad] || 0; if (+e.value !== v) e.value = v; e.style.setProperty('--p', v / e.max * 100 + '%'); e.setAttribute('aria-valuetext', kr(v)); });
   document.querySelectorAll('[data-adv]').forEach(e => { const t = kr(s.plan.ads[e.dataset.adv] || 0); if (e.textContent !== t) e.textContent = t; });
+  document.querySelectorAll('[data-adtotal]').forEach(e => { const v = s.plan.adTotal || 0; if (+e.value !== v) e.value = v; e.style.setProperty('--p', v / e.max * 100 + '%'); e.setAttribute('aria-valuetext', kr(v)); });
+  document.querySelectorAll('[data-adt]').forEach(e => { const t = kr(s.plan.adTotal || 0); if (e.textContent !== t) e.textContent = t; });
   slot('ad-sum', kr(adsCost()));
 };
 // v is the key figure on the closed bar. rows are figures that open their history.
@@ -149,7 +158,7 @@ const AREAS = {
   product: { name: 'Product', icon: 'layers', v: () => E.quality(s).name, sub: () => s.model ? `New model ready in ${s.model} ${s.model > 1 ? 'months' : 'month'}` : s.plan.model ? 'New model starts this month' : `${kr(E.materialCost(s))} a pair`, ctl: () => ['quality', 'model'], rows: () => [] },
   sales: { name: 'Sales', icon: 'bag', v: () => kr(s.plan.price), sub: () => `${last() ? `${fmt(last().sold)} pairs sold in ${E.monthName(last().m)}` : 'Nothing sold yet'}${s.plan.promo === 'none' ? '' : `, ${['', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === s.plan.promo)]} now`}`,
     ctl: () => ['price', 'promo', ...(s.plan.place === 'home' ? [] : ['reps'])], rows: () => [['sold', 'Pairs sold', last() ? fmt(last().sold) : '\u2013', last() ? `${fmt(last().online)} online, ${fmt(last().sold - last().online)} to shops` : 'After the first month'], ['customers', 'Customer base', fmt(K.size(s.customers)), last()?.base === undefined ? 'People who may come back' : `${fmt(last().again)} came back in ${E.monthName(last().m)}`]] },
-  marketing: { name: 'Marketing', icon: 'horn', v: () => kr(adsCost()), sub: () => { const h = last()?.ads && Ads.sum([last()]); return h?.clicks ? `${fmt(h.clicks)} clicks and ${fmt(h.orders)} orders in ${E.monthName(last().m)}` : `Reputation ${Math.round(s.brand)} of 100`; }, ctl: () => ['channels'], rows: () => [...(last() ? [['ads', 'Results from the ads', last().ads ? perKr(Ads.sum([last()]).roas) : '\u2013', 'Sales for each krona of ads']] : []), ['brand', 'Reputation', Math.round(s.brand), 'Out of 100']] },
+  marketing: { name: 'Marketing', icon: 'horn', v: () => kr(adsCost()), sub: () => { const h = last()?.ads && Ads.sum([last()]); return h?.clicks ? `${fmt(h.clicks)} clicks and ${fmt(h.orders)} orders in ${E.monthName(last().m)}` : `Reputation ${Math.round(s.brand)} of 100`; }, ctl: () => ['channels'], rows: () => [...(last() ? [['ads', 'Results from the ads', last().ads ? perKr(Ads.sum([last()]).roas) : '\u2013', 'Sales for each krona of ads']] : []), ...(E.has(s, 'marketing') && last() ? [['adtips', 'Your marketing manager\u2019s view', '', tipsNow()[0]?.t || 'Nothing stands out']] : []), ['brand', 'Reputation', Math.round(s.brand), 'Out of 100']] },
   management: { name: 'Management', icon: 'people', v: () => `${count(s.plan.managers)} hired`, sub: () => led(s.plan.managers) || 'You run everything yourself', ctl: () => ['managers'], rows: () => [] },
   money: { name: 'Financing', icon: 'bank', v: () => kr(s.b.loan + s.plan.loan), sub: () => `The bank lends up to ${kr(E.loanLimit(s))}`, ctl: () => ['loan'], rows: () => E.has(s, 'cfo') ? [['capital', 'Debt and equity', costNow(), 'What your money costs. Your CFO\u2019s advice']] : [] },
 };
@@ -651,6 +660,13 @@ function stockSheet(id = 'main') {
   if (h.length > 1) chart($('st-c'), { type: 'bar', data: h.map(f => ({ x: mlabel(f.m), y: f.left })), label: 'Pairs in stock', axis: v => fmt(v), onPick: i => { if (i !== null) show(i); } });
   show(h.length - 1);
 }
+/* What the marketing manager has seen in the closed months. */
+const tipsNow = () => Ads.advice(s, kr, E.monthName);
+function tipsSheet() {
+  const x = tipsNow(), l = [...new Set(['channels', 'promo', ...x.map(y => y.link)])];
+  open(`${title('Your marketing manager\u2019s view')}<section class="pan list">${x.map(y => `<div class="row"><span class="t"><b class="fb">${y.t}</b><small>${y.sub}</small></span></div>`).join('') || '<div class="row"><span class="t">Nothing stands out<small>The ads did about what they usually do</small></span></div>'}</section>
+    ${say('From the last three closed months. The manager judges by what has worked, and can be wrong when the market changes.')}<h3>Decisions</h3>${links(l)}${linkRows([{ a: 'detail', id: 'ads', icon: 'bars', t: 'Results from the ads', v: '' }])}`);
+}
 /* What the ads gave, month by month. The orders are a part of the pairs sold online, so everything adds up. */
 function adsSheet() {
   const h = s.history.slice(-12).filter(x => x.ads), line = (t, v, sub, c = '') => `<div class="row ${c}"><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="a">${v}</span></div>`;
@@ -675,7 +691,7 @@ const calmly = () => matchMedia('(prefers-reduced-motion:reduce)').matches ? 'au
 const DETAIL = {
   customers: () => customerSheet(),
   sold: () => trend('Pairs sold', h => h.sold, 'Online customers are served first, then shops. If stock runs out, sales are lost.'),
-  stock: () => stockSheet(), capital: () => capitalSheet(), ads: () => adsSheet(),
+  stock: () => stockSheet(), adtips: () => tipsSheet(), capital: () => capitalSheet(), ads: () => adsSheet(),
   use: () => trend(buys() ? 'Pairs ordered' : 'Pairs made', h => h.made, buys() ? `There is room for ${fmt(E.capacity(s))} pairs a month where you are now.` : `You can make ${fmt(E.capacity(s))} pairs a month, set by whichever is lower: ${s.lines} ${s.lines > 1 ? 'lines' : 'line'} (${fmt(s.lines * C.line.capacity)}) or ${s.workers} staff (${fmt(s.workers * E.output(s))}).`, 'bar', ['workers', 'lines', 'make']),
   brand: () => trend('Reputation', h => h.brand, 'Rises with good material, fair prices and community events. Falls with sales and missed deliveries. It lets you charge more.', 'line'),
 };
@@ -901,6 +917,7 @@ const A = {
     changed();
   },
   explain: (_, __, el) => { const on = el.getAttribute('aria-expanded') !== 'true'; el.setAttribute('aria-expanded', on); el.nextElementSibling.hidden = !on; },
+  adsby: () => { s.plan.adsBy = !s.plan.adsBy; if (s.plan.adsBy) { s.plan.adTotal = Math.min(AD_TOTAL, Ads.total(s.plan.ads)); s.plan.ads = Ads.divide(s, s.plan.adTotal); } changed(); if (dlg.open) edit('channels'); draw(); },
   ownposts: (_, __, el) => { s.plan.ads.own = s.plan.ads.own ? 0 : 1; el.setAttribute('aria-checked', !!s.plan.ads.own); changed(); },
   model: (_, __, el) => { s.plan.model = !s.plan.model; el.setAttribute('aria-checked', s.plan.model); changed(); },
   nudge: (key, v) => { s.plan[key] += +v; changed(); },
@@ -929,6 +946,7 @@ document.addEventListener('input', e => {
   const k = e.target.dataset.k;
   if (k) { const v = +e.target.value; if (k === 'make') s.plan.follow = false; s.plan[k] = k === 'loan' ? v - s.b.loan : v; changed(); }
   if (e.target.dataset.ad) { s.plan.ads[e.target.dataset.ad] = +e.target.value; changed(); }
+  if ('adtotal' in e.target.dataset) { s.plan.adTotal = +e.target.value; s.plan.ads = Ads.divide(s, s.plan.adTotal); changed(); }
   const st = e.target.dataset.st, tg = e.target.dataset.tg;
   if (st) { s.strategy[st] = +e.target.value; changed(); }
   if (tg) { s.want[tg] = +e.target.value; save(); paintTarget(); }
