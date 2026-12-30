@@ -37,7 +37,7 @@ function rooms(s, t) {
   if (E.buys(t)) { if (t.place === 'store') { const x = { ...t, place: 'depot' }; out.push({ set: { place: 'depot' }, name: 'a larger warehouse', most: E.storage(x), month: r(fixed(x) - now), once: C.move.depot, full: true }); } return out; }
   const one = E.output(s), had = E.makes(t);
   for (let l = t.lines; l <= Math.max(t.lines, Math.min(10, t.lines + 3)); l++) for (let w = t.workers; w <= 40; w++) {
-    const x = { ...t, lines: l, workers: w }, most = Math.min(l * C.line.capacity, w * one), n = w - t.workers, m = l - t.lines, before = out.length ? out[out.length - 1].most : had; if (most <= before) { if (w * one >= l * C.line.capacity) break; continue; }
+    const x = { ...t, lines: l, workers: w }, most = Math.min(l * C.line.capacity, w * one), n = w - t.workers, m = l - t.lines; if (!n && !m) continue; const before = out.length ? out[out.length - 1].most : had; if (most <= before) { if (w * one >= l * C.line.capacity) break; continue; }
     const people = n ? `${n > 1 ? `${n} more people` : 'one more person'} in production` : '', more = m ? `${m === 1 ? 'one more production line' : `${m} more production lines`}` : '';
     out.push({ set: { ...(m ? { lines: l } : {}), ...(n ? { workers: w } : {}) }, name: [more, people].filter(Boolean).join(' and '), most, month: r(fixed(x) - now + m * C.line.cost / C.line.life), once: m * C.line.cost, full: w * one >= l * C.line.capacity });
     if (w * one >= l * C.line.capacity) break;

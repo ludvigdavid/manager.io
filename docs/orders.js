@@ -58,7 +58,7 @@ function act(s, only) {
   const keep = { ads: structuredClone(s.plan.ads), total: s.plan.adTotal, make: s.plan.make };
   const said = (who, ...ids) => list.some(x => x.id === who && (x.bad.some(b => ids.includes(b.id)) || x.heard.some(v => ids.some(k => v.id === `${who}-${k}` || v.id.startsWith(`${who}-${k}-`)))));
   // What is left when this month's bills are paid, with what the bank still lends. The CFO wants a month of fixed costs on top
-  const due = () => E.due(s), free = () => s.b.cash + s.plan.loan + Math.max(0, E.loanLimit(s) - s.b.loan - s.plan.loan) - due() - bills(s) - spent;
+  const due = () => E.due(s), free = () => Adv.afford(s) + s.plan.loan + Math.max(0, E.loanLimit(s) - s.b.loan - s.plan.loan) - spent;
   let spent = 0;
   const set = (who, key, to, why, cost = 0) => {
     const k = KEYS[key], from = k.get(s); if (to === undefined || to === from || done.some(x => x.key === key)) return;
@@ -74,12 +74,14 @@ function act(s, only) {
   const wage = n => n * 3;
 
   if (has('cfo')) {
-    const need = due() + bills(s) - s.b.cash, room = E.loanLimit(s) - s.b.loan, a = Cap.advice(s);
+    const need = bills(s) * Math.max(0, -0.4 * P.style(s, 'cfo')) - Adv.afford(s), room = E.loanLimit(s) - s.b.loan, a = Cap.advice(s);
     if (said('cfo', 'over', 'due', 'cash', 'overdraft')) {
       if (s.strategy.dividend) set('cfo', 'dividend', 0, 'The company needs the money more than you do right now.');
-      if (need > 0 && room >= 10000) set('cfo', 'loan', s.b.loan + Math.min(room, Math.ceil(need / 10000) * 10000), `To cover the bills and one month of fixed costs. A loan costs ${(E.rate(s) * 100).toFixed(1)}%, the overdraft ${E.OVERDRAFT_RATE * 100}%.`);
-      else if (need > 0) notes.push(['cfo', 'The bank won\u2019t lend more, so I can\u2019t bring in any money.']);
-    } else if (a && ['repay', 'borrow'].includes(a.act) && a.move) set('cfo', 'loan', s.b.loan + a.move, a.move < 0 ? 'The money does more good as a smaller loan than in the account.' : 'A little more debt makes the money cheaper in total.');
+      if (need > 0 && room >= 10000) set('cfo', 'loan', s.b.loan + Math.min(room, Math.ceil(need / 10000) * 10000), `With the usual sales the account wouldn\u2019t cover the bills. A loan costs ${(E.rate(s) * 100).toFixed(1)}%, the overdraft ${E.OVERDRAFT_RATE * 100}%.`);
+      else if (need <= 0) notes.push(['cfo', 'It is tight, but the usual sales cover the bills. A loan would only cost interest.']);
+      else notes.push(['cfo', 'The bank won\u2019t lend more, so I can\u2019t bring in any money.']);
+    } else if (a && a.act === 'repay' && a.move) set('cfo', 'loan', s.b.loan + a.move, 'The money does more good as a smaller loan than in the account.');
+    else if (a?.act === 'borrow') notes.push(['cfo', 'We could borrow more, but only when there is something to use the money for.']);
     if (said('cfo', 'line') && !s.plan.lines) set('cfo', 'lines', s.lines - 1, 'We don\u2019t need them all, and a buyer pays for the oldest one.');
     if (said('cfo', 'spare')) notes.push(['cfo', 'We have spare cash. How much of it you take out is not for me to decide.']);
     if (said('cfo', 'managers')) notes.push(['cfo', 'I suggested fewer managers. For some reason nobody seconded it.']);
@@ -89,8 +91,9 @@ function act(s, only) {
     if ((out || peak || pile) && !s.plan.follow) set('production', 'follow', true, 'I set the pairs from the orders and the season from now on.');
     const g = Adv.growth(s);
     if (g?.kind === 'grow') {
-      set('production', g.next.key, g.next.to, 'We turned customers away, and the extra pairs more than pay for it.', g.next.once + wage(g.next.month));
-      if (g.next.staff && done.some(x => x.key === 'lines')) set('production', 'workers', g.next.staff, 'Somebody has to run the new line.');
+      set('production', g.next.key, g.next.to, g.own ? 'With this many orders it is cheaper to make the shoes ourselves.' : 'We turned customers away, and the extra pairs more than pay for it.', g.next.once + wage(g.next.month));
+      if (g.own && done.some(x => x.key === 'place')) { set('production', 'lines', g.next.lines, 'As many as the orders need.'); set('production', 'workers', g.next.staff, 'Somebody has to run them.'); }
+      if (g.next.staff && !g.own && done.some(x => x.key === 'lines')) set('production', 'workers', g.next.staff, 'Somebody has to run the new line.');
     } else if (g && ['season', 'costly', 'top'].includes(g.kind)) notes.push(['production', g.kind === 'season' ? 'We are at the limit, but only for the season. I leave the premises as they are.' : `${g.title}. I leave it as it is.`]);
     else if ((out || peak) && now > most) {
       if (E.buys(s)) notes.push(['production', `The storage holds ${E.fmt(most)} pairs, and next month may need more.`]);
@@ -100,13 +103,13 @@ function act(s, only) {
         else if (s.lines + s.plan.lines < Adv.MOST_LINES && now > s.lines * C.line.capacity * 1.1) { set('production', 'lines', s.lines + 1, 'The lines we have are full.', C.line.cost + C.line.rent); if (done.some(x => x.key === 'lines')) set('production', 'workers', full(s.lines + 1), 'Somebody has to run the new line.', wage((full(s.lines + 1) - s.workers) * Pay.worker(s))); }
       }
     } else if (out && s.strategy.buffer < 50) set('production', 'buffer', Math.min(50, s.strategy.buffer + 10), 'So we don\u2019t run out again.', r(now * 0.1) * E.materialCost(s));
-    else if (idle && !out && !peak) set('production', 'workers', Math.max(1, Math.min(s.workers, Math.ceil(E.expected(s) * 1.1 / E.output(s)))), 'We are paid for hours we don\u2019t use.');
+    else if (idle && !out && !peak) set('production', 'workers', Math.max(1, Math.min(s.workers, Math.ceil(Math.max(...[0, 1, 2, 3].map(i => E.expected(s, s.month + i))) * 1.15 / E.output(s)))), 'We are paid for hours we don\u2019t use.');
     else if (pile && s.strategy.buffer > 0) set('production', 'buffer', Math.max(0, s.strategy.buffer - 10), 'We have more than enough on the shelves.');
   }
   if (has('sales')) {
     if (said('sales', 'room') || said('sales', 'lost') && s.retailers > E.retailerRoom(s.reps, true)) set('sales', 'reps', s.plan.reps + 1, 'So somebody visits the shops we have.', wage(Pay.rep(s)));
     else if (said('sales', 'team') && s.plan.reps > 1) set('sales', 'reps', s.plan.reps - 1, 'The team costs more than the shops bring in.');
-    if (said('sales', 'late')) set('sales', 'terms', next('terms', s.strategy.terms, -1)?.id, 'We lose less if a shop closes.');
+    if (said('sales', 'late')) { if (s.strategy.terms === '60') set('sales', 'terms', '30', 'We lose less if a shop closes.'); else notes.push(['sales', 'I worry about the shops, but without credit they would buy a lot less. I keep the terms.']); }
     const near = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality), avg = near.length ? near.reduce((a, v) => a + M.shelf(v), 0) / near.length : 0, step = v => r(v / C.price.step) * C.price.step, view = Price.advice(s), own = Price.wants(s, view), rest = own || view?.el?.clear, dear = !rest && said('sales', 'price', 'dear'), cheap = !rest && said('sales', 'cheap');
     if (own) {
       if (own.locked) notes.push(['sales', `I would change the price, but the price list holds until ${E.monthName(s.held.until)}.`]);
@@ -117,7 +120,8 @@ function act(s, only) {
     }
     if (said('sales', 'model', 'old') && !s.model) set('sales', 'model', true, `Ready in ${C.model.months} months.`, E.modelCost(s));
     if (said('sales', 'sat')) {
-      if (s.strategy.service === 'self' && s.plan.place !== 'home') set('sales', 'service', 'desk', 'Somebody has to answer the customers.', wage(S.options(s, 'service').find(x => x.id === 'desk').cost));
+      if (s.strategy.service === 'self' && s.plan.place !== 'home' && S.options(s, 'service').find(x => x.id === 'desk').cost > h.pl.revenue * 0.02) notes.push(['sales', 'Somebody should answer the customers, but a customer service costs too much for the sales we have.']);
+      else if (s.strategy.service === 'self' && s.plan.place !== 'home') set('sales', 'service', 'desk', 'Somebody has to answer the customers.', wage(S.options(s, 'service').find(x => x.id === 'desk').cost));
       else { const d = next('delivery', s.strategy.delivery); if (d) set('sales', 'delivery', d.id, 'Customers don\u2019t like to wait.', wage(h.online * (d.cost - of('delivery', s.strategy.delivery).cost))); }
     }
   }
@@ -126,6 +130,9 @@ function act(s, only) {
     if (b && b.act !== 'none' && b.to !== was) set('marketing', 'ads', b.to, b.to > was ? 'The ads pay for themselves, so there is more to win.' : 'The last kronor gave too little back.', b.to > was ? wage(b.to - was) : 0);
     if (said('marketing', 'promo') && s.plan.promo !== 'none') set('marketing', 'promo', 'none', 'The promotion gave away more than it brought in.');
   }
+  // What the account can't carry by itself is borrowed, now that there is a use for the money
+  if (has('cfo') && spent > 0) { const lack = spent - Adv.afford(s) - s.plan.loan; if (lack > 0) { const l = done.find(x => x.key === 'loan'), at = s.b.loan + s.plan.loan, to = Math.min(E.loanLimit(s), at + Math.ceil(lack / 10000) * 10000); if (!l) set('cfo', 'loan', to, 'To pay for what the others want to do. It should earn more than the interest.'); else if (l.to > l.from) { KEYS.loan.put(s, to); l.to = to; } } }
+  if (done.some(x => x.key === 'loan' && x.to > x.from)) { const i = notes.findIndex(x => x[1].startsWith('It is tight')); if (i >= 0) notes.splice(i, 1); }
   const seller = has('marketing') ? 'marketing' : has('sales') ? 'sales' : null;
   if (seller && said('production', 'stock', 'pile') && s.plan.promo === 'none') set(seller, 'promo', 'members', 'It moves some of the shoes that stand on the shelves.');
   if (s.plan.follow) s.plan.make = E.followed(s);

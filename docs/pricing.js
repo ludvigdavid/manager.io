@@ -59,7 +59,7 @@ export function advice(s) {
   if (c.months < 3) return out('wait', 'months');
   if (c.q < 15) return out('few', 'few');
   if (el && el.last.months < 3) return out('wait', 'months');
-  if (!el) return out('try', off > 0.1 || tired ? 'down' : 'up', (off > 0.1 || tired ? -1 : 1) * (0.06 + 0.02 * bold));
+  if (!el) return out('try', off > 0.25 || h.fair < 2 * FAIR && off > 0 ? 'down' : 'up', (off > 0.25 || h.fair < 2 * FAIR && off > 0 ? -1 : 1) * (0.06 + 0.02 * bold));
   if (!el.clear) return out('unclear', 'unclear');
   if (gap > BAND && tired) return out('keep', 'fair');
   if (gap > BAND) return out('raise', el.e < 1 ? 'inelastic' : 'margin', Math.min(most, gap * 0.6));

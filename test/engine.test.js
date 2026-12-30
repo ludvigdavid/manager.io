@@ -312,7 +312,7 @@ test('mad managers act within their own area, can be undone, and report the mont
       s = step(s); assert(balances(s.b));
     }
   }
-  assert(used.size >= 9, [...used].join()); assert(better > 20 && worse > 20 && held > 5, [better, worse, held].join());
+  assert(used.size >= 8, [...used].join()); assert(better > 20 && worse > 20 && held > 5, [better, worse, held].join());
 });
 test('at the limit the manager suggests the next step with the sums, and tells a season from a lasting need', () => {
   let s = newGame({ seed: 5, level: 'easy', setup: { place: 'home', position: 'value' } }); s.b.cash += 2e6; s.b.capital += 2e6; s.plan.place = 'store'; s = step(s); s.plan.managers = { production: true, cfo: true }; s = step(s); s.plan.follow = true;
@@ -418,4 +418,19 @@ test('the DuPont factors multiply to the return on equity already shown, and the
   let s = newGame({ seed: 8, level: 'easy' }); assert.equal(Ec.dupont(s), null); s.plan.make = 300; let moved = 0;
   for (let i = 0; i < 30; i++) { s.plan.make = 350; s = step(s); const d = Ec.dupont(s), x = Ec.returns(s); if (!d) continue; assert(Math.abs(d.now.margin * d.now.turnover * d.now.lever - x.roe) < 1e-6); assert(Math.abs(d.now.roa * d.now.lever - d.now.roe) < 1e-6);
     if (d.then) { moved++; assert(Math.abs(d.by.margin + d.by.turnover + d.by.lever - d.change) < 1e-6); } } assert(moved > 10);
+});
+import * as Ad from '../docs/advice.js';
+test('the CFO and the managers count the same way on what can be paid for, and growth can mean own production', () => {
+  const kinds = new Set(); let own = 0, loans = 0;
+  for (let k = 0; k < 14; k++) { let s = newGame({ seed: k * 19 + 1, level: 'easy', setup: { place: k % 2 ? 'home' : 'factory', position: 'value', sales: 'online' } }); s.b.cash += k * 1e5; s.b.capital += k * 1e5; if (k % 2) s.plan.place = 'store'; s.plan.make = 250; s.plan.ads = { social: 60000, community: 20000 };
+    for (let i = 0; i < 36 && !s.over; i++) { if (i === 1) s.plan.managers = { ...team }; if (i === 2) s.plan.follow = true; s = step(s); const g = Ad.growth(s); if (!g) continue; kinds.add(g.kind); assert(!/NaN|undefined|Infinity/.test(g.why + g.cfo + JSON.stringify(g.figures)));
+      if (g.kind !== 'grow') continue; const x = structuredClone(s); if (g.own) own++; Ord.mad(x); const no = x.orders.held.find(y => y.key === g.next.key), yes = x.orders.done.find(y => y.key === g.next.key);
+      if (g.cfo.startsWith('The money is there')) assert(!no || x.orders.done.length, g.cfo); if (/can.t pay/.test(g.cfo)) assert(!yes, g.cfo); if (yes && g.own) assert.equal(x.plan.lines, g.next.lines); if (x.orders.done.some(y => y.key === 'loan' && y.to > y.from)) loans++; if (yes && i % 4 === 0) s = x; } }
+  assert(kinds.has('grow') && own && loans, JSON.stringify([[...kinds], own, loans]));
+});
+test('the marketing manager starts from the budget that is planned, and the CFO does not repay out of the buffer', () => {
+  let s = newGame({ seed: 14, level: 'easy' }); s.b.cash += 4e6; s.b.capital += 4e6; s.plan.managers = { ...team }; s.plan.ads = { social: 30000 }; for (let i = 0; i < 6; i++) { s.plan.make = 600; s = step(s); }
+  s.plan.ads = { social: 80000 }; let b = Ad.adBudget(s); if (['raise', 'keep'].includes(b.act) && b.to !== b.was) assert.equal(b.to, 80000); assert(!/Raise/.test(b.title));
+  s.b.loan = 1e6; const c = Cap.advice(s), k = Cash.buffer(s); if (c?.move < 0) assert(s.b.cash + c.move >= k.keep - 1);
+  s.workers = 2; s.lines = 2; for (const w of [1, 2, 3, 6]) { s.plan.workers = w; assert(Prop.propose(s, [])); }
 });

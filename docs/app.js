@@ -27,7 +27,7 @@ import * as Eco from './economics.js';
 import { TERMS } from './terms.js';
 import * as U from './update.js';
 
-export const VERSION = '0.35.0';
+export const VERSION = '0.36.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -620,7 +620,7 @@ const ADVICE = {
   idle: x => ['Use the cash before you borrow', `A larger share of debt would cost less in total. But you hold about ${kr(Math.round(x.idle / 10000) * 10000)} more cash than three months of bills, so a new loan would only lie in the account. Use the money for something that earns more than ${pc1(x.now.total)}, or pay out a dividend. Both take less of your expensive own money.`],
   wait: x => ['Wait with new loans', `On paper more debt would lower the total cost. But the company has made a loss over the last three months, and interest has to be paid in bad months too.`],
   cycle: () => ['Wait with new loans', 'On paper more debt would lower the total cost. But households are getting more careful, and I would rather have room to borrow if times get bad. I may be wrong about the turn.'],
-  repay: x => [`Pay back about ${kr(-x.move)} of the loan`, x.saves ? `So much debt makes both the bank and you ask for more. The total goes from ${pc1(x.now.total)} to ${pc1(x.next.total)}, and you keep cash for more than two months of bills.` : `You have no profit to pay tax on, so the interest doesn\u2019t lower any tax. Then the loan does more harm than good. You keep cash for more than two months of bills.`],
+  repay: x => [`Pay back about ${kr(-x.move)} of the loan`, x.saves ? `So much debt makes both the bank and you ask for more. The total goes from ${pc1(x.now.total)} to ${pc1(x.next.total)}, and you keep the buffer I want in the account.` : `You have no profit to pay tax on, so the interest doesn\u2019t lower any tax. Then the loan does more harm than good. You keep the buffer I want in the account.`],
   short: x => ['Too much debt, but no cash to spare', `About ${kr(-x.want)} less in loans would lower the total cost. You need the cash for the bills, so the way there is to earn more and tie up less in stock.`],
 };
 const adviceNow = () => { const x = Cap.advice(s); return { x, t: ADVICE[x ? x.act : 'none'](x) }; };
