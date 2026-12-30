@@ -28,6 +28,8 @@ export const satisfactionPull = (s, fair, missedShare) => clamp(satisfactionPart
 
 /** Dividend that can be paid next January: a share of last year's profit. The law stops at the profits that are left in the company, and the account at zero. */
 export const dividend = (s, profit = s.lastYear) => Math.max(0, Math.floor(Math.min(Math.max(0, profit) * s.strategy.dividend / 100, s.b.retained, s.b.cash)));
+/** What can be paid out at any time: profits kept from earlier years. This year's profit has to wait for January. */
+export const free = s => { const from = s.month - s.month % 12, net = s.history.slice(from).reduce((a, h) => a + h.pl.net, 0); return Math.max(0, Math.min(s.b.retained, s.b.retained - net)); };
 export const delivered = list => { const want = list.reduce((a, h) => a + h.want, 0); return want ? list.reduce((a, h) => a + h.sold, 0) / want * 100 : 100; };
 
 /** The strategic targets measured over the months from..to. Solidity and satisfaction are read at the end. */

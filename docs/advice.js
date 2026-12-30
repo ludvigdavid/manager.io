@@ -20,6 +20,9 @@ function usual(s) {
   const c = Eco.costs(s); return { income: mean(l, h => h.cf.fromCustomers / Y.season(h.m)) * Y.season(s.month), want, now: want * at, missed: mean(l, h => h.missed), left: c.unit ?? s.plan.price - E.materialCost(s) };
 }
 
+/** Ordinary orders in an average month, and what a pair contributes. */
+export const normal = s => usual(s);
+
 // The sales team fills its room anyway, about 28% of what is left each month. A fair is worth the months in between
 const SOON = 3.5;
 const JUDGE = {
@@ -140,7 +143,7 @@ export function adBudget(s) {
   const n = h.length, months = n > 1 ? `the last ${n} months` : E.monthName(l.m), up = round(was * 1.25) > was ? round(was * 1.25) : was + 5000, down = round(was * 0.7) < was ? round(was * 0.7) : Math.max(0, was - 5000), k = v => v.toFixed(2);
   const full = l.missed > (l.sold + l.missed) * 0.05, act = l.missed > (l.sold + l.missed) * 0.25 ? 'empty' : last > 1.15 ? (full ? 'full' : s.b.cash < up * 2 ? 'cash' : 'raise') : each < 0.35 && n > 1 ? 'stop' : last < 0.85 ? 'lower' : 'keep', to = { raise: up, lower: down, empty: round(was * 0.85) < was ? round(was * 0.85) : down, stop: 0 }[act] ?? was;
   const gave = `Each krona of ads in ${months} gave ${k(each)} kr back after shoes and delivery`;
-  return { act, was, to, title: to > was ? `Raise the budget to ${kr(to)}` : to === 0 && was ? 'Stop the ads for now' : to < was ? `Lower the budget to ${kr(to)}` : `Keep the budget at ${kr(was)}`,
+  return { act, was, to, last, title: to > was ? `Raise the budget to ${kr(to)}` : to === 0 && was ? 'Stop the ads for now' : to < was ? `Lower the budget to ${kr(to)}` : `Keep the budget at ${kr(was)}`,
     why: { raise: `${gave}, and the last krona about ${k(last)}. There is more to win, and pairs to sell.`, keep: `${gave}, and the last krona about ${k(last)}. More would hardly pay, and less would lose good orders.`, lower: `${gave}, but the last krona only about ${k(last)}. A smaller budget keeps the best part and drops the dearest.`,
       stop: `${gave}. That is far too little, whatever the split is. Look at the price, the reputation and the satisfaction before you try again.`, empty: `${E.fmt(l.missed)} orders were missed in ${E.monthName(l.m)}${lost > 0 ? `, and ${E.fmt(lost)} people clicked an ad for nothing in ${months}` : ''}. Pay for less attention, or have more pairs.`,
       full: `${gave}, so more ads would pay. But ${E.fmt(l.missed)} orders were missed in ${E.monthName(l.m)}, and more pairs have to come first.`, cash: `${gave}, so more ads would pay. But the account is too low to spend more now.` }[act],

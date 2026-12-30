@@ -341,3 +341,18 @@ test('the CFO proposes a budget with a reason for every line, a no changes it, a
   while (s.month < 12) { s.plan.make = 500; s = step(s); } assert.equal(Prop.due(s).why, 'year'); assert.equal(Prop.propose(s).months, 12); assert.equal(Prop.propose(s).b.past, undefined);
 });
 test('every reason why cash moved has words for both directions', () => { let s = newGame({ seed: 3, level: 'easy' }); s = step(s); const src = readFileSync(new URL('../docs/reports.js', import.meta.url), 'utf8'); for (const [name] of bridge(s.history[0]).slice(1)) assert(src.includes(`'${name}': [`) || src.includes(`${name}: [`), name); });
+import * as Cash from '../docs/cash.js';
+test('spare cash is counted after a buffer and bills, uses are ranked, and an extra dividend only takes earlier profits', () => {
+  let s = newGame({ seed: 6, level: 'easy' }); s.managers = { cfo: true }; s.plan.managers = { cfo: true }; s.b.cash += 6e6; s.b.capital += 6e6; for (let i = 0; i < 13; i++) { s.plan.make = 500; s = step(s); }
+  const x = Cash.advice(s); assert(x.much && x.spare > 3e6); assert.equal(x.spare, Math.floor((x.cash - x.keep) / 10000) * 10000); assert(x.uses.length && x.uses.every(u => u.title && u.cost > 0 && !/NaN|undefined/.test(u.text))); assert(x.uses.every((u, i, l) => !i || (l[i - 1].back ?? 0) >= (u.back ?? 0))); assert(Voice.voices(s).some(v => v.id === 'cfo-spare'));
+  assert.equal(Cash.advice({ ...s, managers: {} }), null); s.b.retained += 1e6; s.b.capital -= 1e6; const free = S.free(s); assert(free > 0); s.plan.payout = 1e9; En.cleanPlan(s); assert(s.plan.payout <= free); const pay = s.plan.payout, t = step(s); assert.equal(t.history.at(-1).cf.dividend, -pay); assert.equal(t.plan.payout, 0); assert(balances(t.b)); assert.equal(R.valueOf(t.history.at(-1), 'change'), t.history.at(-1).b.cash - t.history.at(-1).open.cash);
+  const y = newGame({ seed: 6, level: 'easy' }); y.plan.payout = 50000; assert.equal(step(y).history[0].cf.dividend, 0);
+});
+import * as Dl from '../docs/delta.js';
+test('a change is a percentage only where it means something, and higher costs are not good', () => {
+  const t = (...a) => Dl.change(...a);
+  assert.equal(t(110, 100).text, '+10%'); assert.equal(t(95, 100).text, '\u22125.0%'); assert.equal(t(95, 100).state, 'down'); assert.equal(t(110, 100, { good: -1 }).state, 'down'); assert.equal(t(100, 100).dir, 0);
+  assert.equal(t(5000, -2000).text, '+7\u00a0000\u00a0kr'); assert.equal(t(-3000, 2000).pct, false); assert.equal(t(40, 0, { unit: 'pairs' }).text, '+40'); assert.equal(t(12.5, 10, { unit: 'points' }).text, '+2.5\u00a0pts'); assert.equal(t(1, null), null); assert.equal(t(1000.2, 1000).dir, 0);
+  let s = newGame({ seed: 3 }); for (let i = 0; i < 14; i++) { s.plan.make = 300; s = step(s); }
+  const h = s.history[13], b = Dl.before(s.history, h); assert.equal(b.month.m, 12); assert.equal(b.year.m, 1); assert.equal(Dl.before(s.history, s.history[0]).month, null); for (const f of Dl.FIGURES) assert(Dl.change(f.of(h), f.of(b.year), f));
+});

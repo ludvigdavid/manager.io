@@ -297,6 +297,7 @@ export function cleanPlan(s) {
   p.lines = clamp(p.lines, -s.lines, 3);
   p.loan = clamp(p.loan, -s.b.loan, Math.max(0, loanLimit(s) - s.b.loan));
   if (s.model) p.model = false;
+  p.payout = clamp(p.payout || 0, 0, Math.max(0, Math.floor(Math.min(S.free(s), s.b.cash) / 10000) * 10000));
   return s;
 }
 
@@ -329,6 +330,8 @@ export function step(old, { noise = true } = {}) {
 
   // Dividend to the owner in January, from last year's profit
   if (s.month && s.month % 12 === 0) { const x = S.dividend(s); if (x) { s.b.retained -= x; cash('dividend', -x); s.paidOut += x; notes.push(`Paid ${fmt(x)} kr in dividend to you`); } }
+
+  if (plan.payout) { const x = Math.max(0, Math.floor(Math.min(plan.payout, S.free(s), s.b.cash))); if (x) { s.b.retained -= x; cash('dividend', -x); s.paidOut += x; notes.push(`Paid ${fmt(x)} kr in extra dividend to you`); } }
 
   // 1. Bank
   if (plan.loan) { cash('loan', plan.loan); s.b.loan += plan.loan; notes.push(plan.loan > 0 ? `Borrowed ${fmt(plan.loan)} kr` : `Paid back ${fmt(-plan.loan)} kr of the loan`); }
@@ -467,7 +470,7 @@ export function step(old, { noise = true } = {}) {
   if (plan.managers.production && !has(s, 'production')) plan.follow = true; // a new production manager takes over the number of pairs
   if (plan.managers.marketing && !has(s, 'marketing')) { plan.adsBy = true; plan.adTotal = Ads.total(plan.ads); } // and a marketing manager the division of the ad budget
   s.place = plan.place; s.workers = plan.workers; s.reps = plan.reps; s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
-  plan.lines = 0; plan.loan = 0; plan.model = false;
+  plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0;
   if (back !== undefined) plan.make = back;
   s.offer = null; s.accepted = false; s.news = null; delete s.notice;
   if (s.b.cash < -overdraft(s)) s.over = true;

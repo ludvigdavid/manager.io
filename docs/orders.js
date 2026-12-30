@@ -53,6 +53,7 @@ export function mad(s) {
       else if (need > 0) notes.push(['cfo', 'The bank won\u2019t lend more, so I can\u2019t bring in any money.']);
     } else if (a && ['repay', 'borrow'].includes(a.act) && a.move) set('cfo', 'loan', s.b.loan + a.move, a.move < 0 ? 'The money does more good as a smaller loan than in the account.' : 'A little more debt makes the money cheaper in total.');
     if (said('cfo', 'line') && !s.plan.lines) set('cfo', 'lines', s.lines - 1, 'We don\u2019t need them all, and a buyer pays for the oldest one.');
+    if (said('cfo', 'spare')) notes.push(['cfo', 'We have spare cash. How much of it you take out is not for me to decide.']);
     if (said('cfo', 'managers')) notes.push(['cfo', 'I suggested fewer managers. For some reason nobody seconded it.']);
   }
   if (has('production')) {
