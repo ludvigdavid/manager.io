@@ -50,7 +50,7 @@ const WELL = {
 /** The agenda, one point for each employed manager. n is how many closed months it covers. */
 export function agenda(s, n = 1) {
   const l = s.history.slice(-n); if (!l.length) return [];
-  const all = C.managers.filter(x => E.has(s, x.id)), bad = I.findings(s, n), good = I.works(s, n), say = voices(s);
+  const all = C.managers.filter(x => x.id !== 'ceo' && E.has(s, x.id)), bad = I.findings(s, n), good = I.works(s, n), say = voices(s);
   return all.map(({ id }) => {
     const mine = bad.filter(x => owner(s, x.id) === id).slice(0, id !== 'cfo' ? 2 : all.length > 1 ? 3 : 5), twice = v => mine.some(x => same(x.id, v.id));
     const own = say.filter(v => v.who === id), asks = own.filter(v => v.link[0] !== 'meeting' && !twice(v)).slice(0, 2);

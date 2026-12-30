@@ -70,6 +70,7 @@ export const COMPANY = {
       buying: { name: 'Purchasing manager', icon: 'box', wage: 40000, saving: 0.05, note: 'Sets the number of pairs from last month\u2019s orders and the season, and gets a 5% lower price from the supplier' } },
     { id: 'sales', name: 'Sales manager', icon: 'store', wage: 60000, room: 1.25, lift: 1.1, note: 'The sales team can look after 25% more shops, and each shop orders 10% more' },
     { id: 'marketing', name: 'Marketing manager', icon: 'horn', wage: 45000, power: 1.3, note: 'Divides your ad budget between the channels from past results and gives advice. The same money reaches as far as 30% more would' },
+    { id: 'ceo', name: 'CEO', icon: 'person', wage: 80000, lead: 0.4, note: 'Leads the other managers, sums up the meeting in three decisions and chooses when they disagree. What each manager adds becomes about 40% larger. That takes managers to lead, and a company large enough to carry the wage' },
   ],
   model: { cost: 240000, months: 3 },
   // The competitors, all invented. guess: how far off their forecasts are. every/at: how often and when they look at the price, which then holds for price.months.

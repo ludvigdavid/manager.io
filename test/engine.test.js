@@ -383,7 +383,7 @@ test('the CFO says what growth takes, and can plan for it with the costs', () =>
 import * as P from '../docs/people.js';
 const team = { cfo: true, production: true, sales: true, marketing: true };
 test('candidates differ, start slowly, cost what they say, and leave with notice', () => {
-  let s = newGame({ seed: 9, level: 'easy' }); const names = new Set(); for (const { id } of Co.managers) { const l = P.candidates(s, id); assert.deepEqual(l.map(x => P.kind(x.t)), ['cautious', 'balanced', 'bold']); assert.equal(new Set(l.map(x => x.k)).size, 3); l.forEach(x => names.add(x.name)); assert.deepEqual(l, P.candidates(s, id)); } assert.equal(names.size, 12);
+  let s = newGame({ seed: 9, level: 'easy' }); const names = new Set(); for (const { id } of Co.managers) { const l = P.candidates(s, id); assert.deepEqual(l.map(x => P.kind(x.t)), ['cautious', 'balanced', 'bold']); assert.equal(new Set(l.map(x => x.k)).size, 3); l.forEach(x => names.add(x.name)); assert.deepEqual(l, P.candidates(s, id)); } assert.equal(names.size, 15);
   s.b.cash += 5e6; s.b.capital += 5e6; const pick = P.candidates(s, 'marketing')[2]; s.people.picks.marketing = pick; s.plan.managers.marketing = true; s = step(s); const p = P.get(s, 'marketing'); assert.equal(p.name, pick.name); assert.equal(En.role(s, 'marketing').wage, En.wageOf(newGame({ seed: 9 }), 'marketing', pick)); assert.equal(P.skill(s, 'marketing'), pick.k * 0.6); assert.notEqual(P.candidates(s, 'marketing')[0].name, P.candidates(newGame({ seed: 9 }), 'marketing')[0].name);
   for (let i = 0; i < 13; i++) { s.plan.make = 400; s = step(s); } assert.equal(P.skill(s, 'marketing'), pick.k); assert.equal(P.notice(s, 'marketing'), 2); const w = En.role(s, 'marketing').wage;
   const out = structuredClone(s), swap = structuredClone(s); out.plan.managers.marketing = false; swap.people.picks.marketing = P.candidates(s, 'marketing')[0]; const a = step(out), b = step(swap), c = step(s); assert.equal(c.history.at(-1).pl.other - a.history.at(-1).pl.other, 2 * w); assert.equal(c.history.at(-1).pl.other - b.history.at(-1).pl.other, 2 * w); assert(!P.get(a, 'marketing')); assert.notEqual(P.get(b, 'marketing').name, p.name); assert(b.managers.marketing); assert(balances(a.b) && balances(b.b));
@@ -433,4 +433,16 @@ test('the marketing manager starts from the budget that is planned, and the CFO 
   s.plan.ads = { social: 80000 }; let b = Ad.adBudget(s); if (['raise', 'keep'].includes(b.act) && b.to !== b.was) assert.equal(b.to, 80000); assert(!/Raise/.test(b.title));
   s.b.loan = 1e6; const c = Cap.advice(s), k = Cash.buffer(s); if (c?.move < 0) assert(s.b.cash + c.move >= k.keep - 1);
   s.workers = 2; s.lines = 2; for (const w of [1, 2, 3, 6]) { s.plan.workers = w; assert(Prop.propose(s, [])); }
+});
+import * as Ceo from '../docs/ceo.js';
+test('the CEO picks what matters most, stays within the limit, and every decision can be taken back', () => {
+  let nos = 0, splits = 0, followed = 0, ruled = 0;
+  for (let k = 0; k < 8; k++) { let s = newGame({ seed: 14 + k, level: 'normal', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += k % 2 ? 1.5e6 : 2.5e6; s.b.capital += k % 2 ? 1.5e6 : 2.5e6; s.plan.make = 300; s.plan.ads = { social: 40000 };
+    for (let i = 0; i < 24 && !s.over; i++) { if (i === 1) s.plan.managers = { ...team, ceo: true }; if (i === 2) s.plan.follow = true; if (i === 12) s.people.rein.ceo = 200000; if (i > 2 && k % 2 && s.people.list.ceo) s.people.list.ceo.style = -1;
+      if (i === 5) { assert(En.has(s, 'ceo')); assert(!Meet.agenda(s, 1).some(x => x.id === 'ceo')); }
+      if (i > 2 && i < 12) { const h = Ceo.headline(s, 1); assert(h.title && h.text && !/NaN|undefined|Infinity/.test(h.title + h.text));
+        const b = Ord.brief(s); for (const d of b.list) { assert(d.title && (d.no || d.why)); if (d.no) nos++; } splits += b.splits.length; for (const d of b.splits) assert(d.why && d.sides[d.side]);
+        const j = b.list.findIndex(d => !d.no); if (j >= 0) { const was = JSON.stringify(s.plan); Ord.follow(s, j); if (JSON.stringify(s.plan) !== was) { followed++; const o = structuredClone(s); Ord.follow(o, j); assert.equal(Ord.stands(o, Ord.brief(o).list[j]), 'open', b.list[j].items[0].key); } } }
+      Ord.settle(s); s = step(s); if (i >= 12) Ord.rein(s); if (i >= 12 && s.auto?.ceo) { ruled++; assert(s.auto.ceo.used <= 200000 + 1, String(s.auto.ceo.used)); assert(s.auto.ceo.yes <= Ceo.FOCUS); } } }
+  assert(nos && splits && followed && ruled, JSON.stringify({ nos, splits, followed, ruled }));
 });

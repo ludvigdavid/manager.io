@@ -5,9 +5,9 @@ import { COMPANY as C } from './company.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const NAMES = ['Kim Berg', 'Robin Ek', 'Alex Lund', 'Charlie Holm', 'Sam Nyberg', 'Lo Sand', 'Mika Dahl', 'Eli Strand', 'Noa Lind', 'Billie Falk', 'Tove Ask', 'Jamie Hed', 'Love Bergman', 'Max Vik', 'Andrea Hall', 'Micha Roos', 'Sasha Blom', 'Nico Frank', 'Vanja Ström', 'Ricky Åberg', 'Juno Hult', 'Marion Ros', 'Kit Sund', 'Toni Wall'];
 export const STYLES = {
-  cautious: { name: 'Cautious', cfo: 'Wants a large buffer and little debt.', production: 'Keeps the stock low, and is slow to ask for more room.', sales: 'Changes the price in small steps.', marketing: 'Spends less, and stops early when an ad doesn\u2019t pay.' },
-  balanced: { name: 'Balanced', cfo: 'Wants a few months of costs in the bank, and the mix of debt that is cheapest.', production: 'Follows the orders and the season.', sales: 'Changes the price when there is reason to.', marketing: 'Spends as long as the last krona pays.' },
-  bold: { name: 'Bold', cfo: 'Is fine with a small buffer and more debt.', production: 'Adds more than the orders say, and wants to grow early.', sales: 'Changes the price a lot at a time.', marketing: 'Spends more, and gives the ads longer before stopping.' },
+  cautious: { name: 'Cautious', cfo: 'Wants a large buffer and little debt.', production: 'Keeps the stock low, and is slow to ask for more room.', sales: 'Changes the price in small steps.', marketing: 'Spends less, and stops early when an ad doesn\u2019t pay.', ceo: 'Wants money in the account first, and grows when it is there.' },
+  balanced: { name: 'Balanced', cfo: 'Wants a few months of costs in the bank, and the mix of debt that is cheapest.', production: 'Follows the orders and the season.', sales: 'Changes the price when there is reason to.', marketing: 'Spends as long as the last krona pays.', ceo: 'Weighs growth against the account, by the targets you set.' },
+  bold: { name: 'Bold', cfo: 'Is fine with a small buffer and more debt.', production: 'Adds more than the orders say, and wants to grow early.', sales: 'Changes the price a lot at a time.', marketing: 'Spends more, and gives the ads longer before stopping.', ceo: 'Puts growth first, and lives with little money in the account.' },
 };
 export const LEVELS = [{ k: 0.85, w: 0.9, name: 'New in the role', note: 'Gets less out of the job, for a lower wage' }, { k: 1, w: 1, name: 'Experienced', note: 'Does the job as described' }, { k: 1.15, w: 1.1, name: 'Very experienced', note: 'Gets more out of the job, for a higher wage' }];
 export const kind = t => t < -0.33 ? 'cautious' : t > 0.33 ? 'bold' : 'balanced';
@@ -16,7 +16,9 @@ export const style = (s, id) => get(s, id)?.t ?? 0;
 export const kindOf = (s, id) => kind(style(s, id));
 export const levelOf = p => LEVELS.find(x => x.k === p.k) || LEVELS[1];
 /** How much a manager gets out of the job: their experience, and a few months to get going. */
-export const skill = (s, id) => { const p = get(s, id); return p ? p.k * (p.start === null ? 1 : [0.6, 0.8][s.month - p.start] ?? 1) : 1; };
+const own = (s, id) => { const p = get(s, id); return p ? p.k * (p.start === null ? 1 : [0.6, 0.8][s.month - p.start] ?? 1) : 1; };
+/** With a CEO to lead them, the others get more out of theirs. */
+export const skill = (s, id) => own(s, id) * (id !== 'ceo' && s?.managers?.ceo ? 1 + C.managers.find(x => x.id === 'ceo').lead * own(s, 'ceo') : 1);
 export const start = seed => ({ seed: seed | 0, list: {}, round: {}, picks: {}, rein: {} });
 /** For a game saved before managers were people: those employed are balanced and know the job. */
 export function fromBefore(s) { const p = start(s.seed); for (const x of C.managers) if (s.managers?.[x.id]) p.list[x.id] = { ...candidates({ people: p }, x.id)[1], k: 1, w: 1, t: 0, born: 0, start: null, log: [], rest: {} }; return p; }
