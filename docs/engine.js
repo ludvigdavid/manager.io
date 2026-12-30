@@ -11,7 +11,7 @@ import * as M from './rivals.js';
 export const SAVE_VERSION = 13;
 export const TAX = 0.206;
 export const OVERDRAFT_RATE = 0.18;
-export const FACTORING = 0.06; // what a finance company keeps when it buys your invoices
+export const FACTORING = 0.06; // what a finance company usually keeps when it buys your invoices
 export const RUN_MONTHS = 36;
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -125,7 +125,7 @@ export const overdraft = (s, level = s.level) => r(LEVELS[level].overdraft * pla
 export const modelCost = s => (buys(s) ? C.collection : C.model.cost);
 /** Pairs that fit where the company is now, and how many more there is room for. A company that already has more keeps them. */
 export const storage = s => placeOf(s).room + (placeOf(s).perLine || 0) * s.lines;
-export const space = s => Math.max(0, storage(s) - s.units);
+export const space = s => Math.max(0, storage(s) - s.units - (s.accepted && s.offer?.id === 'surplus' ? s.offer.units : 0));
 /** What staff and lines can make in a month. */
 export const makes = s => Math.min(s.lines * C.line.capacity, s.workers * output(s));
 /** The most that can be ordered or made this month. Stock and new pairs have to fit together. */
@@ -139,7 +139,9 @@ export const has = (s, id) => !!s?.managers?.[id];
 export const adPower = s => has(s, 'marketing') ? manager('marketing').power : 1;
 export const output = s => C.worker.output + (has(s, 'production') ? manager('production').output : 0);
 /** The number of pairs the production manager asks for: what was ordered last month and a safety stock, less what is in stock. */
-export const followed = s => { const h = s.history[s.history.length - 1]; return h ? Math.max(0, Math.min(capacity(s), r(h.want * (1 + s.strategy.buffer / 100)) - s.units)) : s.plan.make; };
+export const followed = s => { const h = s.history[s.history.length - 1]; return h ? Math.max(0, Math.min(capacity(s), r(h.want * (1 + s.strategy.buffer / 100)) - s.units + taken(s))) : s.plan.make; };
+// What an accepted offer adds to the pairs needed, or takes away
+const taken = s => !s.accepted || !s.offer ? 0 : s.offer.id === 'bulk' ? s.offer.units : s.offer.id === 'surplus' ? -s.offer.units : 0;
 export const managerCost = (s, on = s.managers) => C.managers.reduce((a, x) => a + (on?.[x.id] ? role(s, x.id).wage : 0), 0);
 export const equity = s => s.b.capital + s.b.retained;
 export const labour = s => buys(s) ? 0 : r(C.worker.wage / output(s));
@@ -209,31 +211,38 @@ export const fairness = (s, d = demand(s)) => clamp((d.worth - shelfPrice(s)) / 
 const usual = s => { const h = s.history.slice(-3); return h.length ? h.reduce((a, x) => a + x.want, 0) / h.length : 0; };
 const between = (s, a, b) => a + rnd(s) * (b - a);
 const OFFERS = {
+  // The terms vary so that some offers are good and some are bad. The text gives the facts and never says which
   bulk: {
     title: 'Large order from a department store', yes: 'Accept order', no: 'Decline',
     ok: s => s.month > 1 && usual(s) >= 20,
     // Mostly a part of an ordinary month, now and then more than you can deliver. A known brand gets larger orders and a better price, and a large order a lower one
-    make: s => { const size = Math.pow(rnd(s), 1.5) * 1.5 + 0.25; return { units: Math.min(storage(s), Math.max(10, r(usual(s) * size * (0.6 + s.brand / 125) / 10) * 10)), price: r(s.plan.price * clamp(between(s, 0.52, 0.6) + (s.brand - 50) / 1000 - size * 0.03, 0.4, 0.65) / 5) * 5, whole: true }; },
-    text: o => `They want ${o.units} pairs at ${o.price} kr each and pay after 60 days. The pairs are taken from stock first.${o.whole ? ' If you deliver fewer, they pay for fewer, and your reputation suffers.' : ''}`,
+    make: s => { const size = Math.pow(rnd(s), 1.5) * 1.5 + 0.25; return { units: Math.min(storage(s), Math.max(10, r(usual(s) * size * (0.6 + s.brand / 125) / 10) * 10)), price: r(s.plan.price * clamp(between(s, 0.36, 0.68) + (s.brand - 50) / 1000 - size * 0.03, 0.3, 0.68) / 5) * 5, whole: true, wait: 1 + Math.floor(rnd(s) * 3), extra: rnd(s) < 0.4 ? r(usual(s) * size * s.plan.price * between(s, 0.02, 0.12) / 500) * 500 : 0 }; },
+    text: o => `They want ${o.units} pairs at ${o.price} kr each and pay after ${(o.wait || 2) * 30} days.${o.extra ? ` They want their own boxes and labels, which costs you ${fmt(o.extra)} kr.` : ''} The pairs are taken from stock first.${o.whole ? ' If you deliver fewer, they pay for fewer, and your reputation suffers.' : ''}`,
   },
   fair: {
     title: 'Stand at the spring trade fair', yes: 'Book the stand', no: 'Skip it',
-    ok: s => s.month > 0 && s.place !== 'home', make: s => { const n = Math.max(2, r((6 + s.retailers * 0.12) * (0.5 + s.brand / 110) * between(s, 0.8, 1.3))); return { cost: r((25000 + n * 5000) / 1000) * 1000, retailers: n, vary: true }; },
+    ok: s => s.month > 0 && s.place !== 'home', make: s => { const n = Math.max(2, r((6 + s.retailers * 0.12) * (0.5 + s.brand / 110) * between(s, 0.8, 1.3))); return { cost: r((6000 + n * between(s, 1000, 9000)) / 1000) * 1000, retailers: n, vary: true }; },
     text: o => `A stand costs ${fmt(o.cost)} kr. It usually brings about ${o.retailers} new retailers, if your sales team can look after them.`,
   },
   machine: {
     title: 'Used production line for sale', yes: 'Buy the line', no: 'Pass',
-    ok: s => s.month > 3 && !buys(s) && s.lines < 4, make: s => ({ cost: r(C.line.cost * between(s, 0.5, 0.75) / 5000) * 5000 }),
+    ok: s => s.month > 3 && !buys(s) && s.lines < 4, make: s => ({ cost: r(C.line.cost * between(s, 0.4, 0.95) / 5000) * 5000 }),
     text: o => `A closing factory sells a line for ${fmt(o.cost)} kr instead of ${fmt(C.line.cost)} kr. You pay now and can use it from next month. It needs staff to run.`,
   },
   prepay: {
     title: 'Discount from your supplier', yes: 'Take the deal', no: 'Keep normal terms',
-    ok: s => s.materials.months === 0, make: () => ({ cut: 0.16, months: 3 }),
-    text: o => `What you buy gets ${r(o.cut * 100)}% cheaper for ${o.months} months, but you pay on delivery instead of a month later.`,
+    ok: s => s.materials.months === 0, make: s => ({ cut: r(between(s, 3, 18)) / 100, months: 3, min: rnd(s) < 0.6 ? Math.max(10, r(usual(s) * between(s, 0.6, 3.5) / 10) * 10) : 0 }),
+    text: o => `What you buy gets ${r(o.cut * 100)}% cheaper for ${o.months} months, but you pay on delivery instead of a month later.${o.min ? ` You have to take at least ${fmt(o.min)} pairs this month, and pay also for those you have no room for.` : ''}`,
+  },
+  surplus: {
+    title: 'Leftover pairs from your supplier', yes: 'Buy the pairs', no: 'Decline',
+    ok: s => s.month > 1 && buys(s) && space(s) >= 20,
+    make: s => { const units = Math.max(10, Math.floor(Math.min(space(s), Math.max(20, usual(s)) * between(s, 0.4, 4)) / 10) * 10); return { units, price: r(materialCost(s) * between(s, 0.6, 1.25) / 5) * 5 }; },
+    text: o => `Another customer cancelled. You can buy all ${fmt(o.units)} pairs for ${fmt(o.price)} kr each, with your name on them. You pay on delivery, and they take room in your storage.`,
   },
   factoring: {
     title: 'Get paid early for your invoices', yes: 'Sell the invoices', no: 'Wait for payment',
-    ok: s => s.b.receivables > 60000 && s.b.cash < 350000, make: s => ({ amount: s.b.receivables, fee: r(s.b.receivables * FACTORING) }),
+    ok: s => s.b.receivables > 60000 && s.b.cash < 350000, make: s => ({ amount: s.b.receivables, fee: r(s.b.receivables * between(s, 0.02, 0.1)) }),
     text: o => `A finance company pays out your ${fmt(o.amount)} kr in unpaid invoices now, for a fee of ${fmt(o.fee)} kr.`,
   },
 };
@@ -301,21 +310,25 @@ export function step(old, { noise = true } = {}) {
   // 1. Bank
   if (plan.loan) { cash('loan', plan.loan); s.b.loan += plan.loan; notes.push(plan.loan > 0 ? `Borrowed ${fmt(plan.loan)} kr` : `Paid back ${fmt(-plan.loan)} kr of the loan`); }
 
-  // 2. Offer
-  let bulk = null, prepaid = s.materials.prepay;
+  // 2. Offer. One that changed the number of pairs only does so this month
+  const back = s.accepted && !plan.follow && s.offer?.set === plan.make ? s.offer.was : undefined;
+  let bulk = null, lot = 0, least = 0, prepaid = s.materials.prepay;
   if (s.offer && s.accepted) {
     const o = s.offer;
-    if (o.id === 'bulk') bulk = o;
+    if (o.id === 'bulk') { bulk = o; if (o.extra) spend('shipping', 'running', o.extra); }
+    if (o.id === 'surplus') { lot = o.units; s.units += lot; s.b.inventory += lot * o.price; cash('toSuppliers', -lot * o.price); }
     if (o.id === 'fair') { spend('marketing', 'marketing', o.cost); const n = o.vary && noise ? r(o.retailers * between(s, 0.6, 1.4)) : o.retailers; s.retailers += n; notes.push(`${n} new retailers from the trade fair`); }
     if (o.id === 'machine') { cash('equipment', -o.cost); s.b.equipment += o.cost; s.lineAssets.push({ left: o.cost, monthly: r(o.cost / C.line.life) }); s.newLines = (s.newLines || 0) + 1; }
-    if (o.id === 'prepay') { s.materials = { factor: 1 - o.cut, months: o.months, prepay: true }; prepaid = true; }
+    if (o.id === 'prepay') { s.materials = { factor: 1 - o.cut, months: o.months, prepay: true }; prepaid = true; least = o.min || 0; }
     if (o.id === 'factoring') { const n = s.b.receivables; result('other', -o.fee); cash('fromCustomers', n - o.fee); s.b.receivables = 0; s.due = []; }
+    s.accepted = false; // the pairs are in the storage now
   }
 
   // 3. Production. Material and the staff time used become stock, spare staff time is a cost.
-  const can = capacity(s), made = Math.min(plan.make, can), material = made * materialCost(s);
+  const can = capacity(s), made = Math.min(Math.max(plan.make, least), can), material = made * materialCost(s);
   if (prepaid) cash('toSuppliers', -material); else s.b.payables += material;
   s.b.inventory += material;
+  if (least > made) { const n = (least - made) * materialCost(s); spend('other', 'toSuppliers', n); notes.push(`You paid ${fmt(n)} kr for ${fmt(least - made)} pairs you had no room for`); }
   const wages = s.workers * C.worker.wage, used = Math.min(wages, made * labour(s));
   cash('staff', -wages); s.b.inventory += used; s.stockLabour += used; result('idle', -(wages - used));
   s.units += made;
@@ -341,7 +354,7 @@ export function step(old, { noise = true } = {}) {
   s.b.receivables -= paid; cash('fromCustomers', paid);
   const wait = S.choice(s, 'terms').months;
   if (whRev) { result('wholesale', whRev); if (wait) { s.b.receivables += whRev; s.due.push({ in: wait, amount: whRev }); } else cash('fromCustomers', whRev); }
-  if (bulkRev) { result('wholesale', bulkRev); s.b.receivables += bulkRev; s.due.push({ in: 2, amount: bulkRev }); }
+  if (bulkRev) { result('wholesale', bulkRev); s.b.receivables += bulkRev; s.due.push({ in: bulk.wait || 2, amount: bulkRev }); }
   const cogs = s.units === 0 ? s.b.inventory : r(s.b.inventory * sold / sellable) || 0;
   const cogsLabour = s.units === 0 ? s.stockLabour : Math.min(cogs, r(s.stockLabour * sold / sellable) || 0);
   s.b.inventory -= cogs; s.stockLabour -= cogsLabour; result('material', cogsLabour - cogs); result('making', -cogsLabour);
@@ -402,7 +415,7 @@ export function step(old, { noise = true } = {}) {
 
   const share = made / Math.max(1, can);
   s.history.push({
-    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made, missed, units: s.units, use: share, can,
+    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made: made + lot, missed, units: s.units, use: share, can: can + lot,
     place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
     fair: r(fair * 10) / 10, parts, promo: plan.promo, quality: plan.quality, fresh: was,
     shelf: shelfPrice(old), ads: Ads.share(d.paid, d.fresh, online - again), adsWant: Ads.share(d.paid, d.fresh, want.online - wantAgain).reduce((a, x) => a + x.orders, 0),
@@ -426,6 +439,7 @@ export function step(old, { noise = true } = {}) {
   if (plan.managers.marketing && !has(s, 'marketing')) { plan.adsBy = true; plan.adTotal = Ads.total(plan.ads); } // and a marketing manager the division of the ad budget
   s.place = plan.place; s.workers = plan.workers; s.reps = plan.reps; s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
   plan.lines = 0; plan.loan = 0; plan.model = false;
+  if (back !== undefined) plan.make = back;
   s.offer = null; s.accepted = false; s.news = null; delete s.notice;
   if (s.b.cash < -overdraft(s)) s.over = true;
   if (s.month === RUN_MONTHS) s.finished = true;

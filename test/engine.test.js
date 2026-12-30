@@ -221,3 +221,37 @@ test('stock and new pairs fit in the storage together, everywhere, and too much 
  assert(s.history.some(h=>h.notes.some(n=>/room for|storage is full/.test(n))));
  s.units=600;s.b.inventory+=300000;s.b.capital+=300000;s.plan.make=120;const n=step(s);assert.equal(n.history.at(-1).made,0);assert(n.units>400);assert(balances(n.b));
  for(const b in bots)for(const h of play(b,12).history)assert(h.units+h.sold<=1000+1000*h.lines+1,b)});
+import * as Adv from '../docs/advice.js';
+test('offers are both good and bad, the books balance when you take them, and only the right manager gives advice', () => {
+  const seen = {}, kinds = {};
+  for (const place of ['home', 'factory']) for (let seed = 1; seed < 45; seed++) {
+    let s = newGame({ seed, level: 'easy', setup: { place, position: 'value', sales: place === 'home' ? 'online' : 'both' } }); s.b.cash += 2e6; s.b.capital += 2e6; if (place === 'home') s.plan.place = 'store'; s.plan.make = 110; s.plan.ads = { social: 60000 };
+    for (let i = 0; i < 14; i++) {
+      if (i === 1) s.plan.managers = { cfo: true, production: true, sales: true };
+      if (s.offer) {
+        const a = Adv.advise(s), id = s.offer.id; kinds[id] = true;
+        if (i > 2) { assert(a, id); (seen[id] ??= new Set()).add(a.yes); assert(!/NaN|undefined|Infinity/.test(JSON.stringify(a))); }
+        const none = structuredClone(s); none.managers = {}; assert.equal(Adv.advise(none), null);
+        s.accepted = true; if (s.plan.follow) s.plan.make = En.followed(s);
+      }
+      s = step(s); const h = s.history.at(-1); assert(balances(s.b)); assert.equal(CF.reduce((a, k) => a + h.cf[k], 0), h.b.cash - h.open.cash); assert(h.units + h.sold <= En.storage({ ...h, plan: {} }) + 1); assert.equal(s.accepted, false);
+    }
+  }
+  assert(kinds.fair); for (const id of ['bulk', 'surplus', 'prepay', 'machine']) { assert(kinds[id], id); assert.equal(seen[id].size, 2, `${id} is always the same answer`); }
+});
+test('an accepted offer changes the number of pairs for one month only, and a minimum you have no room for is still paid', () => {
+  let s = newGame({ seed: 5, level: 'easy', setup: { place: 'home', position: 'value', sales: 'online' } }); for (let i = 0; i < 2; i++) { s.plan.make = 40; s = step(s); }
+  s.units = 0; s.b.capital -= s.b.inventory; s.b.inventory = 0; s.plan.make = 150; En.cleanPlan(s); assert.equal(s.plan.make, 120);
+  s.offer = { id: 'surplus', units: 50, price: 400, was: 120 }; s.accepted = true; En.cleanPlan(s); assert.equal(s.plan.make, 70); s.offer.set = 70; const a = step(s); assert.equal(a.history.at(-1).made, 120); assert.equal(a.plan.make, Math.min(120, En.space(a)));
+  s.offer = { id: 'prepay', cut: 0.1, months: 3, min: 300 }; const b = step(s); assert.equal(b.history.at(-1).made, 120); assert(b.history.at(-1).pl.other < 0); assert(balances(b.b));
+});
+test('the marketing manager\u2019s budget does better than hardly any ads', () => {
+  const run = follow => { let sum = 0; for (let k = 0; k < 8; k++) { let s = newGame({ seed: k * 13 + 5, level: 'normal', setup: { place: 'factory', position: 'value', sales: 'online' } }); s.b.cash += 1e6; s.b.capital += 1e6; s.plan.ads = { social: 20000 }; s.plan.workers = 3; s.plan.make = 500;
+    for (let i = 0; i < 24 && !s.over; i++) { if (i === 1) s.plan.managers = { marketing: true, production: true }; const b = Adv.adBudget(s); if (follow && b) { assert(b.to >= 0 && b.title && b.why); s.plan.ads = Ads.divide(s, s.plan.adTotal = b.to); } s = step(s); } sum += En.equity(s); } return sum; };
+  assert(run(true) > run(false));
+});
+test('the sales manager weighs a trade fair against its cost and against orders you already miss', () => {
+  const s = newGame({ seed: 5, level: 'easy' }); let x = s; x.plan.managers = { sales: true }; x.plan.reps = 3; for (let i = 0; i < 3; i++) { x.plan.make = 500; x = step(x); }
+  for (const h of x.history) h.missed = 0; x.retailers = 10; x.b.cash = 3e6; const say = cost => { x.offer = { id: 'fair', cost, retailers: 6 }; return Adv.advise(x).yes; };
+  assert.equal(say(5000), true); assert.equal(say(900000), false); for (const h of x.history) h.missed = 400; assert.equal(say(5000), false);
+});

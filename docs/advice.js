@@ -1,0 +1,102 @@
+// What a manager says about an offer. Each one only speaks about what they know, and only from the terms and closed months: nothing looks ahead. Pure functions.
+import { COMPANY as C } from './company.js';
+import * as E from './engine.js';
+import * as Ads from './ads.js';
+import * as Eco from './economics.js';
+import { fixedCosts } from './insights.js';
+
+const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pairs = n => `${E.fmt(n)} pairs`, mean = (l, f) => l.reduce((a, x) => a + f(x), 0) / l.length;
+export const ABOUT = { bulk: 'production', surplus: 'production', prepay: 'production', machine: 'production', fair: 'sales', factoring: 'cfo' };
+/** Money that has to be there for a month: bills for fixed costs, without the wear. */
+const bills = s => fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0);
+/** The account at the end of the month if the sales are as usual, the bills are paid and so is this. */
+const after = (s, u, pay = 0) => r(s.b.cash + u.income - s.b.payables - (s.taxDue || 0) - bills(s) - pay);
+/** Ordinary orders and what a pair contributes, from the last three closed months. */
+function usual(s) {
+  const l = s.history.slice(-3); if (!l.length) return null;
+  const c = Eco.costs(s); return { income: mean(l, h => h.cf.fromCustomers), want: mean(l, h => h.sold + h.missed - (h.bulk || 0)), missed: mean(l, h => h.missed), left: c.unit ?? s.plan.price - E.materialCost(s) };
+}
+
+// The sales team fills its room anyway, about 28% of what is left each month. A fair is worth the months in between
+const SOON = 3.5;
+const JUDGE = {
+  bulk(s, o, u) {
+    const cost = E.materialCost(s), most = s.units + E.capacity(s), give = Math.min(o.units, most), lost = Math.max(0, Math.min(u.want, most) - (most - give)), extra = o.extra || 0, wait = o.wait || 2;
+    const own = give * (o.price - cost) - extra, gone = lost * Math.max(0, u.left), gain = own - gone, cash = after(s, u, give * cost + extra), tight = gain > 0 && cash < 0, need = Math.ceil(Math.min(most, give + u.want) - s.units);
+    return { yes: gain > 0 && !tight, gain,
+      why: o.price <= cost ? `They pay ${kr(o.price)} for a pair that costs ${kr(cost)}. Every pair is sold at a loss.`
+        : own <= 0 ? `The pairs contribute ${kr(give * (o.price - cost))}, but the extra cost is ${kr(extra)}.`
+        : gain <= 0 ? `The order contributes ${kr(own)}, but ${pairs(r(lost))} for ordinary customers would be missing. They would have contributed ${kr(gone)}.`
+        : tight ? `It would contribute ${kr(gain)}, but they pay after ${wait * 30} days. You don\u2019t have the cash to wait that long.`
+        : `It contributes ${kr(gain)} more than you would earn without it${lost >= 1 ? ', also after the ordinary sales you lose' : ''}.${give < o.units ? ` You can only deliver ${E.fmt(give)} of the ${E.fmt(o.units)}, which hurts your reputation.` : ''}`,
+      todo: gain > 0 && !tight && need > s.plan.make ? `${E.buys(s) ? 'Order' : 'Make'} about ${pairs(need)} this month, so there is enough for everyone.` : '',
+      figures: [['They pay per pair', kr(o.price)], [E.buys(s) ? 'A pair costs' : 'Material in a pair', kr(cost)], ['You can deliver', `${E.fmt(give)} of ${E.fmt(o.units)}`], ...(extra ? [['Extra cost', kr(extra)]] : []), ['Contribution from the order', kr(own)], ['Ordinary sales lost', pairs(r(lost))], ['Lost contribution', kr(gone)], ['Gain or loss', kr(gain), true], ['Cash after the bills, with usual sales', kr(cash)]] };
+  },
+  surplus(s, o, u) {
+    const cost = E.materialCost(s), save = o.units * (cost - o.price), months = u.want ? (s.units + o.units) / u.want : 99, cash = after(s, u, o.units * o.price);
+    return { yes: save > 0 && months <= 3 && cash > 0, gain: save,
+      why: save <= 0 ? `It is no bargain. They ask ${kr(o.price)} for a pair, and your ordinary price is ${kr(cost)}.` : months > 3 ? `You would save ${kr(save)}, but with your usual orders the stock would last ${u.want ? `${months.toFixed(1)} months` : 'far too long'}. The money and the space are worth more than that.`
+        : cash <= 0 ? `The price is good, but you pay on delivery and the account can\u2019t take it.` : `You save ${kr(save)}, and with your usual orders the pairs are sold in ${months.toFixed(1)} months.`,
+      todo: save > 0 && months <= 3 && cash > 0 ? 'Order fewer of the ordinary pairs this month, since these fill a part of the storage.' : '',
+      figures: [['They ask per pair', kr(o.price)], ['Your ordinary price', kr(cost)], ['Saving or extra cost', kr(save), true], ['In stock with these', pairs(s.units + o.units)], ['Usual orders a month', pairs(r(u.want))], ['The stock would last', u.want ? `${months.toFixed(1)} months` : '\u2013'], ['Cash after the bills, with usual sales', kr(cash)]] };
+  },
+  prepay(s, o, u) {
+    const cost = E.materialCost(s), min = o.min || 0, can = E.capacity(s), over = Math.max(0, min - can) * cost * (1 - o.cut), buy = Math.max(min, u.want), save = r((buy + u.want * (o.months - 1)) * cost * o.cut), gain = save - over;
+    const months = u.want ? (s.units + min) / u.want : 99, cash = after(s, u, buy * cost * (1 - o.cut)), much = min > 0 && months > 2.5;
+    return { yes: gain > 0 && !much && cash > 0, gain,
+      why: gain <= 0 ? `You have room for ${pairs(can)} and would pay for ${E.fmt(min)}. That costs more than the discount gives.` : much ? `The discount is worth ${kr(save)}, but you have to take ${pairs(min)}. With your usual orders the stock would last ${u.want ? `${months.toFixed(1)} months` : 'far too long'}.`
+        : cash <= 0 ? `The discount is worth ${kr(save)}, but paying on delivery takes the cash you need for the bills.` : `At your usual orders it saves about ${kr(gain)} over ${o.months} months, and there is cash enough to pay on delivery.`, todo: '',
+      figures: [['Discount per pair', kr(cost * o.cut)], ['Usual orders a month', pairs(r(u.want))], [`Saving over ${o.months} months`, kr(save)], ...(min ? [['You have to take', pairs(min)], ['Room for', pairs(can)], ['Paid for without room', kr(over)]] : []), ['Gain or loss', kr(gain), true], ['Cash after the bills, with usual sales', kr(cash)]] };
+  },
+  machine(s, o, u) {
+    const room = s.lines * C.line.capacity, extra = Math.min(C.line.capacity, Math.max(0, u.want - room)), staff = Math.max(0, Math.ceil((room + extra) / E.output(s)) - s.workers), wear = o.cost / C.line.life, run = C.line.rent + (extra ? staff * C.worker.wage : 0) + wear, gain = extra * Math.max(0, u.left) - run, cash = after(s, u, o.cost), back = gain + wear > 0 ? o.cost / (gain + wear) : null;
+    return { yes: gain > 0 && back <= 24 && cash > 0, gain,
+      why: !extra ? `Your lines have room for ${pairs(room)} a month, and ${E.fmt(u.want)} are ordered. Another line would only add costs.` : gain <= 0 ? `It would let you sell ${pairs(r(extra))} more a month, but they contribute less than the ${kr(run)} the line and its staff cost.`
+        : back > 24 ? `It would earn its cost back, but only after ${Math.ceil(back)} months.` : cash <= 0 ? `The line would pay off in ${Math.ceil(back)} months, but the account can\u2019t take the price now.` : `You miss orders because the lines are full. With the extra pairs the price is earned back in about ${Math.ceil(back)} months.`,
+      todo: gain > 0 && back <= 24 && cash > 0 && staff ? `It needs ${staff} more ${staff > 1 ? 'people' : 'person'} in production.` : '',
+      figures: [['Usual orders a month', pairs(r(u.want))], ['The lines have room for', pairs(room)], ['More pairs you could sell', pairs(r(extra))], ['Contribution per pair', kr(u.left)], ['Rent, staff and wear a month', kr(run)], ['Gain or loss a month', kr(gain), true], ['Cash after the bills, with usual sales', kr(cash)]] };
+  },
+  fair(s, o, u) {
+    const l = s.history.slice(-3), room = Math.max(0, E.retailerRoom(s.reps, true) - s.retailers), won = Math.min(o.retailers, room), sold = mean(l, h => h.wholesale), price = r(s.plan.price * C.wholesaleShare), each = s.retailers >= 1 ? sold / s.retailers * (price - E.materialCost(s)) : 0, month = won * each, gain = month * SOON - o.cost, short = u.missed > u.want * 0.1, cash = after(s, u, o.cost);
+    return { yes: gain > 0 && !short && cash > 0, gain,
+      why: won < 1 ? 'The sales team can\u2019t look after more shops. New ones would soon leave again.' : each <= 0 ? 'The shops you have don\u2019t contribute anything now, so more of them won\u2019t pay for the stand.' : short ? `You already miss ${pairs(r(u.missed))} a month. More shops would only mean more orders you can\u2019t deliver.`
+        : gain <= 0 ? `The team would win these shops by itself within a few months. Having them earlier contributes about ${kr(month * SOON)}, less than the stand costs.` : cash <= 0 ? 'The shops would pay for the stand, but the account can\u2019t take it now.' : `You get the shops a few months earlier than the team would win them. With what a shop usually buys, that contributes about ${kr(month * SOON)}, more than the stand costs.`, todo: '',
+      figures: [['New shops, usually', E.fmt(o.retailers)], ['The team has room for', E.fmt(room)], ['A shop contributes a month', kr(each)], ['The stand costs', kr(o.cost)], ['Earlier sales contribute', kr(month * SOON)], ['Gain or loss', kr(gain), true], ['Orders missed a month', pairs(r(u.missed))]] };
+  },
+  factoring(s, o, u) {
+    const l = s.due.reduce((a, x) => a + x.amount, 0), wait = l ? Math.max(1, s.due.reduce((a, x) => a + x.in * x.amount, 0) / l) : 1, year = o.fee / (o.amount - o.fee) * 12 / wait, cash = after(s, u), loan = E.loanLimit(s) - s.b.loan, over = cash < 0 && -cash > loan + E.overdraft(s) * 0.5;
+    return { yes: over, gain: -o.fee, why: cash >= 0 ? `You can pay the bills without it. The fee of ${kr(o.fee)} would be money for nothing.` : over ? 'It is expensive, but without it you may not be able to pay the bills, and neither the bank nor the overdraft is enough.' : `You are short of cash, but ${loan >= -cash ? 'the bank still lends to you' : 'the overdraft covers it'}, and that costs far less.`, todo: !over && cash < 0 && loan >= -cash ? `A loan of about ${kr(Math.ceil(-cash / 10000) * 10000)} is enough.` : '',
+      figures: [['The fee', kr(o.fee)], ['As a yearly rate', r(year * 100) + '%', true], ['Your bank loan costs', (E.rate(s) * 100).toFixed(1) + '%'], ['Overdraft', E.OVERDRAFT_RATE * 100 + '%'], ['Cash after the bills, with usual sales', kr(cash)], ['The bank still lends', kr(loan)]] };
+  },
+};
+/** The advice on the offer that is open now, or null when the manager who knows about it isn't employed. */
+export function advise(s) {
+  const o = s.offer, who = o && ABOUT[o.id]; if (!who || !E.has(s, who)) return null;
+  const u = usual(s); if (!u) return null;
+  return { who, name: E.role(s, who).name, ...JUDGE[o.id]({ ...s, accepted: false }, o, u) };
+}
+
+/** What the marketing manager says about the total ad budget: raise, keep, lower or stop. From what the ads gave in the last three closed months, after shoes, delivery and the ads themselves.
+    The change is a step from last month, so next month shows if it was right. */
+export function adBudget(s) {
+  const h = s.history.slice(-3).filter(x => x.ads), l = h[h.length - 1]; if (!l || !E.has(s, 'marketing')) return null;
+  const t = Ads.sum(h), was = Ads.sum([l]).spend, round = v => Math.max(0, r(v / 5000) * 5000);
+  if (!t.clickSpend || !was) return { act: 'none', was, to: was, title: 'Nothing to go by yet', why: 'You haven\u2019t paid for ads that can be clicked in the last three months. A small budget for a few months would show what they give.', figures: [] };
+  const sold = h.reduce((a, x) => a + x.sold, 0), online = h.reduce((a, x) => a + x.online, 0), again = h.reduce((a, x) => a + (x.again || 0), 0), cost = (sold ? -h.reduce((a, x) => a + x.pl.material, 0) / sold : 0) + (online ? -h.reduce((a, x) => a + x.pl.shipping, 0) / online : 0);
+  const first = t.sales - t.orders * cost, back = Math.min(1, again / Math.max(1, online - again)), lost = h.reduce((a, x) => a + x.adsWant, 0) - t.orders;
+  // Most new customers never click. They buy because they know the brand, and that fades by about 15% a month when nobody is reminded
+  const free = Math.max(0, online - again - t.orders), price = online ? h.reduce((a, x) => a + x.pl.online, 0) / online : 0, aware = Math.max(6, mean(h, x => x.aware)), known = Math.max(0, free * (price - cost)) * 0.9 * (1 - 5 / aware);
+  const each = (first + known) * (1 + back) / t.spend;
+  // The next krona gives less than the average one, more so the larger the budget is for its channel, and the more people who know the brand already
+  const paid = h.flatMap(x => x.ads).filter(x => x.spend).map(x => { const c = C.channels.find(y => y.id === x.id), u = x.spend / (2 * c.cost); return { ...x, c, less: u / (Math.exp(u) - 1), lift: c.aware * Ads.reach(c, x.spend) }; });
+  const by = (list, w) => { const all = list.reduce((a, x) => a + w(x), 0); return all ? list.reduce((a, x) => a + w(x) * x.less, 0) / all : 0; }, lift = paid.reduce((a, x) => a + x.lift, 0) / h.length;
+  const last = (first * by(paid.filter(x => x.c.ctr), x => x.spend) + known * by(paid, x => x.lift) * 0.15 / (0.15 + 0.0085 * lift)) * (1 + back) / t.spend;
+  const n = h.length, months = n > 1 ? `the last ${n} months` : E.monthName(l.m), up = round(was * 1.25) > was ? round(was * 1.25) : was + 5000, down = round(was * 0.7) < was ? round(was * 0.7) : Math.max(0, was - 5000), k = v => v.toFixed(2);
+  const full = l.missed > (l.sold + l.missed) * 0.05, act = l.missed > (l.sold + l.missed) * 0.25 ? 'empty' : last > 1.15 ? (full ? 'full' : s.b.cash < up * 2 ? 'cash' : 'raise') : each < 0.35 && n > 1 ? 'stop' : last < 0.85 ? 'lower' : 'keep', to = { raise: up, lower: down, empty: round(was * 0.85) < was ? round(was * 0.85) : down, stop: 0 }[act] ?? was;
+  const gave = `Each krona of ads in ${months} gave ${k(each)} kr back after shoes and delivery`;
+  return { act, was, to, title: to > was ? `Raise the budget to ${kr(to)}` : to === 0 && was ? 'Stop the ads for now' : to < was ? `Lower the budget to ${kr(to)}` : `Keep the budget at ${kr(was)}`,
+    why: { raise: `${gave}, and the last krona about ${k(last)}. There is more to win, and pairs to sell.`, keep: `${gave}, and the last krona about ${k(last)}. More would hardly pay, and less would lose good orders.`, lower: `${gave}, but the last krona only about ${k(last)}. A smaller budget keeps the best part and drops the dearest.`,
+      stop: `${gave}. That is far too little, whatever the split is. Look at the price, the reputation and the satisfaction before you try again.`, empty: `${E.fmt(l.missed)} orders were missed in ${E.monthName(l.m)}${lost > 0 ? `, and ${E.fmt(lost)} people clicked an ad for nothing in ${months}` : ''}. Pay for less attention, or have more pairs.`,
+      full: `${gave}, so more ads would pay. But ${E.fmt(l.missed)} orders were missed in ${E.monthName(l.m)}, and more pairs have to come first.`, cash: `${gave}, so more ads would pay. But the account is too low to spend more now.` }[act],
+    figures: [['Ad spend', kr(t.spend)], ['Orders from clicks contributed', kr(first)], ['Orders because the brand is known', kr(known)], ['Customers who come back add', kr((first + known) * back)], ['Back for each krona', k(each) + '\u00a0kr', true], ['Back for the last krona', k(last) + '\u00a0kr'], ['Orders missed last month', E.fmt(l.missed)]] };
+}

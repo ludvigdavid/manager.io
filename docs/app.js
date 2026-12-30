@@ -11,11 +11,12 @@ import * as S from './strategy.js';
 import * as Setup from './setup.js';
 import * as M from './rivals.js';
 import * as I from './insights.js';
+import * as Adv from './advice.js';
 import * as Eco from './economics.js';
 import { TERMS } from './terms.js';
 import * as U from './update.js';
 
-export const VERSION = '0.27.0';
+export const VERSION = '0.28.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -83,6 +84,15 @@ function findingSheet(id, months) {
   open(`${title(x.title)}<section class="pan"><p>${x.text}</p></section>
     ${x.figures.length ? `<h3>The figures</h3><section class="pan list">${x.figures.map(f => fig(f[0], f[1])).join('')}</section>` : ''}
     <h3>Decisions behind it</h3>${links(x.links)}${meet ? `<button class="sec" data-a="meeting" data-id="${meet}">Back to the meeting</button>` : ''}`);
+}
+/* A manager's view of the offer on Home, with the sums behind it. Without the right manager you work it out yourself. */
+const offerAdvice = () => { const x = Adv.advise(s); return x ? `<button class="row adv" data-a="advice"><span class="tile">${ic(E.role(s, x.who).icon)}</span><span class="t"><b class="fb">Your ${x.name === 'CFO' ? 'CFO' : x.name.toLowerCase()} recommends: ${x.yes ? 'Yes' : 'No'}</b><small>${x.why}</small></span>${ic('go', 'go')}</button>` : ''; };
+function adviceSheet() {
+  const x = Adv.advise(s), o = E.offerInfo(s); if (!x) return;
+  open(`${title(o.title)}<section class="pan"><p class="mut sm">${x.name}</p><p class="val" style="text-align:left">${x.yes ? 'Yes' : 'No'}</p><p style="margin-top:4px">${x.why}</p>${x.todo ? `<p style="margin-top:8px">${x.todo}</p>` : ''}</section>
+    <h3>The offer</h3><section class="pan"><p>${o.body}</p></section>
+    <h3>The sums behind it</h3><section class="pan list">${x.figures.map(f => fig(f[0], f[1], '', '', f[2] ? 'sum' : '')).join('')}</section>
+    ${say('Usual orders are the average of the last three closed months, with today\u2019s prices. Your manager can\u2019t know how the coming months go, and you decide.')}<button class="pri" data-a="shut">Done</button>`);
 }
 const news = () => {
   const out = [], at = M.position(s), was = s.month > 6 && M.position(s, s.month - 1);
@@ -166,7 +176,7 @@ const AREAS = {
   product: { name: 'Product', icon: 'layers', v: () => E.quality(s).name, sub: () => s.model ? `New model ready in ${s.model} ${s.model > 1 ? 'months' : 'month'}` : s.plan.model ? 'New model starts this month' : `${kr(E.materialCost(s))} a pair`, ctl: () => ['quality', 'model'], rows: () => [] },
   sales: { name: 'Sales', icon: 'bag', v: () => kr(s.plan.price), sub: () => `${last() ? `${fmt(last().sold)} pairs sold in ${E.monthName(last().m)}` : 'Nothing sold yet'}${s.plan.promo === 'none' ? '' : `, ${['', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === s.plan.promo)]} now`}`,
     ctl: () => ['price', 'promo', ...(s.plan.place === 'home' ? [] : ['reps'])], rows: () => [['sold', 'Pairs sold', last() ? fmt(last().sold) : '\u2013', last() ? `${fmt(last().online)} online, ${fmt(last().sold - last().online)} to shops` : 'After the first month'], ['supply', 'Supply and demand', marketState(), last() ? `${fmt(Eco.balance(last()).demand)} ordered, ${fmt(Eco.balance(last()).supply)} to sell` : 'After the first month'], ['customers', 'Customer base', fmt(K.size(s.customers)), last()?.base === undefined ? 'People who may come back' : `${fmt(last().again)} came back in ${E.monthName(last().m)}`]] },
-  marketing: { name: 'Marketing', icon: 'horn', v: () => kr(adsCost()), sub: () => { const h = last()?.ads && Ads.sum([last()]); return h?.clicks ? `${fmt(h.clicks)} clicks and ${fmt(h.orders)} orders in ${E.monthName(last().m)}` : `Reputation ${Math.round(s.brand)} of 100`; }, ctl: () => ['channels'], rows: () => [...(last() ? [['ads', 'Results from the ads', perKr(Ads.sum(adMonths(3)).roas), `Sales for each krona of ads${adMonths(3).length > 1 ? `, average of ${adMonths(3).length} months` : ''}`]] : []), ...(E.has(s, 'marketing') && last() ? [['adtips', 'Your marketing manager\u2019s view', '', tipsNow()[0]?.t || 'Nothing stands out']] : []), ['brand', 'Reputation', Math.round(s.brand), 'Out of 100']] },
+  marketing: { name: 'Marketing', icon: 'horn', v: () => kr(adsCost()), sub: () => { const h = last()?.ads && Ads.sum([last()]); return h?.clicks ? `${fmt(h.clicks)} clicks and ${fmt(h.orders)} orders in ${E.monthName(last().m)}` : `Reputation ${Math.round(s.brand)} of 100`; }, ctl: () => ['channels'], rows: () => [...(last() ? [['ads', 'Results from the ads', perKr(Ads.sum(adMonths(3)).roas), `Sales for each krona of ads${adMonths(3).length > 1 ? `, average of ${adMonths(3).length} months` : ''}`]] : []), ...(E.has(s, 'marketing') && last() ? [['adtips', 'Your marketing manager\u2019s view', '', Adv.adBudget(s)?.title || tipsNow()[0]?.t || 'Nothing stands out']] : []), ['brand', 'Reputation', Math.round(s.brand), 'Out of 100']] },
   management: { name: 'Management', icon: 'people', v: () => `${count(s.plan.managers)} hired`, sub: () => led(s.plan.managers) || 'You run everything yourself', ctl: () => ['managers'], rows: () => [] },
   money: { name: 'Financing', icon: 'bank', v: () => kr(s.b.loan + s.plan.loan), sub: () => `The bank lends up to ${kr(E.loanLimit(s))}`, ctl: () => ['loan'], rows: () => E.has(s, 'cfo') ? [['capital', 'Debt and equity', costNow(), 'What your money costs. Your CFO\u2019s advice']] : [] },
 };
@@ -188,7 +198,7 @@ function paintAreas() {
     for (const k of x.ctl()) { slot('h-v-' + k, CTL[k].v()); slot('h-n-' + k, CTL[k].n()); }
   }
   for (const [k, v] of [['workers', s.plan.workers], ['lines', s.lines + s.plan.lines], ['reps', s.plan.reps]]) slot('h-c-' + k, v);
-  for (const [k, v] of [['make', s.plan.make], ['price', s.plan.price], ['loan', s.b.loan + s.plan.loan]]) { const r = $('h-r-' + k); if (!r) continue; if (+r.value !== v) r.value = v; r.style.setProperty('--p', (r.value - r.min) / Math.max(1, r.max - r.min) * 100 + '%'); r.setAttribute('aria-valuetext', CTL[k].v()); }
+  for (const [k, v] of [['make', s.plan.make], ['price', s.plan.price], ['loan', s.b.loan + s.plan.loan]]) { const r = $('h-r-' + k); if (!r) continue; if (k === 'make' && +r.max !== E.capacity(s)) { r.max = E.capacity(s); r.step = makeStep(); r.nextElementSibling.lastElementChild.textContent = `${fmt(E.capacity(s))} at most`; } if (+r.value !== v) r.value = v; r.style.setProperty('--p', (r.value - r.min) / Math.max(1, r.max - r.min) * 100 + '%'); r.setAttribute('aria-valuetext', CTL[k].v()); }
   if (E.has(s, 'production')) $('h-follow')?.setAttribute('aria-checked', !!s.plan.follow);
   slot('h-follow-n', pairsNote());
 }
@@ -203,7 +213,7 @@ const V = {
     return `<h1>${E.monthName(s.month)}</h1>
     ${s.notice === 'follow' ? `<section class="pan"><h2>You now set the number of pairs</h2><p class="mut" style="margin-top:4px">Following the orders has become the ${E.role(s, 'production').name.toLowerCase()}\u2019s job, and you don\u2019t have one. The number stays at ${fmt(s.plan.make)} pairs until you change it.${s.place === 'home' ? ' There is no room for a manager at home, only once you move.' : ' You can hire one in Plan.'}</p></section>` : ''}
     ${s.news ? `<section class="pan"><h2>${s.news.title}</h2><p class="mut" style="margin-top:4px">${s.news.text}</p></section>` : ''}
-    ${o ? `<section class="pan"><h2>${o.title}</h2><p class="mut" style="margin:4px 0 6px">${o.body}</p>
+    ${o ? `<section class="pan"><h2>${o.title}</h2><p class="mut" style="margin:4px 0 6px">${o.body}</p>${offerAdvice()}
       <button class="row" style="padding-inline:0" role="checkbox" aria-checked="${s.accepted}" data-a="offer">${ck()}<span class="t">${o.yes}<small>Decided when you close the month</small></span></button></section>` : ''}
     <section class="pan hero">${seg('hero', [['cash', 'Cash'], ['profit', 'Profit'], ['value', 'Value']], ui.hero, 'Figure')}
       <p class="big" id="hero-n"></p><p class="mut sm" id="hero-t"></p><div class="chart" id="hero-c"></div></section>
@@ -454,7 +464,7 @@ const moneyRow = () => { const { x, t } = adviceNow(); return `<section class="p
 const WAYS = {
   supplier: x => ['Supplier credit', x.offer ? `Paying after 30 days means saying no to ${Math.round(x.offer * 100)}% off. That is a very expensive month` : x.off ? 'You pay on delivery now, for the discount' : 'You pay after 30 days and there is no discount to miss, so it is free'],
   loan: () => ['Bank loan', 'Cheaper the higher your solidity is'], overdraft: () => ['Overdraft', 'Below zero in the bank. For short gaps only'],
-  invoices: x => ['Selling invoices', `A fee of ${Math.round(E.FACTORING * 100)}% to get paid about ${x.wait < 1.5 ? 'a month' : 'two months'} earlier. Only when somebody offers it`],
+  invoices: x => ['Selling invoices', `A fee of ${E.FACTORING === x.fee ? 'about ' : ''}${Math.round(x.fee * 100)}% to get paid about ${x.wait < 1.5 ? 'a month' : 'two months'} earlier. Only when somebody offers it`],
 };
 const VERDICT = { below: ['Lowers the total cost', 0], above: ['Raises the total cost', 1], over: ['Costs more than equity', 2], enough: ['More would raise the cost', 1] };
 function capitalSheet() {
@@ -773,9 +783,15 @@ function stockSheet(id = 'main') {
 }
 /* What the marketing manager has seen in the closed months. */
 const tipsNow = () => Ads.advice(s, kr, E.monthName);
+/* Sets the total. With the manager in charge they divide it, otherwise your own split is kept. */
+function setBudget(to) {
+  const p = s.plan, was = adsCost();
+  if (p.adsBy || !was) { p.adTotal = to; p.ads = Ads.divide(s, to); return; }
+  for (const c of C.channels) if (c.cost && p.ads[c.id]) p.ads[c.id] = Math.min(c.most, Math.round(p.ads[c.id] * to / was / c.step) * c.step);
+}
 function tipsSheet() {
-  const x = tipsNow(), l = [...new Set(['channels', 'promo', ...x.map(y => y.link)])];
-  open(`${title('Your marketing manager\u2019s view')}<section class="pan list">${x.map(y => `<div class="row"><span class="t"><b class="fb">${y.t}</b><small>${y.sub}</small></span></div>`).join('') || '<div class="row"><span class="t">Nothing stands out<small>The ads did about what they usually do</small></span></div>'}</section>
+  const x = tipsNow(), l = [...new Set(['channels', 'promo', ...x.map(y => y.link)])], b = Adv.adBudget(s);
+  open(`${title('Your marketing manager\u2019s view')}${b ? `<section class="pan"><p class="mut sm">Recommended ad budget</p><h2>${b.title}</h2><p style="margin-top:4px">${b.why}</p>${b.to !== adsCost() ? `<button class="sec" data-a="usebudget" data-id="${b.to}" style="margin-top:12px">Use ${kr(b.to)} a month</button>` : b.act === 'none' ? '' : `<p class="mut sm" style="margin-top:8px">This is your budget now.</p>`}</section>${b.figures.length ? `<section class="pan list">${b.figures.map(f => fig(f[0], f[1], '', '', f[2] ? 'sum' : '')).join('')}</section>` : ''}<h3>What the months show</h3>` : ''}<section class="pan list">${x.map(y => `<div class="row"><span class="t"><b class="fb">${y.t}</b><small>${y.sub}</small></span></div>`).join('') || '<div class="row"><span class="t">Nothing stands out<small>The ads did about what they usually do</small></span></div>'}</section>
     ${say('From the last three closed months. The manager judges by what has worked, and can be wrong when the market changes.')}<h3>Decisions</h3>${links(l)}${linkRows([{ a: 'detail', id: 'ads', icon: 'bars', t: 'Results from the ads', v: '' }])}`);
 }
 /* What the ads gave, month by month. The orders are a part of the pairs sold online, so everything adds up. */
@@ -1022,7 +1038,10 @@ const A = {
   want: k => budgetEdit(k, true), line2: k => budgetEdit(k), level: id => levelSheet(id),
   refill: () => { const y = E.yearOf(s.month); ui.undo = structuredClone(s.budgets[y]); B.newBudget(s); save(); draw(); },
   undo: () => { s.budgets[ui.undo.year] = ui.undo; ui.undo = null; save(); draw(); },
-  offer: (_, __, el) => { s.accepted = !s.accepted; el.setAttribute('aria-checked', s.accepted); save(); },
+  offer: (_, __, el) => { const o = s.offer; if (!s.accepted) o.was = s.plan.make; s.accepted = !s.accepted; el.setAttribute('aria-checked', s.accepted);
+    if (s.plan.follow) s.plan.make = E.followed(s); else if (!s.accepted) { if (s.plan.make === o.set) s.plan.make = o.was; } else if (o.min) s.plan.make = Math.max(s.plan.make, o.min);
+    E.cleanPlan(s); if (s.accepted) o.set = s.plan.make; changed(); },
+  advice: () => adviceSheet(), usebudget: v => { setBudget(+v); changed(); tipsSheet(); },
   seg: (id, v, el) => {
     const g = el.parentNode, b = [...g.children]; g.style.setProperty('--i', b.indexOf(el)); b.forEach(x => x.setAttribute('aria-pressed', x === el));
     if (id === 'theme') { set.theme = v; store.set('manager-settings', set); theme(); } else if (id === 'level') { w.level = v; paintPrice(); }
