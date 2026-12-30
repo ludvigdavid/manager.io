@@ -5,8 +5,9 @@ import * as B from './budget.js';
 import * as S from './strategy.js';
 import * as Setup from './setup.js';
 import * as M from './rivals.js';
+import * as Clock from './clock.js';
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 export const TAX = 0.206;
 export const OVERDRAFT_RATE = 0.18;
 export const RUN_MONTHS = 36;
@@ -56,7 +57,7 @@ export function newGame({ name = C.defaultName, owner = '', level = 'normal', se
     offer: null, accepted: false, news: null, history: [],
     stockLabour: 0, // the part of the stock value that is staff time, the rest is material
     want: { ...B.OWNERS[level], ...S.TARGETS[level] }, budgets: {}, reviews: [],
-    owner, strategy: { ...S.START }, sat: 60, lastYear: 0, paidOut: 0, rivals: M.newMarket(seed),
+    owner, strategy: { ...S.START }, sat: 60, lastYear: 0, paidOut: 0, rivals: M.newMarket(seed), clock: Clock.fresh(),
   };
   Setup.apply(s, setup);
   s.held = { price: s.plan.price, quality: s.plan.quality, until: 0 }; // price and material, fixed until this month
@@ -85,6 +86,7 @@ export function upgrade(s) {
   if (s?.v === 3) { s.vision = null; s.setup = null; s.v = 4; } // 0.4: no vision
   if (s?.v === 4) { s.rivals = M.newMarket(s.seed); s.held = { price: s.plan.price, quality: s.plan.quality, until: 0 }; s.v = 5; } // 0.5: no competitors, prices could change every month
   if (s?.v === 5) { s.managers = { cfo: true }; s.plan.managers = { cfo: true }; s.v = 6; } // 0.10: finance was always there, at the same cost
+  if (s?.v === 6) { s.clock = Clock.fresh(); s.v = 7; } // 0.14: months were closed by hand. The clock stands still until the player starts it
   return s?.v === SAVE_VERSION ? s : null;
 }
 /** Results per level. The three levels are the same in the reports and in the budget. */
@@ -344,7 +346,7 @@ export function step(old, { noise = true } = {}) {
 
   const share = made / Math.max(1, capacity(s));
   s.history.push({
-    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made, missed, units: s.units, use: share,
+    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, asked: [want.online, want.wholesale], made, missed, units: s.units, use: share,
     price: plan.price, brand: r(s.brand), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
     fair: r(fair * 10) / 10, parts, promo: plan.promo, quality: plan.quality, fresh: was,
   });

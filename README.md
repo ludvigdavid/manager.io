@@ -1,11 +1,13 @@
 # Manager
 
-A business simulation for the phone. You run a small sneaker company one month at a time, and every choice shows up in a linked income statement, balance sheet and cash flow. No build step, no dependencies, no server. The game is saved in the browser.
+A business simulation for the phone. You run a small sneaker company while time passes, about a minute a month, and every choice shows up in a linked income statement, balance sheet and cash flow. No build step, no dependencies, no server. The game is saved in the browser.
 
 | File | What it holds |
 |---|---|
 | `docs/company.js` | Everything about the company: product, prices, season, channels, costs. Change this file to play another business. |
 | `docs/engine.js` | The model. Pure functions, whole kronor, balanced postings. `step(state)` plays a month, `forecast(state)` plays it without chance. |
+| `docs/clock.js` | Time: spreads a month over its days, lets it pass faster with the app open than closed, and stops at new year or when the money is gone |
+| `docs/update.js`, `docs/version.json` | Check for update in Settings |
 | `docs/budget.js` | Budget and required margins in three levels (sales, production and delivery, overhead and financing), then tax and net profit |
 | `docs/strategy.js` | Targets for solidity, satisfaction and delivery, and the choices behind them |
 | `docs/setup.js` | Visions with their three-year aims, and how the choices in the setup wizard change the start |

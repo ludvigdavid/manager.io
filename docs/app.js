@@ -8,8 +8,9 @@ import * as Setup from './setup.js';
 import * as M from './rivals.js';
 import * as I from './insights.js';
 import * as U from './update.js';
+import * as Clock from './clock.js';
 
-export const VERSION = '0.14.0';
+export const VERSION = '0.15.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -33,24 +34,25 @@ const TABS = [['home', 'Home', 'home'], ['plan', 'Plan', 'plan'], ['budget', 'Bu
 const row = (o) => `<${o.a ? 'button' : 'div'} class="row ${o.c || ''}" ${o.a ? `data-a="${o.a}" data-id="${o.id || ''}"` : ''}>${o.icon ? `<span class="tile">${ic(o.icon)}</span>` : ''}<span class="t">${o.t}${o.sub ? `<small>${o.sub}</small>` : ''}</span>${o.v !== undefined ? `<span class="v">${o.v}</span>` : ''}${o.a ? ic('go', 'go') : ''}</${o.a ? 'button' : 'div'}>`;
 
 const HERO = {
-  cash: { name: 'Cash', now: () => s.b.cash, of: h => h.b.cash, type: 'line' },
+  cash: { name: 'Cash', now: () => (now || Clock.live(s)).cash, of: h => h.b.cash, type: 'line' },
   profit: { name: 'Profit', now: () => last()?.pl.net ?? 0, of: h => h.pl.net, type: 'bar' },
   value: { name: 'Company value', now: () => last()?.value ?? E.valuation(s), of: h => h.value, type: 'line' },
 };
 function heroText(i) {
+  ui.peek = !(i === null || i === undefined);
   const H = HERO[ui.hero], h = i === null || i === undefined ? null : s.history.slice(-12)[i];
   const v = h ? H.of(h) : H.now(), l = last();
-  setNum($('hero-n'), 'hero', v, 'big', { now: !!h }); $('hero-n')?.classList.toggle('neg', v < 0);
-  slot('hero-t', h ? `${E.monthName(h.m)}, year ${E.yearOf(h.m)}` : !l ? 'Opening balance' : ui.hero === 'cash' ? `${signed(l.b.cash - l.open.cash)} kr in ${E.monthName(l.m)}` : ui.hero === 'profit' ? `Net profit in ${E.monthName(l.m)}` : 'Estimate based on profit, reputation and net cash');
+  setNum($('hero-n'), 'hero', v, 'big', { now: !!h || (ui.hero === 'cash' && s.clock.run && speed()[0] === 'fast') }); $('hero-n')?.classList.toggle('neg', v < 0);
+  slot('hero-t', h ? `${E.monthName(h.m)}, year ${E.yearOf(h.m)}` : ui.hero === 'cash' && Clock.begun(s) ? `${signed(now.cash - s.b.cash)} kr since 1 ${E.monthName(s.month)}` : !l ? 'Opening balance' : ui.hero === 'cash' ? `${signed(l.b.cash - l.open.cash)} kr in ${E.monthName(l.m)}` : ui.hero === 'profit' ? `Net profit in ${E.monthName(l.m)}` : 'Estimate based on profit, reputation and net cash');
 }
 const drawHero = () => { const H = HERO[ui.hero], d = s.history.slice(-12).map(h => ({ x: mlabel(h.m), y: H.of(h) })); if (d.length > 1) chart($('hero-c'), { type: H.type, data: d, label: H.name, onPick: heroText }); else heroText(); };
 
 /* What the closed months show. The reasoning is in insights.js, and nothing here looks ahead. */
 const findingRows = (n, max, months = 1) => I.findings(s, months).slice(0, max).map(x => `<button class="row" data-a="finding" data-id="${x.id}" data-v="${months}"><span class="t"><b class="fb">${x.title}</b><small>${x.text}</small></span>${ic('go', 'go')}</button>`).join('');
 function insightView() {
-  if (!last()) return `<h3>Before you start</h3><section class="pan list">${row({ a: 'edit', id: 'make', t: 'Make your first shoes', sub: s.plan.make ? `${fmt(s.plan.make)} pairs in ${E.monthName(s.month)}` : 'The shelves are empty. Decide how many pairs to make' })}${row({ a: 'numbers', t: 'Your numbers', sub: 'Costs, capacity and season. What you need to work out how much to make and sell' })}${s.estimate ? row({ a: 'tab', id: 'budget', t: 'Your first budget', sub: `${fmt(B.expected(s, 0))} pairs in January, ${fmt(s.estimate.online + s.estimate.shops)} in an average month` }) : row({ a: 'even', t: 'Break-even', sub: 'How many pairs a month it takes to cover your costs' })}</section>`;
+  if (!last()) return `<h3>${Clock.begun(s) ? 'Your first month' : 'Before you start'}</h3><section class="pan list">${row({ a: 'edit', id: 'make', t: 'Make your first shoes', sub: s.plan.make ? `${fmt(s.plan.make)} pairs in ${E.monthName(s.month)}` : 'The shelves are empty. Decide how many pairs to make' })}${row({ a: 'numbers', t: 'Your numbers', sub: 'Costs, capacity and season. What you need to work out how much to make and sell' })}${s.estimate ? row({ a: 'tab', id: 'budget', t: 'Your first budget', sub: `${fmt(B.expected(s, 0))} pairs in January, ${fmt(s.estimate.online + s.estimate.shops)} in an average month` }) : row({ a: 'even', t: 'Break-even', sub: 'How many pairs a month it takes to cover your costs' })}</section>`;
   const m = E.monthName(last().m), held = s.met === s.month;
-  return `<h3>After ${m}</h3><section class="pan list icons">${E.has(s, 'cfo') ? row({ a: 'meeting', id: 1, icon: 'people', t: held ? `The ${m} meeting` : 'Call the monthly meeting', sub: held ? 'Go through it again' : `Your CFO has gone through ${m}` }) : ''}${row({ a: 'toreports', icon: 'doc', t: `The reports for ${m}`, sub: 'Income statement, balance sheet and cash flow' })}${E.has(s, 'cfo') || s.over ? '' : row({ a: 'edit', id: 'managers', icon: 'person', t: s.plan.managers.cfo ? 'Your CFO starts next month' : 'You have no CFO', sub: s.plan.managers.cfo ? 'Then you can call a meeting after each month' : 'You read the reports and draw the conclusions yourself' })}</section>`;
+  return `<h3>After ${m}</h3><section class="pan list icons">${E.has(s, 'cfo') ? row({ a: 'meeting', id: 1, icon: 'people', t: held ? `The ${m} meeting` : 'Call the monthly meeting', sub: held ? 'Go through it again' : `Your CFO has gone through ${m}` }) : ''}${row({ a: 'result', icon: 'target', t: `The result for ${m}`, sub: 'Profit, sales and cash' })}${row({ a: 'toreports', icon: 'doc', t: `The reports for ${m}`, sub: 'Income statement, balance sheet and cash flow' })}${E.has(s, 'cfo') || s.over ? '' : row({ a: 'edit', id: 'managers', icon: 'person', t: s.plan.managers.cfo ? 'Your CFO starts next month' : 'You have no CFO', sub: s.plan.managers.cfo ? 'Then you can call a meeting after each month' : 'You read the reports and draw the conclusions yourself' })}</section>`;
 }
 /* The monthly meeting with the CFO: a short agenda. n is how many closed months it covers. */
 function meetingSheet(n = 1) {
@@ -99,16 +101,17 @@ const V = {
   home() {
     const l = last(), o = E.offerInfo(s), cap = E.capacity(s);
     const tile = (id, icon, name, big, sub, m) => `<button data-a="detail" data-id="${id}"><span>${ic(icon)}${name}</span><strong>${big}</strong><small>${sub}</small>${m === undefined ? '' : `<div class="meter"><i style="width:${Math.min(100, m)}%"></i></div>`}</button>`;
-    return `<h1>${E.monthName(s.month)}</h1>
+    const on = Clock.begun(s);
+    return `<h1 id="h1-d">${on ? dayText() : E.monthName(s.month)}</h1>
     ${s.news ? `<section class="pan"><h2>${s.news.title}</h2><p class="mut" style="margin-top:4px">${s.news.text}</p></section>` : ''}
     ${o ? `<section class="pan"><h2>${o.title}</h2><p class="mut" style="margin:4px 0 6px">${o.body}</p>
-      <button class="row" style="padding-inline:0" role="checkbox" aria-checked="${s.accepted}" data-a="offer">${ck()}<span class="t">${o.yes}<small>Decided when you close the month</small></span></button></section>` : ''}
+      <button class="row" style="padding-inline:0" role="checkbox" aria-checked="${s.accepted}" data-a="offer">${ck()}<span class="t">${o.yes}<small>Decide before ${E.monthName(s.month)} is over</small></span></button></section>` : ''}
     <section class="pan hero">${seg('hero', [['cash', 'Cash'], ['profit', 'Profit'], ['value', 'Value']], ui.hero, 'Figure')}
       <p class="big" id="hero-n"></p><p class="mut sm" id="hero-t"></p><div class="chart" id="hero-c"></div></section>
     <div class="tiles">
-      ${tile('sold', 'bag', 'Pairs sold', l ? num('sold', l.sold) : '\u2013', l ? `${fmt(l.online)} online, ${fmt(l.sold - l.online)} to shops` : 'After the first month')}
-      ${tile('units', 'box', 'In stock', num('units', s.units), `Worth ${num('stock-kr', s.b.inventory, 'kr')}`)}
-      ${tile('use', 'factory', 'Production', num('cap', cap), 'pairs a month, at most', l ? l.use * 100 : 0)}
+      ${tile('sold', 'bag', 'Pairs sold', on ? lv('sold', now.sold) : l ? num('sold', l.sold) : '\u2013', on ? `${lv('orders', now.orders)} ordered this month` : l ? `${fmt(l.online)} online, ${fmt(l.sold - l.online)} to shops` : 'After the first month')}
+      ${tile('units', 'box', 'In stock', lv('units', now.units), on ? 'Today' : `Worth ${num('stock-kr', s.b.inventory, 'kr')}`)}
+      ${tile('use', 'factory', 'Production', on ? lv('made', now.made) : num('cap', cap), on ? `made of at most ${fmt(cap)}` : 'pairs a month, at most', on ? now.made / Math.max(1, cap) * 100 : l ? l.use * 100 : 0).replace('<i style', '<i id="lv-m" style')}
       ${tile('brand', 'star', 'Reputation', num('brand', Math.round(s.brand)), 'out of 100', s.brand)}
     </div>
     <section class="pan list icons">${row({ a: 'gomarket', icon: 'store', t: 'Competitors', sub: homeMarket(), v: l?.market ? num('h-share', shareNow(), 'pct') : '' })}</section>
@@ -118,19 +121,19 @@ const V = {
     const p = s.plan, q = E.quality(s), ch = C.channels.filter(c => p.channels.includes(c.id));
     const nxt = (a, b, w) => a === b ? fmt(a) : `${a} \u2192 ${b}`;
     const g = (h, rows) => `<h3>${h}</h3><section class="pan list icons">${rows.map(x => row({ a: 'edit', ...x })).join('')}</section>`;
-    return `<h1>Plan</h1><section class="pan">${strip([['Cash', num('pl-cash', s.b.cash)], ['Fixed costs', num('pl-fix', I.fixedCosts(s).reduce((a, x) => a + x[1], 0))], ['In stock', num('pl-units', s.units)]])}</section>
+    return `<h1>Plan</h1><section class="pan">${strip([['Cash', lv('cash', now.cash)], ['Fixed costs', num('pl-fix', I.fixedCosts(s).reduce((a, x) => a + x[1], 0))], ['In stock', lv('units', now.units)]])}</section>
     <section class="pan list icons">${row({ a: 'numbers', icon: 'bars', t: 'Your numbers', sub: 'Costs, capacity, season and orders so far' })}</section>
     ${g('Product', [
-      { id: 'price', icon: 'tag', t: 'Price', sub: E.locked(s) ? `Fixed until ${until()}` : `Shops pay ${fmt(p.price * C.wholesaleShare)} kr`, v: num('p-price', p.price, 'kr') },
-      { id: 'quality', icon: 'layers', t: 'Material', sub: `${fmt(E.materialCost(s))} kr for each pair`, v: q.name },
+      { id: 'price', icon: 'tag', t: 'Price', sub: changedNow('price') ? `From ${first()}` : E.locked(s) ? `Fixed until ${until()}` : `Shops pay ${fmt(p.price * C.wholesaleShare)} kr`, v: num('p-price', p.price, 'kr') },
+      { id: 'quality', icon: 'layers', t: 'Material', sub: changedNow('quality') ? `From ${first()}` : `${fmt(E.materialCost(s))} kr for each pair`, v: q.name },
       { id: 'model', icon: 'pen', t: 'New model', sub: s.model ? `Ready in ${s.model} ${s.model > 1 ? 'months' : 'month'}` : s.fresh > 0.97 ? 'The current model is new' : `Interest is at ${Math.round(s.fresh * 100)}% of a new model`, v: s.model ? 'In progress' : p.model ? 'Starting' : 'None' }])}
     ${g('Production', [
-      { id: 'make', icon: 'box', t: 'Pairs to make', sub: `${fmt(s.units)} already in stock`, v: num('p-make', p.make) },
+      { id: 'make', icon: 'box', t: 'Pairs to make', sub: p.follow ? 'Follows the orders each month' : 'Each month, until you change it', v: num('p-make', p.make) },
       { id: 'workers', icon: 'people', t: 'Production staff', sub: `Each makes ${E.output(s)} pairs a month`, v: nxt(s.workers, p.workers) },
       { id: 'lines', icon: 'factory', t: 'Production lines', sub: `Each has room for ${C.line.capacity} pairs a month`, v: nxt(s.lines, s.lines + p.lines) }])}
     ${g('Sales', [
-      { id: 'channels', icon: 'horn', t: 'Marketing', sub: ch.length ? ch.map(c => c.name).join(', ') : 'Nothing running', v: num('p-ads', ch.reduce((a, c) => a + c.cost, 0), 'kr') },
-      { id: 'promo', icon: 'percent', t: 'Promotion', sub: 'Online prices this month', v: ['None', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === p.promo)] },
+      { id: 'channels', icon: 'horn', t: 'Marketing', sub: `${changedNow('channels') ? `From ${first()}: ` : ''}${ch.length ? ch.map(c => c.name).join(', ') : 'Nothing running'}`, v: num('p-ads', ch.reduce((a, c) => a + c.cost, 0), 'kr') },
+      { id: 'promo', icon: 'percent', t: 'Promotion', sub: changedNow('promo') ? `From ${first()}` : 'On online prices', v: ['None', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === p.promo)] },
       { id: 'reps', icon: 'store', t: 'Sales team', sub: `${Math.round(s.retailers)} retailers sell your shoes`, v: nxt(s.reps, p.reps) }])}
     ${g('Management', [{ id: 'managers', icon: 'people', t: 'Managers', sub: led(s.managers) || 'You run everything yourself', v: nxt(count(s.managers), count(p.managers)) }])}
     ${g('Money', [{ id: 'loan', icon: 'bank', t: 'Bank loan', sub: `Limit ${kr(E.loanLimit(s))}`, v: p.loan ? `${short(s.b.loan)} \u2192 ${short(s.b.loan + p.loan)}` : num('p-loan', s.b.loan, 'kr') }])}`;
@@ -170,7 +173,7 @@ function reportView() {
     <section class="rep${two ? ' cmp2' : ''}"><div class="rh"><p>${esc(s.name)}</p><h2>${name}</h2><div class="rw"><span>${d.when}</span>${n > 1 ? `<button class="round" data-a="at" data-id="-1" aria-label="Previous month" ${d.at ? '' : 'disabled'}>${ic('back')}</button><button class="round" data-a="at" data-id="1" aria-label="Next month" ${d.at < n - 1 ? '' : 'disabled'}>${ic('go')}</button>` : ''}</div></div>
       <div class="rc"><span>Amounts in kr</span><b>${d.head}</b>${two ? `<i>${pl ? '% of sales' : d.oldHead}</i>` : ''}</div>
       ${table(groups, names)}${ui.report === 'cf' ? `<div class="rn"><h2>Note: operating activities by payment</h2></div>${table(R.paidRows, null, 'n-')}` : ''}
-      <p class="rf">${d.empty ? `The figures are filled in when you close ${E.monthName(s.month)}.` : ui.report === 'bs' ? 'Total assets equal total equity and liabilities.' : ui.report === 'cf' ? 'Cash at the end is the same figure as in the balance sheet.' : 'Net profit is carried to equity in the balance sheet.'} Tap a line for an explanation.</p></section>`;
+      <p class="rf">${d.empty ? `The figures are filled in when ${E.monthName(s.month)} is over.` : ui.report === 'bs' ? 'Total assets equal total equity and liabilities.' : ui.report === 'cf' ? 'Cash at the end is the same figure as in the balance sheet.' : 'Net profit is carried to equity in the balance sheet.'} Tap a line for an explanation.</p></section>`;
 }
 const bridgeList = h => `<section class="pan list">${R.bridge(h).filter((x, i) => !i || x[1]).map(x => `<div class="row"><span class="t">${x[0]}</span><span class="a">${num('b-' + x[0], x[1], 'signed')}</span></div>`).join('')}<div class="row sum"><span class="t">Change in cash</span><span class="a">${num('b-sum', h.b.cash - h.open.cash, 'signed')}</span></div></section>`;
 
@@ -300,7 +303,7 @@ function aimsView() {
       { id: 'service', icon: 'chat', t: 'Customer service', sub: c('service').cost ? `${kr(c('service').cost)} a month` : 'No cost', v: c('service').short },
       { id: 'terms', icon: 'clock', t: 'Payment terms for shops', sub: 'How long shops may wait to pay', v: c('terms').short },
       { id: 'dividend', icon: 'coins', t: 'Dividend to you', sub: 'Share of the profit, paid in January', v: d.dividend ? d.dividend + '%' : 'None' }].map(x => row({ a: 'edit', ...x })).join('')}</section>
-    <p class="mut sm" style="padding-inline:16px">You can change these at any time. They apply from the month you close next, and the yearly review measures how you did.</p>`;
+    <p class="mut sm" style="padding-inline:16px">You can change these at any time. Choices apply from the first of next month, and the yearly review measures how you did.</p>`;
 }
 const lasts = x => x.months < 0.05 ? 'None' : `${x.months.toFixed(1)} months`;
 const riskRows = () => { const x = S.risk(s); return row({ a: 'risk', icon: 'gauge', t: 'Financial risk', sub: { Low: 'The company can take a few bad months', Medium: 'A few bad months would be felt', High: 'Little room for a bad month' }[x.level], v: x.level }) + row({ a: 'risk', icon: 'percent', t: 'Return on equity', sub: 'Net profit on your own money, 12 months', v: x.roe === null ? '\u2013' : num('roe', x.roe, 'pct') }); };
@@ -389,12 +392,11 @@ function ownerSheet() {
 
 /* ---------- Drawing ---------- */
 function draw(enter) {
-  const v = $('view');
+  const v = $('view'); now = Clock.live(s); ui.peek = false;
   $('where').textContent = `${s.name} \u00b7 Year ${E.yearOf(s.month)}`;
   v.innerHTML = V[tab](); roll(v); v.classList.toggle('in', !!enter);
   $('tabs').querySelectorAll('button').forEach((b, i) => { const on = b.dataset.id === tab; if (on) { b.setAttribute('aria-current', 'page'); $('tabs').style.setProperty('--i', i); } else b.removeAttribute('aria-current'); });
-  $('close').hidden = !(tab === 'home' || tab === 'plan');
-  if (!busy) $('close').firstChild.textContent = s.over ? 'See how it ended' : `Close ${E.monthName(s.month)}`;
+  clockBar();
   if (tab === 'home') drawHero(); else if (tab === 'strategy') drawShare();
 }
 
@@ -460,7 +462,7 @@ const dlg = $('sheet');
 const title = (t, x = true) => `<div class="top"><h2 id="sheet-title" tabindex="-1">${t}</h2>${x ? `<button class="round" data-a="shut" aria-label="Close">${ic('x')}</button>` : ''}</div>`;
 function open(html, after = sheet?.after) { sheet = { after }; dlg.style.setProperty('--dy', '0px'); $('sheet-body').innerHTML = html; roll($('sheet-body')); if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; $('sheet-title')?.focus({ preventScroll: true }); }
 const shut = () => dlg.open && dlg.close();
-dlg.addEventListener('close', () => { const f = sheet?.after; sheet = null; w = null; dlg.classList.remove('wiz'); draw(); if (!$('welcome').hidden) welcome(); f?.(); });
+dlg.addEventListener('close', () => { const f = sheet?.after; sheet = null; w = null; dlg.classList.remove('wiz'); draw(); if (!$('welcome').hidden) welcome(); beat = Date.now(); if (s.clock) stamp(); f?.(); });
 dlg.addEventListener('click', e => { if (e.target === dlg) shut(); });
 { let y0 = null; const g = $('grab');
   g.onpointerdown = e => { y0 = e.clientY; g.setPointerCapture(e.pointerId); dlg.classList.add('drag'); };
@@ -476,7 +478,7 @@ const until = () => E.monthName(s.held.until);
 const heldCard = v => `<section class="pan"><p class="val">${v}</p><p class="mut sm" style="text-align:center;margin-top:4px">Fixed until ${until()}</p></section><h3>What you can do now</h3>${linkRows([LINK.promo(), { a: 'edit', id: 'model', icon: 'pen', t: 'New model', v: s.model ? 'In progress' : 'Opens the price' }])}`;
 const EDIT = {
   price: () => [ 'Price', `${E.locked(s) ? heldCard(`${fmt(s.plan.price)}<small>kr</small>`) : `<section class="pan"><p class="val" id="val"></p>${range('price', C.price.min, C.price.max, C.price.step, s.plan.price, C.price.min + ' kr', fmt(C.price.max) + ' kr')}</section>`}${say('')}`],
-  make: () => ['Pairs to make', `<section class="pan"><p class="val" id="val"></p>${range('make', 0, E.capacity(s), 10, s.plan.make, '0', fmt(E.capacity(s)) + ' at most')}<div class="two"><button class="sec" data-a="numbers">Your numbers</button><button class="sec" data-a="makemax">Full capacity</button></div></section>${say('')}`],
+  make: () => ['Pairs to make', `<section class="pan"><p class="val" id="val"></p>${range('make', 0, E.capacity(s), 10, s.plan.make, '0', fmt(E.capacity(s)) + ' at most')}<div class="two"><button class="sec" data-a="numbers">Your numbers</button><button class="sec" data-a="makemax">Full capacity</button></div></section>${say('')}<section class="pan list" style="--in:54px"><button class="row" role="checkbox" id="mk-f" aria-checked="${!!s.plan.follow}" data-a="follow">${ck()}<span class="t">Follow the orders<small>From ${Clock.begun(s) ? first() : `1 ${E.monthName(s.month)}`}, each month makes as many pairs as were ordered the month before plus ${s.strategy.buffer}%, less what is in stock</small></span></button></section>`],
   quality: () => ['Material', E.locked(s) ? heldCard(E.quality(s).name) + say('The price and the material belong together, so they are changed at the same time.') : picks('quality', C.qualities, x => x.id === s.plan.quality, x => fmt(x.material * s.materials.factor) + ' kr') + say('Material is the largest cost in each pair. A new material or price holds for six months. Changing affects the pairs you make from now on.')],
   model: () => ['New model', `<section class="pan list" style="--in:54px"><button class="row" role="checkbox" aria-checked="${s.plan.model || !!s.model}" data-a="model" ${s.model ? 'disabled' : ''}>${ck()}<span class="t">${s.model ? 'Work is under way' : 'Design a new model'}<small>${C.model.months} months, ${kr(C.model.cost / C.model.months)} a month</small></span></button></section>${say('Every model loses a little of its appeal each month. When a new one is ready, demand goes back up.')}`],
   workers: () => ['Production staff', stepper('workers', s.plan.workers) + say('')],
@@ -501,7 +503,7 @@ const facts = {
   terms: () => [0, `The figure is how much more or less shops order. Shops owe you ${kr(s.b.receivables)} right now. Longer terms tie up more cash in unpaid invoices.`],
   dividend: () => { const y = E.yearOf(s.month), first = s.month % 12 === 0 && s.month > 0, net = first ? s.lastYear : s.history.slice(s.month - s.month % 12).reduce((a, h) => a + h.pl.net, 0); return [s.strategy.dividend ? `${s.strategy.dividend}<small>%</small>` : 'None', `A share of the year\u2019s net profit, paid the January after. The profit in year ${first ? y - 1 : `${y} so far`} is ${kr(net)}. Profits kept in the company are ${kr(s.b.retained)}, and the law doesn\u2019t let you take out more than that. A dividend is not a cost, but it lowers cash and equity.`]; },
   price: () => [`${fmt(s.plan.price)}<small>kr</small>`, `Shops pay ${fmt(s.plan.price * C.wholesaleShare)} kr. The material in a pair costs ${fmt(E.materialCost(s))} kr.${last() ? ` In ${E.monthName(last().m)} ${fmt(last().want)} pairs were ordered at ${kr(last().price)}.` : ''}${nearPrices()} ${E.locked(s) ? 'Shops order from your price list, so it stays the same for the season.' : `Shops order from your price list, so a new price or material holds for ${C.price.months} months.`}`],
-  make: () => [`${fmt(s.plan.make)}<small>pairs</small>`, `You have ${fmt(s.units)} pairs in stock.${last() ? ` In ${E.monthName(last().m)} ${fmt(last().want)} pairs were ordered and ${fmt(last().sold)} sold.` : ''} Material for this month costs ${kr(s.plan.make * E.materialCost(s))}, ${s.materials.prepay ? 'paid now' : 'paid next month'}. Wages are the same whatever you make.`],
+  make: () => [`${fmt(s.plan.make)}<small>pairs</small>`, `${Clock.begun(s) ? `You have made ${fmt(now.made)} pairs in ${E.monthName(s.month)} so far. ${Math.round(s.clock.now.make) === s.plan.make ? '' : `This month it will be ${fmt(s.clock.now.make)}, and ${fmt(s.plan.make)} from ${first()}. `}` : ''}You have ${fmt(now.units)} pairs in stock.${last() ? ` In ${E.monthName(last().m)} ${fmt(last().want)} pairs were ordered and ${fmt(last().sold)} sold.` : ''} The material costs ${kr(s.plan.make * E.materialCost(s))} a month, ${s.materials.prepay ? 'paid at once' : 'paid the month after'}. Wages are the same whatever you make.`],
   workers: () => [s.plan.workers, `Each costs ${kr(C.worker.wage)} a month and makes up to ${E.output(s)} pairs. It takes ${Math.ceil(s.lines * C.line.capacity / E.output(s))} to use your lines fully. Changes start next month, and letting someone go costs one month\u2019s wage.`],
   lines: () => [s.lines + s.plan.lines, `A line costs ${kr(C.line.cost)}, paid now, plus ${kr(C.line.rent)} rent a month. It is ready next month and needs staff to run. ${s.plan.lines ? `You are buying ${s.plan.lines}.` : ''}`],
   reps: () => [s.plan.reps, `Each costs ${kr(C.rep.wage)} a month. ${s.plan.reps ? `A team of ${s.plan.reps} can look after about ${E.retailerRoom(s.plan.reps, E.has(s, 'sales'))} retailers.` : 'Without a team the retailers leave.'} You have ${Math.round(s.retailers)} now. Shops sell volume, but at a lower margin and with payment ${['on delivery', 'after 30 days', 'after 60 days'][S.choice(s, 'terms').months]}.`],
@@ -509,12 +511,12 @@ const facts = {
   channels: () => [0, `${last() ? `In ${E.monthName(last().m)} ${last().aware} of 100 people in your market knew the brand.` : `${Math.round(s.awareness)} of 100 people in your market know the brand.`} It fades when you stop.`],
   loan: () => { const v = s.b.loan + s.plan.loan; return [`${fmt(v)}<small>kr</small>`, `${s.plan.loan > 0 ? `You borrow ${kr(s.plan.loan)} more. ` : s.plan.loan < 0 ? `You pay back ${kr(-s.plan.loan)}. ` : ''}Interest is ${(E.rate(s) * 100).toFixed(1)}% a year, about ${kr(v * E.rate(s) / 12)} a month. ${limitText()} An overdraft costs ${E.OVERDRAFT_RATE * 100}%.`]; },
 };
-function edit(key) { const [t, body] = EDIT[key](); open(`${title(t)}${body}<button class="pri" data-a="shut">Done</button>`); sheet.key = key; paintEdit(); }
+function edit(key) { const [t, body] = EDIT[key](); open(`${title(t)}${waits(key) && !(['price', 'quality'].includes(key) && E.locked(s)) ? `<p class="mut">What you choose starts ${first()}.</p>` : ''}${body}<button class="pri" data-a="shut">Done</button>`); sheet.key = key; paintEdit(); }
 function paintEdit() {
   const f = facts[sheet?.key]; if (f) { const [v, t] = f(); slot('val', v); slot('say', t); }
   const r = dlg.querySelector('input[type=range]'); if (r) { r.style.setProperty('--p', (r.value - r.min) / Math.max(1, r.max - r.min) * 100 + '%'); r.setAttribute('aria-valuetext', $('val').textContent); }
 }
-const changed = () => { E.cleanPlan(s); save(); paintEdit(); };
+const changed = () => { E.cleanPlan(s); if (sheet?.key === 'make') { Clock.retarget(s); $('mk-f')?.setAttribute('aria-checked', !!s.plan.follow); } save(); paintEdit(); };
 
 const trend = (name, of, note, type = 'bar', more) => {
   const h = s.history.slice(-12);
@@ -529,27 +531,99 @@ const DETAIL = {
   brand: () => trend('Reputation', h => h.brand, 'Rises with good material, fair prices and community events. Falls with sales and missed deliveries. It lets you charge more.', 'line'),
 };
 
-/* ---------- Closing the month ---------- */
-async function closeMonth() {
-  if (busy) return; if (s.over) return ending();
-  busy = true; const b = $('close'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const before = s;
-  s = E.step(s); save(); ui.at = null;
-  b.firstChild.innerHTML = `<span style="display:flex;gap:8px;align-items:center">${ck()}<span>${E.monthName(before.month)} closed</span></span>`;
-  requestAnimationFrame(() => requestAnimationFrame(() => b.querySelector('.ck')?.classList.add('on')));
-  await new Promise(r => setTimeout(r, calm ? 100 : 720));
-  busy = false; result();
+/* ---------- The clock ---------- */
+// Time passes only while the app is open and nothing is being decided. Sheets and the welcome screen hold it still.
+const speed = () => Clock.SPEEDS.find(x => x[0] === set.speed) || Clock.SPEEDS[1], first = () => `1 ${E.monthName(s.month + 1)}`;
+const lv = (key, v, f) => num('lv-' + key, v, f);
+let now = null, beat = 0, wasAway = null, saved = 0;
+const dayText = () => `${now.day} ${E.monthName(s.month)}`;
+function clockBar() {
+  const c = s.clock, bar = $('clock'), idle = !Clock.begun(s) && !c.run, kind = s.over ? 'over' : idle ? 'idle' : 'on';
+  if (bar.dataset.kind !== kind + s.month || kind !== 'on') bar.innerHTML = kind === 'over' ? '<button class="pri" data-a="end">See how it ended</button>' : idle ? `<button class="pri" data-a="play">${ic('play')}Start ${E.monthName(s.month)}</button>`
+    : `<div class="cb"><button class="round" data-a="play" id="cb-p"></button><button class="cd" data-a="clock"><b id="cb-d"></b><span class="cl"><i id="cb-l"></i></span></button><button class="cs" data-a="speed" id="cb-s"></button></div>`;
+  bar.dataset.kind = kind + s.month; if (kind !== 'on') return;
+  const p = $('cb-p'), want = c.run ? 'pause' : 'play'; if (p.dataset.on !== want) { p.dataset.on = want; p.innerHTML = ic(want); p.setAttribute('aria-label', c.run ? 'Pause the clock' : 'Start the clock'); }
+  slot('cb-d', dayText()); $('cb-l').style.width = c.part * 100 + '%'; slot('cb-s', c.run ? speed()[1] : 'Paused'); $('cb-s').setAttribute('aria-label', `Speed: ${speed()[1]}. Tap to change`);
 }
+/** Puts today's figures where they are shown, without drawing the page again. */
+function paintLive(calmly = true) {
+  const was = now?.day; now = Clock.live(s); clockBar(); if (was === now.day && calmly) return;
+  const put = (k, v, f = 'n') => document.querySelectorAll(`[data-n="lv-${k}"]`).forEach(e => setNum(e, 'lv-' + k, v, f, { now: calmly }));
+  put('sold', now.sold); put('units', now.units); put('made', now.made); put('orders', now.orders); put('cash', now.cash);
+  slot('h1-d', dayText()); if (tab === 'home' && ui.hero === 'cash' && !ui.peek) heroText();
+  const m = $('lv-m'); if (m) m.style.width = Math.min(100, now.made / Math.max(1, E.capacity(s)) * 100) + '%';
+}
+const holding = () => dlg.open || !$('welcome').hidden || busy;
+function stamp() { s.clock.at = Date.now(); saved = s.clock.at; store.set('manager-game', s); }
+/** Moves time on. gone is true for time with the app closed or out of sight. */
+function pass(parts, gone) {
+  const from = { month: s.month, cash: now?.cash ?? s.b.cash }, x = Clock.advance(s, parts, gone); s = x.s;
+  if (x.closed) { ui.at = null; now = null; }
+  return { ...from, closed: x.closed, stop: s.clock.run ? null : s.clock.stop, moved: true };
+}
+function tick() {
+  if (!s || document.hidden) return; const t = Date.now(), gap = t - (beat || t); beat = t;
+  if (!s.clock.run || holding()) return;
+  if (gap > 8000) return back(gap);
+  const x = pass(gap / speed()[2]);
+  if (x.closed || x.stop) { stamp(); draw(); ended(x); } else { paintLive(); if (t - saved > 5000) stamp(); }
+}
+/** The app comes back after gap ms. */
+function back(gap) {
+  beat = Date.now(); if (!s.clock.run || w || !(gap > 0)) return;
+  const x = pass(gap / Clock.AWAY, true); stamp(); if (x.closed || x.stop) wasAway = wasAway ? { ...wasAway, closed: wasAway.closed + x.closed, stop: x.stop } : x;
+  if ($('welcome').hidden) { if (dlg.open && wasAway) { sheet.after = null; shut(); } if (!dlg.open) { draw(); awaySheet(); } }
+}
+document.addEventListener('visibilitychange', () => { if (!s) return; if (document.hidden) { if (s.clock.run && !holding()) tick(); stamp(); } else if (s.clock.run) back(Date.now() - s.clock.at); else beat = Date.now(); });
+addEventListener('pagehide', () => { if (s) stamp(); });
+/** A month ended while the player was watching. */
+function ended(x) {
+  if (x.stop === 'over') return ending();
+  if (x.stop === 'year') return yearReview();
+  if (x.stop === 'cash') return cashSheet();
+  if (x.closed) { const h = last(); toast(`${E.monthName(h.m)} closed`, `Net profit ${signed(h.pl.net)}${NB}kr`, 'result'); }
+}
+let toastOff;
+function toast(t, sub, a) { const e = $('toast'); e.innerHTML = `<button data-a="${a}">${ck('on draw')}<span class="t"><b>${t}</b><small>${sub}</small></span>${ic('go', 'go')}</button>`; e.hidden = false; e.classList.remove('out'); clearTimeout(toastOff); toastOff = setTimeout(() => { e.classList.add('out'); toastOff = setTimeout(() => { e.hidden = true; }, 350); }, 6000); }
+const hideToast = () => { $('toast').hidden = true; };
+const lowText = () => `The overdraft limit is ${kr(E.LEVELS[s.level].overdraft)}. If the account is below that when a month ends, the bank stops the company.`;
+function cashSheet() {
+  open(`${title('The account is below zero')}<section class="pan"><p class="mut sm">Cash</p><p class="val neg" style="text-align:left">${fmt(s.b.cash)}<small>kr</small></p></section>${say(`${lowText()} The clock stands still until you start it.`)}
+    ${findingRows(3, 3) ? `<h3>What isn\u2019t working</h3><section class="pan list">${findingRows(3, 3)}</section>` : ''}<h3>Decisions</h3>${links(['loan', 'make', 'price', 'workers'])}<button class="pri" data-a="shut">Done</button>`);
+}
+function awaySheet() {
+  const x = wasAway; wasAway = null; if (!x) return; const h = x.closed ? s.history.slice(-x.closed) : [];
+  if (s.over) return ending();
+  const why = { year: 'The clock stopped at new year, so you can go through the year.', cash: `The clock stopped when the account went below zero. ${lowText()}`, bank: `The clock stopped before the end of ${E.monthName(s.month)}. The way it is going, the account passes the overdraft limit of ${kr(E.LEVELS[s.level].overdraft)} that month and the bank stops the company.` }[x.stop] || `It is ${dayTextNow()} now.`;
+  const li = (t, v, sub, c = '') => `<div class="row"><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="a ${c}">${v}</span></div>`, sum = f => h.reduce((a, y) => a + f(y), 0), missed = sum(y => y.missed);
+  open(`${title('While you were away')}<p class="mut">${h.length ? `${h.length} ${h.length > 1 ? 'months' : 'month'} passed. ` : ''}${why}</p>
+    ${h.length ? `<section class="pan list">${li('Net profit', signed(sum(y => y.pl.net)) + NB + 'kr')}${li('Pairs sold', fmt(sum(y => y.sold)), missed ? `${fmt(missed)} more were wanted` : 'Everyone got their shoes')}${li('Change in cash', signed(Clock.live(s).cash - x.cash) + NB + 'kr')}${li('Cash now', kr(Clock.live(s).cash))}</section>
+    <h3>Month by month</h3><div class="cols bcols"><span></span><span>Net profit</span><span>Sold</span></div><section class="pan list">${h.slice().reverse().map(y => `<div class="row"><span class="t">${E.monthName(y.m)}</span><span class="a ${y.pl.net < 0 ? 'neg' : ''}">${fmt(y.pl.net)}</span><span class="bd">${fmt(y.sold)}</span></div>`).join('')}</section>` : ''}
+    ${['cash', 'bank'].includes(x.stop) ? `<h3>Decisions</h3>${links(['loan', 'make', 'price', 'workers'])}` : ''}
+    <button class="pri" data-a="shut">${x.stop === 'year' ? 'Go through the year' : 'Continue'}</button>`, x.stop === 'year' ? () => yearReview() : undefined);
+}
+const dayTextNow = () => `${Clock.day(s)} ${E.monthName(s.month)}`;
+function clockSheet() {
+  open(`${title('The clock')}${seg('speed', Clock.SPEEDS.map(x => [x[0], x[1]]), speed()[0], 'Speed')}<p class="mut sm wnote" id="ck-t">${speedText()}</p>
+    <section class="pan"><p>Time stands still while you have a page like this open. With the app closed a month takes about an hour, and you get a summary when you come back.</p><p style="margin-top:8px">The clock stops by itself at new year, and when the account goes below zero.</p></section>
+    ${s.over ? '' : `<button class="sec" data-a="skip">Go to ${first()}</button>`}<button class="pri" data-a="shut">Done</button>`);
+}
+const speedText = () => ({ slow: 'A month takes about two minutes.', normal: 'A month takes about a minute.', fast: 'A month takes about 20 seconds.' })[speed()[0]];
+// Decisions that wait for the next month once a month has begun
+const waits = k => Clock.begun(s) && ['price', 'quality', 'promo', 'channels', 'delivery', 'service', 'terms'].includes(k);
+const changedNow = k => Clock.begun(s) && JSON.stringify(s.plan[k]) !== JSON.stringify(s.clock.now[k]);
+
+/* ---------- What a month gave ---------- */
 function result() {
-  const h = last(), dc = h.b.cash - h.open.cash;
+  const h = last(); if (!h) return; const dc = h.b.cash - h.open.cash; hideToast();
   const why = R.bridge(h).slice(1).filter(x => Math.sign(x[1]) === Math.sign(dc - h.pl.net)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
   const line = (t, v, sub) => `<div class="row"><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="a">${v}</span></div>`;
-  open(`${title(E.monthName(h.m) + ' result', false)}
+  open(`${title(E.monthName(h.m) + ' result')}
    <section class="pan"><p class="mut sm">Net profit</p><p class="val ${h.pl.net < 0 ? 'neg' : ''}" style="text-align:left" id="count"></p></section>
    <section class="pan list">${line('Pairs sold', fmt(h.sold), h.missed > 0 ? `${fmt(h.missed)} more were wanted` : 'Everyone got their shoes')}${B.expected(s, h.m) === null ? '' : `<button class="row" data-a="estimate"><span class="t">Your estimate<small>${fmt(h.want)} were ordered</small></span><span class="a">${fmt(B.expected(s, h.m))}</span>${ic('go', 'go')}</button>`}${line('Revenue', kr(h.pl.revenue))}${line('Change in cash', signed(dc) + NB + 'kr', why && Math.abs(dc - h.pl.net) > 5000 ? R.because(why) : '')}${line('Cash now', kr(h.b.cash))}</section>
    ${verdict(h)}
    ${h.notes.length ? say(h.notes.join('. ') + '.') : ''}
-   <button class="pri" data-a="next">${s.over ? 'Continue' : 'Start ' + E.monthName(s.month)}</button>${E.has(s, 'cfo') && !s.over ? '<button class="sec" data-a="meeting" data-id="1">Call the monthly meeting</button>' : ''}`, () => { scrollTo(0, 0); if (s.over) ending(); else if (s.month % 12 === 0) yearReview(); });
+   <button class="pri" data-a="next">Done</button>${E.has(s, 'cfo') && !s.over ? '<button class="sec" data-a="meeting" data-id="1">Call the monthly meeting</button>' : ''}`);
   setNum($('count'), 'result', h.pl.net, 'bigSigned', { from: 0 });
 }
 /* The calculation the company was started with, against what happened. */
@@ -610,7 +684,7 @@ function update() { save(); try { sessionStorage.setItem('manager-update', ui.up
 const NEWS = [['doc', 'Three linked reports', 'Every choice shows up in the income statement, balance sheet and cash flow.'], ['target', 'Your own targets', 'Choose a vision, set a budget and decide what margins you require.'], ['store', 'Four competitors', 'They have their own strategies, and their own mistakes.']];
 function welcome(show) {
   const e = $('welcome'), on = s.begun, m = last()?.market;
-  e.innerHTML = `<div class="wl"><div class="brand"><span class="mark">${ic('bars')}</span><h1 id="wl-t" tabindex="-1">${on ? 'Welcome back' : 'Manager'}</h1><p class="mut">${on ? esc(s.owner ? `Good to see you, ${s.owner}.` : 'Your company is where you left it.') : 'Run your own company, one month at a time.'}</p></div>
+  e.innerHTML = `<div class="wl"><div class="brand"><span class="mark">${ic('bars')}</span><h1 id="wl-t" tabindex="-1">${on ? 'Welcome back' : 'Manager'}</h1><p class="mut">${on ? esc(s.owner ? `Good to see you, ${s.owner}.` : 'Your company is where you left it.') : 'Run your own company, day by day.'}</p></div>
     ${on ? `<section class="pan"><h2>${esc(s.name)}</h2><p class="mut sm" style="margin:2px 0 14px">${s.over ? 'Ended in' : ''} ${E.monthName(s.over ? s.month - 1 : s.month)}, year ${E.yearOf(s.over ? s.month - 1 : s.month)}${Setup.vision(s) ? ` \u00b7 ${Setup.vision(s).name}` : ''}</p>${strip([['Cash', num('wl-cash', s.b.cash, 'short')], ['Company value', num('wl-val', last()?.value ?? E.valuation(s), 'short')], m ? ['Market share', num('wl-share', shareNow(), 'pct')] : ['Solidity', num('wl-sol', E.solidity(s.b), 'pct')]])}</section>`
     : `<div class="feat">${NEWS.map(x => `<div><span class="tile">${ic(x[0])}</span><p><b>${x[1]}</b><span class="mut">${x[2]}</span></p></div>`).join('')}</div>`}
     <div class="go">${on ? `<button class="pri" data-a="enter">${s.over ? 'See how it ended' : 'Continue'}</button>${s.history.length ? '<button class="sec" data-a="again">Restart this company</button>' : ''}<button class="sec" data-a="restart">Start a new company</button>` : '<button class="pri" data-a="restart">Create your company</button>'}<p class="mut sm">Saved on this device</p></div></div>`;
@@ -620,7 +694,7 @@ function enter() {
   const e = $('welcome'); if (e.hidden) return; for (const x of document.querySelectorAll('header,main,#dock')) x.inert = false;
   e.classList.add('out'); setTimeout(() => { if (e.classList.contains('out')) { e.hidden = true; e.innerHTML = ''; } }, matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 420);
 }
-function launch(game) { s = game; s.begun = true; Object.assign(ui, { at: null, undo: null, budget: 'follow', page: 'aims', rank: 'share', seen: {} }); tab = 'home'; save(); enter(); shut(); draw(true); scrollTo(0, 0); }
+function launch(game) { s = game; s.begun = true; wasAway = null; hideToast(); Object.assign(ui, { at: null, undo: null, budget: 'follow', page: 'aims', rank: 'share', seen: {} }); tab = 'home'; save(); enter(); shut(); draw(true); scrollTo(0, 0); }
 function againSheet() {
   const n = s.history.length, k = s.setup, name = x => Setup.pickOf(k, x).name;
   open(`${title('Restart this company?')}<section class="pan"><p>${esc(s.name)} goes back to January, year 1. The ${n > 1 ? `${n} months` : 'month'} you have played, your budget and your targets are replaced and can\u2019t be brought back.</p></section>
@@ -631,7 +705,7 @@ function againSheet() {
 /* Setting up a company, one question at a time. w holds the answers until the company is created. */
 let w = null;
 const STEPS = [
-  { t: 'Your company', sub: () => s.history.length ? `A new company replaces ${esc(s.name)} and its ${s.history.length} ${s.history.length > 1 ? 'months' : 'month'}.` : 'You run a sneaker company one month at a time. Four short steps and you are open.' },
+  { t: 'Your company', sub: () => s.history.length ? `A new company replaces ${esc(s.name)} and its ${s.history.length} ${s.history.length > 1 ? 'months' : 'month'}.` : 'You run a sneaker company while time passes. Four short steps and you are open.' },
   { k: 'vision', t: 'What is your vision?', sub: () => 'This is what you want the company to be after three years. It sets your first targets.', list: () => Setup.VISIONS },
   { k: 'position', t: 'How will you compete?', sub: () => 'This decides the material, what a pair costs to make and what customers expect.', list: () => C.setup.position },
   { t: 'Cost and price', sub: () => 'What a pair costs you to make, and what you ask for it.', view: () => priceStep() },
@@ -680,7 +754,7 @@ function paintPrice() {
   for (const [k] of MORE) slot('w-n-' + k, pick(k).note + (suits(k, w[k]) ? ' Suits your vision.' : ''));
   for (const id of ['w-pair', 'w-res', 'w-sum']) roll($(id));
 }
-const wizNumbers = d => `${strip([['Cash', num('w-cash', d.b.cash, 'kr')], ['Loan', num('w-loan', d.b.loan, 'kr')], ['Pairs a month', num('w-can', E.capacity(d))]])}
+const wizNumbers = d => `${strip([['Cash', num('w-cash', d.b.cash)], ['Loan', num('w-loan', d.b.loan)], ['Pairs a month', num('w-can', E.capacity(d))]])}
   <p class="mut sm" style="margin-top:10px">The shelves are empty, so you make the first pairs in January. The bank stops at an overdraft of ${kr(E.LEVELS[w.level].overdraft)}.</p>`;
 /* Break-even, in Budget: the player's own count of pairs against today's costs. It starts from what was sold in the last months. */
 function evenSheet() {
@@ -706,7 +780,7 @@ function wizard(dir = 0) {
     : st.view ? st.view() : `<div class="opts" role="radiogroup" aria-label="${st.t}">${st.list().map(x => option(st, x)).join('')}</div><section class="pan" id="w-facts" aria-live="polite">${wizFacts()}</section>`;
   const html = `<div class="wbar" role="img" aria-label="Step ${w.i + 1} of ${STEPS.length}">${STEPS.map((_, i) => `<i class="${i <= w.i ? 'on' : ''}"></i>`).join('')}</div>
     <div class="wstep ${dir > 0 ? 'fwd' : dir < 0 ? 'bwd' : ''}"><div class="top"><h2 id="sheet-title" tabindex="-1">${st.t}</h2><button class="round" data-a="shut" aria-label="Cancel">${ic('x')}</button></div><p class="mut">${st.sub()}</p>${body}</div>
-    <div class="wfoot">${w.i ? `<button class="round" data-a="wgo" data-id="${w.i - 1}" aria-label="Back">${ic('back')}</button>` : ''}<button class="pri" id="w-next" data-a="${end ? 'begin' : 'wgo'}" data-id="${w.i + 1}" ${need ? 'disabled' : ''}>${end ? 'Start in January' : 'Next'}</button></div>`;
+    <div class="wfoot">${w.i ? `<button class="round" data-a="wgo" data-id="${w.i - 1}" aria-label="Back">${ic('back')}</button>` : ''}<button class="pri" id="w-next" data-a="${end ? 'begin' : 'wgo'}" data-id="${w.i + 1}" ${need ? 'disabled' : ''}>${end ? 'Open the company' : 'Next'}</button></div>`;
   const old = dlg.querySelectorAll('.wbar .on').length;
   open(html); sheet.wiz = true; dlg.classList.add('wiz');
   paintPrice();
@@ -718,7 +792,11 @@ function theme() { const d = document.documentElement; if (set.theme === 'auto')
 const A = {
   tab: (id) => { if (busy) return; const same = tab === id; tab = id; draw(!same); scrollTo({ top: 0, behavior: same ? 'smooth' : 'auto' }); },
   check: () => lookForUpdate(), update: () => update(),
-  settings, edit, restart: () => start(), shut, next: shut, close: closeMonth,
+  settings, edit, restart: () => start(), shut, next: shut, result: () => result(), end: () => ending(), clock: () => clockSheet(),
+  play: () => { hideToast(); if (s.clock.run) Clock.pause(s); else Clock.start(s); beat = Date.now(); stamp(); draw(); },
+  speed: () => { if (!s.clock.run) return A.play(); const l = Clock.SPEEDS.map(x => x[0]); set.speed = l[(l.indexOf(speed()[0]) + 1) % l.length]; store.set('manager-settings', set); clockBar(); },
+  skip: () => { sheet.after = null; shut(); const run = s.clock.run; if (!run) Clock.start(s); const x = pass(1 - s.clock.part); if (!run && !x.stop) Clock.pause(s); beat = Date.now(); stamp(); draw(); ended(x); },
+  follow: () => { s.plan.follow = !s.plan.follow; changed(); },
   detail: id => DETAIL[id](),
   why: () => open(`${title('Why cash and profit differ')}${bridgeList(last())}${say(`${E.monthName(last().m)}, year ${E.yearOf(last().m)}. Profit counts sales and costs when they happen. Cash moves when they are paid.`)}`),
   line: k => { const txt = R.textOf(k); if (!s.history.length) return open(`${title(R.nameOf(k))}${say(txt)}`); trend(R.nameOf(k), h => R.valueOf(R.withYear(h, s.history), k), txt, ui.report === 'bs' || k === 'open' || k === 'close' ? 'line' : 'bar'); },
@@ -733,6 +811,7 @@ const A = {
     const g = el.parentNode, b = [...g.children]; g.style.setProperty('--i', b.indexOf(el)); b.forEach(x => x.setAttribute('aria-pressed', x === el));
     if (id === 'theme') { set.theme = v; store.set('manager-settings', set); theme(); } else if (id === 'level') { w.level = v; paintPrice(); }
     else if (id === 'w-sales' || id === 'w-money') { w[id.slice(2)] = v; w.own[id.slice(2)] = true; paintPrice(); }
+    else if (id === 'speed') { set.speed = v; store.set('manager-settings', set); slot('ck-t', speedText()); }
     else if (id === 'mspan') setTimeout(() => { if (sheet?.meet) meetingSheet(v); }, 240);
     else if (id === 'hero') { ui.hero = v; if (s.history.length > 1) drawHero(); else heroText(); }
     else { ui[{ mode: 'budget', org: 'page' }[id] || id] = v; setTimeout(() => draw(), 240); }
@@ -746,7 +825,7 @@ const A = {
   },
   model: (_, __, el) => { s.plan.model = !s.plan.model; el.setAttribute('aria-checked', s.plan.model); changed(); },
   nudge: (key, v) => { s.plan[key] += +v; changed(); },
-  makemax: () => { s.plan.make = E.capacity(s); changed(); $('r-make').value = s.plan.make; paintEdit(); },
+  makemax: () => { s.plan.follow = false; s.plan.make = E.capacity(s); changed(); $('r-make').value = s.plan.make; paintEdit(); },
   wadd: (k, v) => { const d = draft(), [lo, hi] = LIMIT[k]; w.start[k] = Math.max(lo, Math.min(hi, d[k] + +v)); paintPrice(); },
   even: () => evenSheet(),
   usesales: () => { const { online, shops = 0 } = sheet.q, g = budgetNow(), avg = C.season.reduce((a, x) => a + x, 0) / 12; let part = 0; for (let m = g.from; m <= B.last(g); m++) part += C.season[m % 12] / avg; g.plan.sales = Math.round(Setup.at(Setup.calc(s, online, shops), s.plan.price).revenue * part / 1000) * 1000; g.auto = false; ui.undo = null; ui.budget = 'set'; tab = 'budget'; save(); shut(); draw(); },
@@ -761,14 +840,14 @@ const A = {
   meeting: n => meetingSheet(n), toreports: () => { ui.at = null; tab = 'money'; draw(true); scrollTo(0, 0); },
   myvision: () => visionSheet(), rival: id => rivalSheet(id), risk: () => riskSheet(), numbers: () => numbersSheet(), finding: (id, n) => findingSheet(id, n), estimate: () => estimateSheet(), back: () => result(), position: () => positionSheet(), pressure: () => pressureSheet(),
   gomarket: () => { ui.page = 'market'; tab = 'strategy'; draw(true); scrollTo(0, 0); },
-  again: () => againSheet(), hello: () => { shut(); welcome(true); }, enter: () => { enter(); if (s.over) ending(); },
+  again: () => againSheet(), hello: () => { shut(); welcome(true); }, enter: () => { enter(); beat = Date.now(); if (s.over) ending(); else awaySheet(); },
   doagain: () => launch(E.newGame({ name: s.name, owner: s.owner, level: s.level, setup: { vision: s.vision, ...s.setup } })),
   begin: () => launch(E.newGame({ name: w.name.trim() || C.defaultName, owner: w.owner.trim(), level: w.level, setup: setupOf() })),
 };
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && !el.disabled) A[el.dataset.a]?.(el.dataset.id, el.dataset.v, el); });
 document.addEventListener('input', e => {
   const k = e.target.dataset.k;
-  if (k) { const v = +e.target.value; s.plan[k] = k === 'loan' ? v - s.b.loan : v; changed(); }
+  if (k) { const v = +e.target.value; if (k === 'make') s.plan.follow = false; s.plan[k] = k === 'loan' ? v - s.b.loan : v; changed(); }
   const st = e.target.dataset.st, tg = e.target.dataset.tg;
   if (st) { s.strategy[st] = +e.target.value; changed(); }
   if (tg) { s.want[tg] = +e.target.value; save(); paintTarget(); }
@@ -789,7 +868,10 @@ function boot(kept) {
   s = E.upgrade(kept?.s || store.get('manager-game')) || E.newGame(); if (kept?.tab) tab = kept.tab;
   $('gear').innerHTML = ic('gear');
   $('tabs').innerHTML = TABS.map(t => `<button data-a="tab" data-id="${t[0]}">${ic(t[2])}${t[1]}</button>`).join('');
+  const gone = s.clock.run && s.clock.at ? Date.now() - s.clock.at : 0; beat = Date.now();
+  if (gone > 8000 && !s.over && !kept?.w) { const x = pass(gone / Clock.AWAY, true); if (x.closed || x.stop) wasAway = x; stamp(); }
   theme(); draw(true); if (!kept || kept.hi || !s.begun) welcome(true); if (kept?.w) { w = kept.w; wizard(); }
+  if ($('welcome').hidden) awaySheet(); setInterval(tick, 500);
 }
-const hot = window.claude?.hot; hot?.snapshot?.(() => ({ s, tab, w, hi: !$('welcome').hidden }));
+const hot = window.claude?.hot; hot?.snapshot?.(() => (stamp(), { s, tab, w, hi: !$('welcome').hidden }));
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
