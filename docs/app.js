@@ -13,7 +13,7 @@ import * as M from './rivals.js';
 import * as I from './insights.js';
 import * as U from './update.js';
 
-export const VERSION = '0.24.0';
+export const VERSION = '0.25.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -134,7 +134,9 @@ const count2 = (k, v, name) => `<span class="cnt"><button class="round" data-a="
 const adsCost = () => Ads.total(s.plan.ads);
 /* Ad spend: a slider for each channel. Under it is what the channel gave in the last closed month. */
 const perKr = v => (v === null ? '\u2013' : v.toFixed(v < 9.95 ? 1 : 0) + NB + 'kr');
-const adNote = c => { const h = last()?.ads && Ads.sum([last()], c.id); return h?.clicks ? `${E.monthName(last().m)}: ${fmt(h.clicks)} clicks, ${fmt(h.orders)} orders, ${perKr(h.roas)} in sales per krona` : c.note; };
+// Averages are weighed: all sales divided by all spend, so a small month doesn't count as much as a large one
+const adMonths = n => s.history.slice(-n).filter(x => x.ads), adSpan = n => (n === 1 ? E.monthName(last().m) : `Last ${n} months`);
+const adNote = c => { const l = adMonths(3), h = Ads.sum(l, c.id); return h.clicks ? `${adSpan(l.length)}: ${perKr(h.roas)} in sales per krona, ${fmt(h.orders / l.length)} orders a month` : c.note; };
 const AD_TOTAL = 400000;
 const adsWho = () => E.has(s, 'marketing') ? s.plan.adsBy ? 'Moves the money to what sold most for each krona in the last three months' : 'You divide the money yourself' : s.plan.managers.marketing ? 'Starts next month and then divides the budget' : 'You divide the money yourself. A manager can do it from past results';
 const adsBy = () => { const t = n => `<span class="t">${n}<small>${adsWho()}</small></span>`;
@@ -158,7 +160,7 @@ const AREAS = {
   product: { name: 'Product', icon: 'layers', v: () => E.quality(s).name, sub: () => s.model ? `New model ready in ${s.model} ${s.model > 1 ? 'months' : 'month'}` : s.plan.model ? 'New model starts this month' : `${kr(E.materialCost(s))} a pair`, ctl: () => ['quality', 'model'], rows: () => [] },
   sales: { name: 'Sales', icon: 'bag', v: () => kr(s.plan.price), sub: () => `${last() ? `${fmt(last().sold)} pairs sold in ${E.monthName(last().m)}` : 'Nothing sold yet'}${s.plan.promo === 'none' ? '' : `, ${['', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === s.plan.promo)]} now`}`,
     ctl: () => ['price', 'promo', ...(s.plan.place === 'home' ? [] : ['reps'])], rows: () => [['sold', 'Pairs sold', last() ? fmt(last().sold) : '\u2013', last() ? `${fmt(last().online)} online, ${fmt(last().sold - last().online)} to shops` : 'After the first month'], ['customers', 'Customer base', fmt(K.size(s.customers)), last()?.base === undefined ? 'People who may come back' : `${fmt(last().again)} came back in ${E.monthName(last().m)}`]] },
-  marketing: { name: 'Marketing', icon: 'horn', v: () => kr(adsCost()), sub: () => { const h = last()?.ads && Ads.sum([last()]); return h?.clicks ? `${fmt(h.clicks)} clicks and ${fmt(h.orders)} orders in ${E.monthName(last().m)}` : `Reputation ${Math.round(s.brand)} of 100`; }, ctl: () => ['channels'], rows: () => [...(last() ? [['ads', 'Results from the ads', last().ads ? perKr(Ads.sum([last()]).roas) : '\u2013', 'Sales for each krona of ads']] : []), ...(E.has(s, 'marketing') && last() ? [['adtips', 'Your marketing manager\u2019s view', '', tipsNow()[0]?.t || 'Nothing stands out']] : []), ['brand', 'Reputation', Math.round(s.brand), 'Out of 100']] },
+  marketing: { name: 'Marketing', icon: 'horn', v: () => kr(adsCost()), sub: () => { const h = last()?.ads && Ads.sum([last()]); return h?.clicks ? `${fmt(h.clicks)} clicks and ${fmt(h.orders)} orders in ${E.monthName(last().m)}` : `Reputation ${Math.round(s.brand)} of 100`; }, ctl: () => ['channels'], rows: () => [...(last() ? [['ads', 'Results from the ads', perKr(Ads.sum(adMonths(3)).roas), `Sales for each krona of ads${adMonths(3).length > 1 ? `, average of ${adMonths(3).length} months` : ''}`]] : []), ...(E.has(s, 'marketing') && last() ? [['adtips', 'Your marketing manager\u2019s view', '', tipsNow()[0]?.t || 'Nothing stands out']] : []), ['brand', 'Reputation', Math.round(s.brand), 'Out of 100']] },
   management: { name: 'Management', icon: 'people', v: () => `${count(s.plan.managers)} hired`, sub: () => led(s.plan.managers) || 'You run everything yourself', ctl: () => ['managers'], rows: () => [] },
   money: { name: 'Financing', icon: 'bank', v: () => kr(s.b.loan + s.plan.loan), sub: () => `The bank lends up to ${kr(E.loanLimit(s))}`, ctl: () => ['loan'], rows: () => E.has(s, 'cfo') ? [['capital', 'Debt and equity', costNow(), 'What your money costs. Your CFO\u2019s advice']] : [] },
 };
@@ -668,10 +670,20 @@ function tipsSheet() {
     ${say('From the last three closed months. The manager judges by what has worked, and can be wrong when the market changes.')}<h3>Decisions</h3>${links(l)}${linkRows([{ a: 'detail', id: 'ads', icon: 'bars', t: 'Results from the ads', v: '' }])}`);
 }
 /* What the ads gave, month by month. The orders are a part of the pairs sold online, so everything adds up. */
+/* The latest month beside the averages, in total and for each channel. */
+function adAverages() {
+  const all = adMonths(12).length, spans = [1, Math.min(3, all), all].filter((n, i, a) => n && a.indexOf(n) === i); if (spans.length < 2) return '';
+  const sums = id => spans.map(n => [Ads.sum(adMonths(n), id), adMonths(n).length]), dash = (v, f) => (v === null ? '\u2013' : f(v)), one = v => v.toFixed(1);
+  const tr = (name, list, f) => `<tr><th scope="row">${name}</th>${list.map(([t, n]) => `<td>${f(t, n)}</td>`).join('')}</tr>`;
+  const table = T => `<section class="pan inv avg"><table><thead><tr><th scope="col"></th>${spans.map(n => `<th scope="col">${n === 1 ? mlabel(last().m) : `${n} months`}</th>`).join('')}</tr></thead><tbody>${tr('Sales per krona', T, t => dash(t.roas, one)) + tr('Orders a month', T, (t, n) => fmt(t.orders / n)) + tr('Cost per click', T, t => dash(t.cpc, v => one(v) + NB + 'kr')) + tr('Conversion', T, t => dash(t.rate, pctf)) + tr('Spend a month', T, (t, n) => short(t.spend / n))}</tbody></table></section>`;
+  const ran = C.channels.filter(c => c.ctr && adMonths(all).some(x => x.ads.some(y => y.id === c.id && y.spend)));
+  return `<h3>Latest month and averages</h3>${table(sums())}${ran.length > 1 ? ran.map(c => `<h3>${c.name}</h3>${table(sums(c.id))}`).join('') : ''}
+    ${say('An average is all sales from the ads divided by all spend, so a large month counts more than a small one.')}`;
+}
 function adsSheet() {
   const h = s.history.slice(-12).filter(x => x.ads), line = (t, v, sub, c = '') => `<div class="row ${c}"><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="a">${v}</span></div>`;
   const pc = v => (v === null ? '\u2013' : pctf(v));
-  open(`${title('Results from the ads')}${h.length ? `<section class="pan"><p class="mut sm" id="ad-t"></p><p class="val" id="ad-n" style="text-align:left"></p>${h.length > 1 ? '<div class="chart" id="ad-c"></div>' : ''}</section><div id="ad-m" class="flat"></div>
+  open(`${title('Results from the ads')}${h.length ? `<section class="pan"><p class="mut sm" id="ad-t"></p><p class="val" id="ad-n" style="text-align:left"></p>${h.length > 1 ? '<div class="chart" id="ad-c"></div>' : ''}</section>${adAverages()}<div id="ad-m" class="flat"></div>
     <h3>Month by month</h3><section class="pan inv"><table><thead><tr><th scope="col">Month</th><th scope="col">Spend</th><th scope="col">Clicks</th><th scope="col">Orders</th><th scope="col">Per krona</th></tr></thead><tbody>${h.map((x, i) => { const t = Ads.sum([x]); return `<tr data-a="stockm" data-id="${i}"><th scope="row"><button>${mlabel(x.m)}</button></th><td>${short(t.spend)}</td><td>${fmt(t.clicks)}</td><td>${fmt(t.orders)}</td><td>${t.roas === null ? '\u2013' : t.roas.toFixed(1)}</td></tr>`; }).reverse().join('')}</tbody></table></section>` : say('Clicks and orders are counted from the next month you close.')}
     ${say('An order counts as coming from an ad when a new customer clicked it and bought the same month. Ads also make more people know the brand, and that gives orders later without a click. Outdoor and events only work that way.')}<h3>Decisions</h3>${links(['channels', 'price', 'make'])}`);
   if (!h.length) return;
@@ -684,8 +696,9 @@ function adsSheet() {
     dlg.querySelectorAll('.inv tr[data-id]').forEach(e => e.classList.toggle('on', +e.dataset.id === i));
   };
   sheet.month = i => { show(+i); $('ad-t').scrollIntoView({ block: 'center', behavior: calmly() }); };
+  const rest = () => { const l = adMonths(3), t = Ads.sum(l); slot('ad-n', t.roas === null ? '\u2013' : `${t.roas.toFixed(1)}<small>kr</small>`); slot('ad-t', `Sales for each krona of ads (ROAS), ${l.length > 1 ? `average of the last ${l.length} months` : E.monthName(last().m)}`); };
   if (h.length > 1) chart($('ad-c'), { type: 'bar', data: h.map(x => ({ x: mlabel(x.m), y: Ads.sum([x]).roas || 0 })), label: 'Sales for each krona of ads', axis: v => v.toFixed(1), onPick: i => { if (i !== null) show(i); } });
-  show(h.length - 1);
+  show(h.length - 1); rest();
 }
 const calmly = () => matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth';
 const DETAIL = {

@@ -197,3 +197,7 @@ test('the marketing manager divides the budget from past results, gets more from
   s.plan.adsBy = true; s.plan.managers.marketing = false; s = step(s); assert.equal(s.plan.adsBy, false); assert(balances(s.b)); assert(h.ads.length);
   for (const x of Ads.advice(s, String, m => 'm' + m)) assert(x.t && x.sub && !/NaN|undefined/.test(x.t + x.sub));
 });
+test('averages of the ads are weighed by spend, not a mean of the months', () => {
+  const m = (spend, orders) => ({ shelf: 1000, ads: [{ id: 'social', spend, views: 0, clicks: spend / 10, orders }] }), t = Ads.sum([m(10000, 40), m(90000, 90)]);
+  assert.equal(t.roas, 1.3); assert.equal(t.cpc, 10); assert.equal(t.rate, 1.3);
+});
