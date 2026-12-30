@@ -4,9 +4,10 @@ import { COMPANY as C } from './company.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
 import * as Setup from './setup.js';
+import * as K from './customers.js';
 import * as M from './rivals.js';
 
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 export const TAX = 0.206;
 export const OVERDRAFT_RATE = 0.18;
 export const RUN_MONTHS = 36;
@@ -56,7 +57,7 @@ export function newGame({ name = C.defaultName, owner = '', level = 'normal', se
     offer: null, accepted: false, news: null, history: [],
     stockLabour: 0, // the part of the stock value that is staff time, the rest is material
     want: { ...B.OWNERS[level], ...S.TARGETS[level] }, budgets: {}, reviews: [],
-    owner, strategy: { ...S.START }, sat: 60, lastYear: 0, paidOut: 0, rivals: M.newMarket(seed),
+    owner, strategy: { ...S.START }, sat: 60, customers: K.none(), lastYear: 0, paidOut: 0, rivals: M.newMarket(seed),
   };
   Setup.apply(s, setup);
   s.held = { price: s.plan.price, quality: s.plan.quality, until: 0 }; // price and material, fixed until this month
@@ -94,6 +95,7 @@ export function upgrade(s) {
     for (const b of Object.values(s.budgets)) if (b.plan.wear === undefined) { b.plan.wear = Math.min(b.plan.lines, wear); b.plan.lines -= b.plan.wear; }
     s.v = 10;
   }
+  if (s?.v === 10) { s.customers = K.fromHistory(s.history); s.v = 11; } // 0.19: nobody counted the customers
   return s?.v === SAVE_VERSION ? s : null;
 }
 /** Results per level. The three levels are the same in the reports and in the budget. */
@@ -168,14 +170,17 @@ export function valuation(s) {
 /** Demand for the coming month before any random variation. alone leaves out what the competitors take. */
 export function demand(s, alone = false) {
   const q = quality(s), p = promo(s), L = LEVELS[s.level];
-  const month = C.season[s.month % 12] * s.market.factor * s.fresh * L.demand * (s.scale || 1) * q.reach * (alone ? 1 : M.pressure(s).factor);
+  const others = alone ? 1 : M.pressure(s).factor, mood = C.season[s.month % 12] * s.market.factor * s.fresh;
+  const month = mood * L.demand * (s.scale || 1) * q.reach * others;
   const worth = q.ref * (0.86 + s.brand / 360);
   const ch = C.channels.filter(c => s.plan.channels.includes(c.id));
   const aware = clamp(s.awareness + ch.reduce((a, c) => a + c.aware, 0) * (1 - s.awareness / 100), 0, 100);
-  const feel = 0.45 + s.brand / 95, loyal = 1 + (s.sat - 60) / 100 * 0.5;
-  const online = 760 * Math.pow(aware / 50, 0.9) * feel * loyal * month * p.lift * Math.exp(-2.5 * (shelfPrice(s) / worth - 1));
+  const feel = 0.45 + s.brand / 95, dear = shelfPrice(s) / worth - 1;
+  // New customers have to know the brand. Those who come back care less about the price and about what others do
+  const fresh = r(760 * C.customers.fresh * Math.pow(aware / 50, 0.9) * feel * month * p.lift * Math.exp(-2.5 * dear));
+  const again = r(Math.min(s.customers.ready, K.returning(s.customers) * mood * Math.sqrt(others) * p.lift * Math.exp(-1.2 * dear)));
   const wholesale = S.choice(s, 'terms').lift * (has(s, 'sales') ? manager('sales').lift : 1) * s.retailers * 26 * feel * (0.7 + aware / 170) * month * Math.exp(-2.1 * (s.plan.price / worth - 1));
-  return { online: r(online), wholesale: r(wholesale), aware, worth };
+  return { online: fresh + again, fresh, again, wholesale: r(wholesale), aware, worth };
 }
 
 /** How the price feels to customers, in points. Zero is what they expect to pay. */
@@ -297,6 +302,7 @@ export function step(old, { noise = true } = {}) {
   const sellable = s.units;
   const bulkSold = bulk ? Math.min(bulk.units, s.units) : 0; s.units -= bulkSold;
   const online = Math.min(want.online, s.units); s.units -= online;
+  const wantAgain = Math.min(want.online, r(d.online ? want.online * d.again / d.online : 0)), again = Math.min(wantAgain, online); // regulars are served first
   const wholesale = Math.min(want.wholesale, s.units); s.units -= wholesale;
   const sold = bulkSold + online + wholesale;
   const missed = want.online + want.wholesale - online - wholesale;
@@ -358,6 +364,8 @@ export function step(old, { noise = true } = {}) {
   const parts = S.satisfactionParts(s, fair, missed / Math.max(1, sold + missed));
   s.sat = clamp(s.sat + (S.satisfactionPull(s, fair, missed / Math.max(1, sold + missed)) - s.sat) * 0.25, 0, 100);
   s.brand = clamp(s.brand + (s.sat - 60) * 0.02, 5, 100);
+  const crowd = K.pass(s.customers, { fresh: online - again, again, refused: wantAgain - again, sat: s.sat }), had = K.size(s.customers);
+  s.customers = crowd.base;
   s.awareness = clamp(d.aware * 0.85, 5, 100);
   const was = s.fresh; s.fresh = Math.max(0.6, s.fresh - 0.012);
   if (s.model && --s.model === 0) { s.fresh = 1.12; if (s.held) s.held.until = 0; notes.push('The new model is ready and goes on sale next month, so you can set a new price'); }
@@ -370,7 +378,7 @@ export function step(old, { noise = true } = {}) {
   const share = made / Math.max(1, capacity(s));
   s.history.push({
     m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made, missed, units: s.units, use: share,
-    place: s.place, price: plan.price, brand: r(s.brand), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
+    place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
     fair: r(fair * 10) / 10, parts, promo: plan.promo, quality: plan.quality, fresh: was,
   });
   s.history[s.history.length - 1].value = valuation(s);

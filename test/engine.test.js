@@ -1,3 +1,4 @@
+import * as Kn from '../docs/customers.js';
 import test from 'node:test';import assert from 'node:assert';
 import {newGame,step,balances,bridge,forecast,CF,PL} from '../docs/engine.js';import {bots,play} from './bots.mjs';
 test('books balance and cash explains itself in every month, for every way of playing',()=>{
@@ -117,4 +118,13 @@ test('EBITDA, EBIT and EBT add up in every month, and a company from before them
   });
   for (const y in s.budgets) { const a = old.budgets[y].plan, b = s.budgets[y].plan; assert.equal(b.lines + b.wear, a.lines); assert(b.wear > 0); assert(Number.isFinite(B.total(s.budgets[y]).ebitda)); }
   assert(En.balances(step(s).history.at(-1).b));
+});
+test('happy customers return and unhappy ones leave, and every buyer is counted once', () => {
+  const run = st => { let s = newGame({ seed: 3, setup: { place: 'factory', position: 'value' } }); s.b.cash += 9e6; s.b.capital += 9e6; for (let i = 0; i < 24; i++) { Object.assign(s.strategy, st); s.plan.workers = 3; s.plan.make = 750; const had = Kn.size(s.customers); s = step(s); const h = s.history.at(-1); assert.equal(h.base, had + h.online - h.again - h.lost); assert(h.again <= h.online && h.again >= 0 && h.lost >= 0); } return s; };
+  const good = run({ delivery: 'express', service: 'personal' }), bad = run({ delivery: 'slow', service: 'self' });
+  assert(good.customers.ready > bad.customers.ready * 1.3); assert(good.history.at(-1).again > bad.history.at(-1).again * 1.3); assert.equal(good.history[0].again, 0);
+});
+test('a company from before customers were counted gets a base from its own history', () => {
+  const old = JSON.parse(readFileSync(new URL('./save-0.17.json', import.meta.url))), s = En.upgrade(structuredClone(old)), all = old.history.reduce((a, h) => a + h.online, 0);
+  assert(Kn.size(s.customers) > 100 && Kn.size(s.customers) < all); assert(step(s).history.at(-1).again > 0);
 });

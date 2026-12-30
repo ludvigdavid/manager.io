@@ -62,6 +62,10 @@ export function findings(s, n = 1) {
     const best = { 'Delivery time': 24, 'Customer service': 22, 'Quality of the shoes': 14, 'Price compared with what feels fair': 5, 'Orders not delivered': 0 }, p = h.parts.filter(x => x[0] in best).sort((a, b) => (a[1] - best[a[0]]) - (b[1] - best[b[0]]));
     add('sat', 14000 + (s.want.satisfaction - h.sat) * 400, 'Customers are less satisfied than you want', `Satisfaction is ${r(h.sat)} and your target is ${s.want.satisfaction}. ${p[0][0]} held it back most. Unhappy customers don\u2019t come back, so each new order has to be bought with marketing.`, h.parts.map(x => [x[0], (x[1] > 0 ? '+' : '') + E.fmt(x[1])]), ['delivery', 'service', 'quality', 'price']);
   }
+  const known = list.filter(x => x.base !== undefined), won = known.reduce((a, x) => a + x.online - x.again, 0), again = known.reduce((a, x) => a + x.again, 0), lost = known.reduce((a, x) => a + x.lost, 0);
+  if (lost > won && lost > 20) add('leaving', (lost - won) * Math.max(0, left) * 0.3 + 8000, 'You lose more customers than you win', `${E.fmt(lost)} customers left and ${E.fmt(won)} new ones came. Those who leave no longer buy, so later months get fewer orders unless marketing replaces them.`, [['New customers', E.fmt(won)], ['Returning customers', E.fmt(again)], ['Lost customers', E.fmt(lost)], ['Customer base', E.fmt(h.base)], ['Satisfaction', r(h.sat)]], ['delivery', 'service', 'quality', 'make']);
+  const each1 = won ? -known.reduce((a, x) => a + x.pl.marketing, 0) / won : 0;
+  if (left > 0 && each1 > left && !out.some(x => x.id === 'ads')) add('cac', Math.min(ads, 60000) * 0.3, 'A new customer costs more than a pair leaves', `Marketing cost ${kr(each1)} for each new customer, and a pair left ${kr(left)}. It only pays if they come back.`, [['Marketing for each new customer', kr(each1)], ['Left per pair', kr(left)], ['Returning customers', E.fmt(again)]], ['channels', 'delivery', 'service', 'price']);
   const lead = E.managerCost(s.managers);
   if (lead && rev && lead * list.length > rev * 0.12) add('managers', lead * list.length * 0.25, 'Managers cost a lot for a company this size', `The managers you have now cost ${kr(lead)} a month, against sales of ${kr(per(rev))}${each}. A manager pays off when the gain is spread over many pairs, shops or loans.`, [['Managers a month', kr(lead)], ['Sales' + each, kr(per(rev))], ['Share of sales', pct(lead * list.length / rev * 100)]], ['managers', 'workers', 'reps']);
   const interest = -sum('interest'), before = pre + interest;
@@ -92,6 +96,8 @@ export function works(s, n = 1) {
   if (want && missed <= want * 0.02) out.push(['Customers got their shoes', `${pct((want - missed) / want * 100)} of the orders were delivered.`]);
   const on = list.every(y => y.m < 12) ? list.reduce((a, y) => a + (B.expected(s, y.m) || 0), 0) : 0;
   if (on && want >= on * 0.95) out.push([want > on * 1.15 ? 'More orders than you counted on' : 'Your sales estimate held', `You counted on ${pairs(on)} and ${E.fmt(want)} were ordered.`]);
+  const known = list.filter(y => y.base !== undefined), on2 = known.reduce((a, y) => a + y.online, 0), again = known.reduce((a, y) => a + y.again, 0);
+  if (on2 && again >= on2 * 0.25) out.push(['Customers come back', `${pct(again / on2 * 100)} of the pairs sold online went to returning customers, who buy without marketing.`]);
   if (h.sat >= s.want.satisfaction) out.push(['Satisfied customers', `Satisfaction is ${r(h.sat)}, and your target is ${s.want.satisfaction}.`]);
   return out;
 }

@@ -48,6 +48,9 @@ export const COMPANY = {
     { id: 'store', icon: 'box', name: 'Small warehouse', rent: 14000, admin: 10000, room: 800, bank: 0.3, loan: 150000, note: 'Room for 800 pairs a month and for people in sales and management' },
     { id: 'factory', icon: 'factory', name: 'Own production', rent: 40000, admin: 35000, bank: 1, loan: 400000, note: 'You make the shoes yourself, with your own lines and staff' },
   ],
+  // Customers who come back. back: share of the waiting ones who order in an ordinary month. rest: months before anyone needs a new pair.
+  // leave: share who go elsewhere each month at a satisfaction of 60, how much one point changes it, and the share of those turned away by an empty shelf.
+  customers: { fresh: 0.86, back: 0.04, rest: 3, leave: { at60: 0.1, point: 0.002, least: 0.03, most: 0.2, refused: 0.6 } },
   move: 20000, // to a small warehouse
   collection: 30000, // a new model picked from the supplier's collection, instead of model.cost
   home: { cash: { easy: 80000, normal: 40000, hard: 25000 }, awareness: 3, brand: -7 }, // the start from home

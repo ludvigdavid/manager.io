@@ -1,5 +1,6 @@
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as K from './customers.js';
 import { esc, ic, ck, seg, chart, short, num, roll, setNum, formats } from './parts.js';
 import * as R from './reports.js';
 import * as B from './budget.js';
@@ -9,7 +10,7 @@ import * as M from './rivals.js';
 import * as I from './insights.js';
 import * as U from './update.js';
 
-export const VERSION = '0.19.0';
+export const VERSION = '0.20.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -123,7 +124,7 @@ const AREAS = {
     ctl: () => ['make', ...(s.plan.place === 'factory' ? ['workers', 'lines'] : []), ...(buys() ? ['place'] : [])], rows: () => [['units', 'In stock', fmt(s.units), `Worth ${kr(s.b.inventory)}`], ['use', buys() ? 'Ordered last month' : 'Made last month', last() ? fmt(last().made) : '\u2013', last() ? `In ${E.monthName(last().m)}` : 'After the first month']] },
   product: { name: 'Product', icon: 'layers', v: () => E.quality(s).name, sub: () => s.model ? `New model ready in ${s.model} ${s.model > 1 ? 'months' : 'month'}` : s.plan.model ? 'New model starts this month' : `${kr(E.materialCost(s))} a pair`, ctl: () => ['quality', 'model'], rows: () => [] },
   sales: { name: 'Sales', icon: 'bag', v: () => kr(s.plan.price), sub: () => `${last() ? `${fmt(last().sold)} pairs sold in ${E.monthName(last().m)}` : 'Nothing sold yet'}${s.plan.promo === 'none' ? '' : `, ${['', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === s.plan.promo)]} now`}`,
-    ctl: () => ['price', 'promo', ...(s.plan.place === 'home' ? [] : ['reps'])], rows: () => [['sold', 'Pairs sold', last() ? fmt(last().sold) : '\u2013', last() ? `${fmt(last().online)} online, ${fmt(last().sold - last().online)} to shops` : 'After the first month']] },
+    ctl: () => ['price', 'promo', ...(s.plan.place === 'home' ? [] : ['reps'])], rows: () => [['sold', 'Pairs sold', last() ? fmt(last().sold) : '\u2013', last() ? `${fmt(last().online)} online, ${fmt(last().sold - last().online)} to shops` : 'After the first month'], ['customers', 'Customer base', fmt(K.size(s.customers)), last()?.base === undefined ? 'People who may come back' : `${fmt(last().again)} came back in ${E.monthName(last().m)}`]] },
   marketing: { name: 'Marketing', icon: 'horn', v: () => kr(adsCost()), sub: () => `Reputation ${Math.round(s.brand)} of 100`, ctl: () => ['channels'], rows: () => [['brand', 'Reputation', Math.round(s.brand), 'Out of 100']] },
   management: { name: 'Management', icon: 'people', v: () => `${count(s.plan.managers)} hired`, sub: () => led(s.plan.managers) || 'You run everything yourself', ctl: () => ['managers'], rows: () => [] },
   money: { name: 'Financing', icon: 'bank', v: () => kr(s.b.loan + s.plan.loan), sub: () => `The bank lends up to ${kr(E.loanLimit(s))}`, ctl: () => ['loan'], rows: () => [] },
@@ -310,7 +311,7 @@ const limitText = () => `The bank lends up to ${kr(E.loanCaps(s).bank)}, based o
 const solidityText = () => `Everything you owe counts as debt: loans ${kr(s.b.loan)}, supplier bills ${kr(s.b.payables)} and tax ${kr(s.b.taxDebt)}. ${limitText()}`;
 const AIMS = {
   solidity: { name: 'Solidity', icon: 'shield', max: 100, note: 'Your own money as a share of everything the company owns. High solidity means low interest and a company that survives bad months. Low solidity means you grow with borrowed money.' },
-  satisfaction: { name: 'Customer satisfaction', icon: 'chat', max: 100, points: true, note: 'Happy customers buy again and tell others, so it raises online demand and, slowly, your reputation.' },
+  satisfaction: { name: 'Customer satisfaction', icon: 'chat', max: 100, points: true, note: 'Happy customers come back and buy again without marketing. Unhappy ones leave, and you notice it months later. It also moves your reputation, slowly.' },
   delivered: { name: 'Orders delivered', icon: 'truck', max: 100, note: 'Share of orders you could deliver from stock. The rest are lost sales, and they make customers less satisfied.' },
 };
 // The three strategic targets right now. Delivered orders are counted from January.
@@ -376,7 +377,7 @@ function targetSheet(id) {
   const y = AIMS[id], h = s.history.slice(-12), of = { solidity: x => E.solidity(x.b), satisfaction: x => x.sat, delivered: x => S.delivered([x]) }[id];
   const line = (t, v) => `<div class="row"><span class="t">${t}</span><span class="a">${v}</span></div>`;
   const body = id === 'solidity' ? `<h3>What it means now</h3><section class="pan list">${line('Equity', kr(E.equity(s)))}${line('Total assets', kr(s.b.cash + s.b.receivables + s.b.inventory + s.b.equipment))}${line('Interest the bank asks for', pctf(E.rate(s) * 100))}</section>${say(solidityText())}<h3>What moves it</h3>${links(['loan', 'dividend', 'budget'])}`
-    : id === 'satisfaction' ? `${last()?.parts ? `<h3>What customers in ${E.monthName(last().m)} thought</h3><section class="pan list">${last().parts.map(x => line(x[0], signed(x[1]))).join('')}<div class="row sum"><span class="t">That month\u2019s customers</span><span class="a">${Math.max(0, Math.min(100, last().parts.reduce((a, x) => a + x[1], 0)))}</span></div></section><p class="mut sm" style="padding-inline:16px">Your satisfaction is the opinion of all customers, so one month only changes it a little.</p>` : ''}<h3>What moves it</h3>${links(['delivery', 'service', 'quality', 'price'])}`
+    : id === 'satisfaction' ? `${last()?.parts ? `<h3>What customers in ${E.monthName(last().m)} thought</h3><section class="pan list">${last().parts.map(x => line(x[0], signed(x[1]))).join('')}<div class="row sum"><span class="t">That month\u2019s customers</span><span class="a">${Math.max(0, Math.min(100, last().parts.reduce((a, x) => a + x[1], 0)))}</span></div></section><p class="mut sm" style="padding-inline:16px">Your satisfaction is the opinion of all customers, so one month only changes it a little.</p>` : ''}<section class="pan list icons">${row({ a: 'detail', id: 'customers', icon: 'people', t: 'Customers', sub: 'New, returning and lost', v: fmt(K.size(s.customers)) })}</section><h3>What moves it</h3>${links(['delivery', 'service', 'quality', 'price'])}`
       : `<h3>What moves it</h3>${links(['make', 'workers', 'lines'])}`;
   open(`${title(y.name)}<section class="pan"><p class="mut sm">Your target</p><p class="val" id="val"></p><input type="range" id="t-${id}" data-tg="${id}" aria-label="Target" min="0" max="${y.max}" step="1" value="${s.want[id]}"><div class="ends"><span>None</span><span>${y.max}${y.points ? '' : '%'}</span></div></section>
     <section class="pan" id="t-bar"></section><p class="mut sm" style="padding-inline:16px">${y.note}</p>
@@ -559,7 +560,21 @@ const trend = (name, of, note, type = 'bar', more) => {
   const at = i => { const x = h[i ?? h.length - 1]; slot('tr-n', fmt(of(x))); slot('tr-t', `${E.monthName(x.m)}, year ${E.yearOf(x.m)}`); };
   if (h.length > 1) chart($('tr-c'), { type, data: h.map(x => ({ x: mlabel(x.m), y: of(x) })), label: name, onPick: at }); else if (h.length) at();
 };
+/* Who bought online, who came back and who left. Only closed months. */
+function customerSheet() {
+  const h = s.history.slice(-12).filter(x => x.base !== undefined), l = h[h.length - 1], line = (t, v, sub) => `<div class="row"><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="a">${v}</span></div>`;
+  const cost = list => { const ads = -list.reduce((a, x) => a + x.pl.marketing, 0), won = list.reduce((a, x) => a + x.online - x.again, 0); return won ? kr(ads / won) : '\u2013'; };
+  const left = l?.online ? l.pl.online / l.online + (l.pl.material + l.pl.making) / l.sold + l.pl.shipping / l.online : null;
+  open(`${title('Customers')}<section class="pan"><p class="mut sm" id="cu-t">Customer base</p><p class="val" id="cu-n" style="text-align:left">${fmt(K.size(s.customers))}</p><div class="chart" id="cu-c"></div></section>
+    ${say('People who have bought in your online shop and may come back. The happier they are, the longer they stay. Customers of the shops belong to the shops, so they are not counted.')}
+    ${l ? `<h3>In ${E.monthName(l.m)}</h3><section class="pan list">${line('New customers', fmt(l.online - l.again), 'Bought from you for the first time')}${line('Returning customers', fmt(l.again), l.online ? `${pctf(share(l.again, l.online))} of the pairs sold online` : '')}${line('Lost customers', fmt(l.lost), 'Went elsewhere, or met an empty shelf')}${line('Customer satisfaction', `${Math.round(l.sat)} of 100`)}</section>
+    <h3>What a new customer costs</h3><section class="pan list">${line(`In ${E.monthName(l.m)}`, cost([l]), 'Marketing divided by new customers')}${h.length > 1 ? line(`Last ${h.length} months`, cost(h)) : ''}${left === null ? '' : line('Left on a pair sold online', kr(left), `In ${E.monthName(l.m)}, after ${buys() ? 'the supplier' : 'material, production staff'} and delivery`)}</section>
+    ${say('Those who come back buy without marketing. So a new customer can be worth more than the first pair leaves, if they return.')}` : s.history.length ? say('New, returning and lost customers are counted from the next month you close. The base so far is worked out from what you have sold online.') : ''}
+    <h3>What makes them stay</h3>${links(['delivery', 'service', 'quality', 'price', 'make'])}`);
+  if (h.length > 1) chart($('cu-c'), { type: 'line', data: h.map(x => ({ x: mlabel(x.m), y: x.base })), label: 'Customer base', axis: v => fmt(v), onPick: i => { const x = h[i ?? h.length - 1]; slot('cu-n', fmt(x.base)); slot('cu-t', `Customer base, end of ${E.monthName(x.m)}`); } });
+}
 const DETAIL = {
+  customers: () => customerSheet(),
   sold: () => trend('Pairs sold', h => h.sold, 'Online customers are served first, then shops. If stock runs out, sales are lost.'),
   units: () => trend('Pairs in stock', h => h.units, 'Stock ties up cash, but empty shelves lose sales and reputation.'),
   use: () => trend(buys() ? 'Pairs ordered' : 'Pairs made', h => h.made, buys() ? `There is room for ${fmt(E.capacity(s))} pairs a month where you are now.` : `You can make ${fmt(E.capacity(s))} pairs a month, set by whichever is lower: ${s.lines} ${s.lines > 1 ? 'lines' : 'line'} (${fmt(s.lines * C.line.capacity)}) or ${s.workers} staff (${fmt(s.workers * E.output(s))}).`, 'bar', ['workers', 'lines', 'make']),
@@ -583,7 +598,7 @@ function result() {
   const line = (t, v, sub) => `<div class="row"><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="a">${v}</span></div>`;
   open(`${title(E.monthName(h.m) + ' result', false)}
    <section class="pan"><p class="mut sm">Net profit</p><p class="val ${h.pl.net < 0 ? 'neg' : ''}" style="text-align:left" id="count"></p></section>
-   <section class="pan list">${line('Pairs sold', fmt(h.sold), h.missed > 0 ? `${fmt(h.missed)} more were wanted` : 'Everyone got their shoes')}${B.expected(s, h.m) === null ? '' : `<button class="row" data-a="estimate"><span class="t">Your estimate<small>${fmt(h.want)} were ordered</small></span><span class="a">${fmt(B.expected(s, h.m))}</span>${ic('go', 'go')}</button>`}${line('Revenue', kr(h.pl.revenue))}${line('Change in cash', signed(dc) + NB + 'kr', why && Math.abs(dc - h.pl.net) > 5000 ? R.because(why) : '')}${line('Cash now', kr(h.b.cash))}${h.b.payables && h.place && h.place !== 'factory' ? line('Invoice from the supplier', kr(h.b.payables), `For ${fmt(h.made)} pairs, paid in ${E.monthName(h.m + 1)}`) : ''}</section>
+   <section class="pan list">${line('Pairs sold', fmt(h.sold), h.missed > 0 ? `${fmt(h.missed)} more were wanted` : 'Everyone got their shoes')}${B.expected(s, h.m) === null ? '' : `<button class="row" data-a="estimate"><span class="t">Your estimate<small>${fmt(h.want)} were ordered</small></span><span class="a">${fmt(B.expected(s, h.m))}</span>${ic('go', 'go')}</button>`}${h.again ? line('Returning customers', fmt(h.again), `Of ${fmt(h.online)} pairs sold online`) : ''}${line('Revenue', kr(h.pl.revenue))}${line('Change in cash', signed(dc) + NB + 'kr', why && Math.abs(dc - h.pl.net) > 5000 ? R.because(why) : '')}${line('Cash now', kr(h.b.cash))}${h.b.payables && h.place && h.place !== 'factory' ? line('Invoice from the supplier', kr(h.b.payables), `For ${fmt(h.made)} pairs, paid in ${E.monthName(h.m + 1)}`) : ''}</section>
    ${verdict(h)}
    ${h.notes.length ? say(h.notes.join('. ') + '.') : ''}
    <button class="pri" data-a="next">${s.over ? 'Continue' : 'Start ' + E.monthName(s.month)}</button>${E.has(s, 'cfo') && !s.over ? '<button class="sec" data-a="meeting" data-id="1">Call the monthly meeting</button>' : ''}`, () => { scrollTo(0, 0); if (s.over) ending(); else if (s.month % 12 === 0) yearReview(); });

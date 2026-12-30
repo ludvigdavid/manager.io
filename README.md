@@ -10,6 +10,7 @@ A business simulation for the phone. You run a small sneaker company one month a
 | `docs/strategy.js` | Targets for solidity, satisfaction and delivery, and the choices behind them |
 | `docs/company.js` places | From home, a small warehouse or own production: rent, room and how much the bank allows |
 | `docs/setup.js` | Visions with their three-year aims, and how the choices in the setup wizard change the start |
+| `docs/customers.js` | The customer base: who may come back, who does and who leaves |
 | `docs/rivals.js` | The competitors: how they sell, decide and make mistakes, and how they affect your orders |
 | `docs/insights.js` | What is and is not working after a closed month, with the reason and the figures. Never looks ahead |
 | `docs/reports.js` | Rows and explanations for the three reports |
