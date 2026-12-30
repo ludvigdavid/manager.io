@@ -9,6 +9,7 @@ A business simulation for the phone. You run a small sneaker company one month a
 | `docs/budget.js` | Budget and required margins in three levels (sales, production and delivery, overhead and financing), then tax and net profit |
 | `docs/proposal.js` | The budget the CFO proposes, what each line builds on, and what a no leads to |
 | `docs/delta.js` | How a figure changed, in percent or in kronor |
+| `docs/people.js` | The managers as people: style, experience, candidates and notice |
 | `docs/pay.js`, `docs/bonus.js` | Yearly pay review and what follows it, and bonuses by results |
 | `docs/cash.js` | How much cash is spare, and what it could do instead |
 | `docs/strategy.js` | Targets for solidity, satisfaction and delivery, and the choices behind them |

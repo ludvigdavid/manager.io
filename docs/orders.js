@@ -1,5 +1,6 @@
 // When the owner loses patience: each employed manager carries out what they suggested in the meeting, within their own area, and reports back at the next one.
 // They act on closed months like everyone else, so they can be wrong. Works on the state it is given; no page code.
+import * as P from './people.js';
 import * as S from './strategy.js';
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
@@ -33,7 +34,25 @@ const bills = s => I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equip
 /** Lets every manager act. Returns what was done; s.orders keeps it for the next meeting. */
 export function mad(s) {
   if (s.orders?.m === s.month || !s.history.length) return s.orders || null;
-  const list = Meet.agenda(s, 1), h = s.history[s.history.length - 1], done = [], held = [], notes = [], has = id => E.has(s, id), boss = has('cfo');
+  const x = act(s, null); s.mad = (s.mad || 0) + 1;
+  if (s.orders && s.orders.told === s.month) s.reported = s.orders;
+  return s.orders = { ...x, n: s.mad };
+}
+/** Free rein: the managers who have it carry out their own suggestions as a new month begins, within the limit. Once a month. */
+export function rein(s) {
+  const free = s.people?.rein || {}, ids = C.managers.map(x => x.id).filter(id => E.has(s, id) && s.plan.managers[id] && free[id] !== undefined);
+  if (!ids.length || !s.history.length || s.over || s.auto?.m === s.month) return null;
+  return s.auto = act(s, ids);
+}
+/** One decision goes back to what it was, and the manager leaves it alone for three months. */
+export function back(s, i) {
+  const x = s.auto?.m === s.month && s.auto.done[i]; if (!x) return;
+  if (KEYS[x.key].get(s) === x.to) { if (x.key === 'ads') { s.plan.ads = s.auto.keep.ads; s.plan.adTotal = s.auto.keep.total; } else KEYS[x.key].put(s, x.from); if (x.key === 'follow') s.plan.make = s.auto.keep.make; }
+  const p = P.get(s, x.who); if (p) p.rest[x.key] = s.month + 3; x.back = true; E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s);
+}
+/** What the managers in only do, or all of them. Changes the plan and returns what was done, stopped and said. */
+function act(s, only) {
+  const list = Meet.agenda(s, 1).filter(x => !only || only.includes(x.id)), h = s.history[s.history.length - 1], done = [], held = [], notes = [], has = id => E.has(s, id) && (!only || only.includes(id)), boss = E.has(s, 'cfo'), bold = P.style(s, 'sales');
   const keep = { ads: structuredClone(s.plan.ads), total: s.plan.adTotal, make: s.plan.make };
   const said = (who, ...ids) => list.some(x => x.id === who && (x.bad.some(b => ids.includes(b.id)) || x.heard.some(v => ids.some(k => v.id === `${who}-${k}` || v.id.startsWith(`${who}-${k}-`)))));
   // What is left when this month's bills are paid, with what the bank still lends. The CFO wants a month of fixed costs on top
@@ -41,13 +60,18 @@ export function mad(s) {
   let spent = 0;
   const set = (who, key, to, why, cost = 0) => {
     const k = KEYS[key], from = k.get(s); if (to === undefined || to === from || done.some(x => x.key === key)) return;
+    if (only) {
+      const max = s.people.rein[who]; if (P.get(s, who)?.rest?.[key] > s.month) return;
+      if (key === 'ads') { to = Math.min(to, max); if (to === from) return; }
+      else if (cost > max) { held.push({ who, key, to, why: `It costs ${kr(cost)}, and you allow ${kr(max)}.` }); return; }
+    }
     if (cost > 0 && boss && who !== 'cfo' && free() < cost) { held.push({ who, key, to, why: `The CFO said no. It costs ${kr(cost)}${['workers', 'reps', 'service', 'ads'].includes(key) ? ' over three months' : ['lines', 'place'].includes(key) ? ' with the first three months' : ''}, and the account can\u2019t carry that.` }); return; }
     k.put(s, to); E.cleanPlan(s); const now = k.get(s); if (now === from) return;
     spent += Math.max(0, cost); done.push({ who, key, from, to: now, why });
   };
   const wage = n => n * 3;
 
-  if (boss) {
+  if (has('cfo')) {
     const need = due() + bills(s) - s.b.cash, room = E.loanLimit(s) - s.b.loan, a = Cap.advice(s);
     if (said('cfo', 'over', 'due', 'cash', 'overdraft')) {
       if (s.strategy.dividend) set('cfo', 'dividend', 0, 'The company needs the money more than you do right now.');
@@ -84,7 +108,7 @@ export function mad(s) {
     const near = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality), avg = near.length ? near.reduce((a, v) => a + M.shelf(v), 0) / near.length : 0, step = v => r(v / C.price.step) * C.price.step, dear = said('sales', 'price', 'dear'), cheap = said('sales', 'cheap');
     if (dear || cheap) {
       if (E.locked(s)) notes.push(['sales', `I would change the price, but the price list holds until ${E.monthName(s.held.until)}.`]);
-      else set('sales', 'price', step(dear ? Math.max(s.plan.price * 0.85, Math.min(s.plan.price * 0.93, avg ? avg * 1.08 : Infinity)) : Math.min(s.plan.price * 1.12, avg * 0.95)), dear ? 'We are too dear for the reputation we have.' : 'We are cheaper than the others and still sell out.');
+      else set('sales', 'price', step(dear ? Math.max(s.plan.price * 0.85, Math.min(s.plan.price * (0.93 - 0.04 * bold), avg ? avg * 1.08 : Infinity)) : Math.min(s.plan.price * (1.12 + 0.07 * bold), avg * 0.95)), dear ? 'We are too dear for the reputation we have.' : 'We are cheaper than the others and still sell out.');
     }
     if (said('sales', 'model', 'old') && !s.model) set('sales', 'model', true, `Ready in ${C.model.months} months.`, E.modelCost(s));
     if (said('sales', 'sat')) {
@@ -100,9 +124,8 @@ export function mad(s) {
   const seller = has('marketing') ? 'marketing' : has('sales') ? 'sales' : null;
   if (seller && said('production', 'stock', 'pile') && s.plan.promo === 'none') set(seller, 'promo', 'members', 'It moves some of the shoes that stand on the shelves.');
   if (s.plan.follow) s.plan.make = E.followed(s);
-  E.cleanPlan(s); s.mad = (s.mad || 0) + 1;
-  if (s.orders && s.orders.told === s.month) s.reported = s.orders;
-  return s.orders = { m: s.month, n: s.mad, by: list.map(x => ({ id: x.id, name: x.name, icon: x.icon })), done, held, notes, keep };
+  E.cleanPlan(s);
+  return { m: s.month, by: list.map(x => ({ id: x.id, name: x.name, icon: x.icon })), done, held, notes, keep };
 }
 
 /** Takes everything back that still is as the managers left it. */
@@ -112,7 +135,12 @@ export function undo(s) {
   o.undone = true; o.done = []; E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s);
 }
 /** Just before the month closes: what the player changed after the managers did. */
-export function settle(s) { if (s.orders?.m === s.month) for (const x of s.orders.done) { const v = KEYS[x.key].get(s); if (v !== x.to) x.now = v; } }
+export function settle(s) {
+  if (s.orders?.m === s.month && !s.orders.undone) for (const w of s.orders.by) P.scold(s, w.id); // taking it all back is an apology
+  if (s.orders?.m === s.month) for (const x of s.orders.done) { const v = KEYS[x.key].get(s); if (v !== x.to) x.now = v; }
+  // What each one decided and the player let stand goes on their own record
+  for (const o of [s.auto, s.orders]) if (o?.m === s.month) for (const x of o.done) { const p = P.get(s, x.who); if (p && !x.back && KEYS[x.key].get(s) === x.to && !p.log.some(y => y.m === s.month && y.key === x.key)) p.log = [{ m: s.month, key: x.key, from: x.from, to: x.to, why: x.why, auto: o === s.auto }, ...p.log].slice(0, 24); }
+}
 
 const share = h => h.want ? h.sold / h.want * 100 : null, pct = v => r(v) + '%';
 /** The figure each kind of change should have moved. up: more is better. */
@@ -122,6 +150,12 @@ const PROOF = {
   marketing: x => x.some(y => y.key === 'ads') ? { name: 'Sales for each krona of ads', of: h => h.ads ? Ads.sum([h]).roas : null, show: v => v.toFixed(1) + '\u00a0kr', up: true } : { name: 'Pairs sold online', of: h => h.online, show: E.fmt, up: true },
   cfo: () => ({ name: 'In the bank', of: h => h.b.cash, show: kr, up: true }),
 };
+/** What a decision on the record was followed by: the figure it should have moved, the month before and the first month it counted. Null when it doesn't show yet. */
+export function outcome(s, who, x) {
+  const at = x.m + (KEYS[x.key].later || x.key === 'loan' && x.to < x.from ? 1 : 0), a = s.history.find(h => h.m === x.m - 1), b = s.history.find(h => h.m === at); if (!a || !b) return null;
+  const p = PROOF[who]([x]), v = p.of(a), w = p.of(b); if (v === null || w === null) return null;
+  const same = p.show(v) === p.show(w); return { name: p.name, from: p.show(v), to: p.show(w), better: same ? null : w > v === p.up };
+}
 /** What the managers report about the last time you got mad, or null. One meeting month long. */
 export function report(s) {
   const o = [s.orders, s.reported].find(x => x && x.m < s.month && !x.undone && (x.told === undefined || x.told === s.month)); if (!o) return null;

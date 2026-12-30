@@ -1,0 +1,56 @@
+// The managers as people: how much risk they take, how good they are, and how both change. Balanced and experienced managers act exactly as the rules say.
+// The style is a number from -1 (cautious) to 1 (bold). Nobody is told it: the player sees the word for it, and what they do. Pure functions, except those that say otherwise.
+import { COMPANY as C } from './company.js';
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+export const NAMES = ['Kim Berg', 'Robin Ek', 'Alex Lund', 'Charlie Holm', 'Sam Nyberg', 'Lo Sand', 'Mika Dahl', 'Eli Strand', 'Noa Lind', 'Billie Falk', 'Tove Ask', 'Jamie Hed', 'Love Bergman', 'Max Vik', 'Andrea Hall', 'Micha Roos', 'Sasha Blom', 'Nico Frank', 'Vanja Ström', 'Ricky Åberg', 'Juno Hult', 'Marion Ros', 'Kit Sund', 'Toni Wall'];
+export const STYLES = {
+  cautious: { name: 'Cautious', cfo: 'Wants a large buffer and little debt.', production: 'Keeps the stock low, and is slow to ask for more room.', sales: 'Changes the price in small steps.', marketing: 'Spends less, and stops early when an ad doesn\u2019t pay.' },
+  balanced: { name: 'Balanced', cfo: 'Wants a few months of costs in the bank, and the mix of debt that is cheapest.', production: 'Follows the orders and the season.', sales: 'Changes the price when there is reason to.', marketing: 'Spends as long as the last krona pays.' },
+  bold: { name: 'Bold', cfo: 'Is fine with a small buffer and more debt.', production: 'Adds more than the orders say, and wants to grow early.', sales: 'Changes the price a lot at a time.', marketing: 'Spends more, and gives the ads longer before stopping.' },
+};
+export const LEVELS = [{ k: 0.85, w: 0.9, name: 'New in the role', note: 'Gets less out of the job, for a lower wage' }, { k: 1, w: 1, name: 'Experienced', note: 'Does the job as described' }, { k: 1.15, w: 1.1, name: 'Very experienced', note: 'Gets more out of the job, for a higher wage' }];
+export const kind = t => t < -0.33 ? 'cautious' : t > 0.33 ? 'bold' : 'balanced';
+export const get = (s, id) => s?.people?.list?.[id] || null;
+export const style = (s, id) => get(s, id)?.t ?? 0;
+export const kindOf = (s, id) => kind(style(s, id));
+export const levelOf = p => LEVELS.find(x => x.k === p.k) || LEVELS[1];
+/** How much a manager gets out of the job: their experience, and a few months to get going. */
+export const skill = (s, id) => { const p = get(s, id); return p ? p.k * (p.start === null ? 1 : [0.6, 0.8][s.month - p.start] ?? 1) : 1; };
+export const start = seed => ({ seed: seed | 0, list: {}, round: {}, picks: {}, rein: {} });
+/** For a game saved before managers were people: those employed are balanced and know the job. */
+export function fromBefore(s) { const p = start(s.seed); for (const x of C.managers) if (s.managers?.[x.id]) p.list[x.id] = { ...candidates({ people: p }, x.id)[1], k: 1, w: 1, t: 0, born: 0, start: null, log: [], rest: {} }; return p; }
+
+const hash = (...n) => { let h = 2166136261; for (const x of n) { h = Math.imul(h ^ x, 16777619); h ^= h >>> 13; h = Math.imul(h, 1540483477); h ^= h >>> 15; } return h >>> 0; };
+/** Three people to choose from, one of each style. The same three until somebody is hired or leaves. */
+export function candidates(s, id) {
+  const p = s.people, i = C.managers.findIndex(x => x.id === id), n = p.round[id] || 0, h = hash(p.seed, i + 1, n + 1), levels = [[0, 1, 2], [1, 2, 0], [2, 0, 1], [1, 0, 2], [0, 2, 1], [2, 1, 0]][h % 6];
+  const at = (hash(p.seed, 77) % NAMES.length + i * 3 + n * 5) % NAMES.length; // four managers never share a name
+  return ['cautious', 'balanced', 'bold'].map((k, j) => { const l = LEVELS[levels[j]], born = { cautious: -0.7, balanced: 0, bold: 0.7 }[k] + (hash(h, j) % 21 - 10) / 100; return { name: NAMES[(at + j) % NAMES.length], t: born, born, k: l.k, w: l.w }; });
+}
+/** One month's wage as notice, and one more for each full year, at most three. */
+export const notice = (s, id) => { const p = get(s, id); return p && p.start !== null ? Math.min(3, 1 + Math.floor((s.month - p.start) / 12)) : 1; };
+/** True when the one who is there now leaves when the month closes, also when somebody else takes over. */
+export const leaves = (s, id) => !!s.managers[id] && (!s.plan.managers[id] || !!s.people?.picks[id]);
+/** Those who leave, and those who start next month. Works on the state it is given, before the managers are changed. */
+export function change(s) {
+  const p = s.people; if (!p) return;
+  for (const { id } of C.managers) {
+    const next = !!s.plan.managers[id], had = !!s.managers[id];
+    if (had && (!next || p.picks[id])) { delete p.list[id]; delete p.rein[id]; if (!next) p.round[id] = (p.round[id] || 0) + 1; }
+    if (next && (!had || p.picks[id])) { const x = p.picks[id] || { ...candidates(s, id)[1], k: 1, w: 1 }; p.list[id] = { ...x, start: s.month, log: [], rest: {} }; p.round[id] = (p.round[id] || 0) + 1; }
+  }
+  p.picks = {};
+}
+/** What a month does to them: a loss makes them more careful, good months bring back who they are. */
+export function drift(s, h, mood) {
+  const good = s.history.slice(-3);
+  for (const [id, p] of Object.entries(s.people?.list || {})) {
+    const was = kind(p.t), loss = h.pl.pretax < 0, up = !loss && good.length === 3 && good.every(x => x.pl.pretax > 0);
+    p.t = clamp(p.t + (p.born - p.t) * 0.06 + (loss ? -0.1 : up ? 0.02 : 0) + (mood === 'falling' || mood === 'weak' ? -0.02 : mood === 'rising' || mood === 'strong' ? 0.015 : 0), -1, 1);
+    turn(p, was, s.month, loss ? 'The company has been losing money' : up ? 'Several good months in a row have given them confidence' : 'They are getting back to how they usually work');
+  }
+}
+/** Being shouted at makes people careful. */
+export function scold(s, id) { const p = get(s, id); if (!p) return; const was = kind(p.t); p.t = clamp(p.t - 0.18, -1, 1); turn(p, was, s.month, 'You raised your voice at the meeting'); }
+function turn(p, was, m, why) { const now = kind(p.t); if (now !== was) p.turned = { m, from: was, to: now, why }; }

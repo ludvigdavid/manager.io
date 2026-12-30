@@ -1,5 +1,6 @@
 // The whole business model. Pure functions, no page code, whole kronor.
 // Every event is a balanced posting in a small ledger, and the three reports are read from it.
+import * as P from './people.js';
 import { COMPANY as C } from './company.js';
 import * as Pay from './pay.js';
 import * as Bon from './bonus.js';
@@ -11,7 +12,7 @@ import * as K from './customers.js';
 import * as M from './rivals.js';
 import * as Y from './economy.js';
 
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;
 export const TAX = 0.206;
 export const OVERDRAFT_RATE = 0.18;
 export const FACTORING = 0.06; // what a finance company usually keeps when it buys your invoices
@@ -56,7 +57,7 @@ export function newGame({ name = C.defaultName, owner = '', level = 'normal', se
     b, units: 0, lines: 1, lineAssets: [{ left: equipment, monthly: C.line.cost / C.line.life }],
     place: 'factory', workers: 2, reps: 1, managers: {}, scale: 0.85, retailers: 8, awareness: 42, brand: 52, fresh: 1, model: 0,
     due: [], // customer invoices: { in: months left, amount }
-    pay: Pay.start(), bonus: Bon.start(), loss: 0, ytd: 0, taxYtd: 0, taxDue: 0,
+    pay: Pay.start(), bonus: Bon.start(), people: P.start(seed), loss: 0, ytd: 0, taxYtd: 0, taxDue: 0,
     materials: { factor: 1, months: 0 }, market: { factor: 1, months: 0 },
     plan: { place: 'factory', price: C.price.start, quality: 'standard', make: 0, workers: 2, reps: 1, lines: 0, promo: 'none', ads: { social: 25000 }, loan: 0, model: false, managers: {} },
     offer: null, accepted: false, news: null, history: [],
@@ -112,6 +113,7 @@ export function upgrade(s) {
     s.pay = Pay.start(); s.bonus = Bon.start(); s.b.bonusDebt = 0; s.strategy = { ...S.START, ...s.strategy };
     for (const h of s.history) { h.pl.bonus = 0; h.b.bonusDebt = 0; h.open.bonusDebt = 0; } s.v = 16;
   }
+  if (s?.v === 16) { s.people = P.fromBefore(s); s.v = 17; } // 0.33: managers were all the same
   return s?.v === SAVE_VERSION ? s : null;
 }
 /** Results per level. The three levels are the same in the reports and in the budget. */
@@ -155,21 +157,25 @@ export const makes = s => Math.min(s.lines * C.line.capacity, s.workers * output
 export const capacity = s => buys(s) ? space(s) : Math.min(makes(s), space(s));
 export const manager = id => C.managers.find(x => x.id === id);
 /** What a manager is called, costs and does where the company is now. Without own production, the production manager is a purchasing manager. */
-export const role = (s, id) => { const x = manager(id), y = x.buying && buys(s) ? { ...x, output: 0, waste: 0, ...x.buying } : x; return Pay.own(s) === 1 ? y : { ...y, wage: Pay.wage(s, y.wage) }; };
+export const role = (s, id) => { const x = manager(id), y = x.buying && buys(s) ? { ...x, output: 0, waste: 0, ...x.buying } : x; const w = P.get(s, id)?.w ?? 1; return Pay.own(s) === 1 && w === 1 ? y : { ...y, wage: Pay.wage(s, Math.round(y.wage * w)) }; };
+/** What a candidate would cost a month. */
+export const wageOf = (s, id, who) => role({ ...s, people: { ...s.people, list: { [id]: who } } }, id).wage;
 export const has = (s, id) => !!s?.managers?.[id];
 /** Pairs each person makes in a month. */
 /** How far each krona of ads goes. A marketing manager gets more out of it. */
-export const adPower = s => (has(s, 'marketing') ? manager('marketing').power : 1) / Pay.prices(s);
-export const output = s => r((C.worker.output + (has(s, 'production') ? manager('production').output : 0)) * Pay.effort(s));
+export const adPower = s => (has(s, 'marketing') ? 1 + (manager('marketing').power - 1) * P.skill(s, 'marketing') : 1) / Pay.prices(s);
+export const output = s => r((C.worker.output + (has(s, 'production') ? manager('production').output * P.skill(s, 'production') : 0)) * Pay.effort(s));
 /** The orders a manager counts on this month: last month's, moved to this month's usual season and to what the indicators say. In a company's first year it is the season of the trade. */
 export const expected = (s, m = s.month) => {
   const h = s.history[s.history.length - 1]; if (!h) return 0;
   const shops = h.sold ? h.wholesale / h.sold : 0; return Math.max(0, h.want - (h.bulk || 0)) / Y.seasonOf(h.m, shops) * Y.seasonOf(m, shops) * Y.lean(s);
 };
 /** The number of pairs the production manager asks for: the expected orders and a safety stock, less what is in stock. Before a month with more orders than can be made or stored, a part is made early. */
+/** The safety stock in percent, with what a cautious or bold manager takes away or adds. */
+export const extra = s => Math.max(0, s.strategy.buffer + r(P.style(s, 'production') * 15));
 export const followed = s => {
   if (!s.history.length) return s.plan.make;
-  const need = m => expected(s, m) * (1 + s.strategy.buffer / 100), most = buys(s) ? storage(s) : makes(s), early = Math.max(0, need(s.month + 1) - most);
+  const need = m => expected(s, m) * (1 + extra(s) / 100), most = buys(s) ? storage(s) : makes(s), early = Math.max(0, need(s.month + 1) - most);
   return Math.max(0, Math.min(capacity(s), r(need(s.month) + early) - s.units + taken(s)));
 };
 // What an accepted offer adds to the pairs needed, or takes away
@@ -178,7 +184,7 @@ export const managerCost = (s, on = s.managers) => C.managers.reduce((a, x) => a
 export const equity = s => s.b.capital + s.b.retained;
 export const labour = s => buys(s) ? 0 : r(Pay.worker(s) / output(s));
 /** What a pair costs before staff time: the material, or the supplier's price for a finished pair. */
-export const pairPrice = (s, q) => { const m = has(s, 'production') ? role(s, 'production') : {}; return r((buys(s) ? q.buy * (1 - (m.saving || 0)) : q.material * (1 - (m.waste || 0))) * s.materials.factor * Y.goods(s) * Pay.prices(s)); };
+export const pairPrice = (s, q) => { const m = has(s, 'production') ? role(s, 'production') : {}; return r((buys(s) ? q.buy * (1 - (m.saving || 0) * P.skill(s, 'production')) : q.material * (1 - (m.waste || 0) * P.skill(s, 'production'))) * s.materials.factor * Y.goods(s) * Pay.prices(s)); };
 export const materialCost = s => pairPrice(s, quality(s));
 export const unitCost = s => materialCost(s) + labour(s);
 export const shelfPrice = s => r(s.plan.price * (1 - promo(s).cut));
@@ -187,14 +193,14 @@ export const shelfPrice = s => r(s.plan.price * (1 - promo(s).cut));
 /** Office and bookkeeping. Managers come on top. */
 export const officeCost = s => placeOf(s).admin + Math.max(0, s.workers + s.reps + S.choice(s, 'service').people - C.overhead.freeHeads) * Pay.cost(s, C.overhead.perHead);
 /** Retailers a sales team can look after. The easy ones are won first, so each new person adds a little less. */
-export const retailerRoom = (reps, led) => r(C.rep.retailers * Math.pow(reps, 0.88) * (led ? manager('sales').room : 1));
+export const retailerRoom = (reps, led, k = 1) => r(C.rep.retailers * Math.pow(reps, 0.88) * (led ? 1 + (manager('sales').room - 1) * k : 1));
 
 /** Equity as a share of all assets, in percent. An overdraft is a debt, not a negative asset. */
 export const solidity = b => { const a = Math.max(0, b.cash) + b.receivables + b.inventory + b.equipment; return a > 0 ? clamp((b.capital + b.retained) / a * 100, -99, 100) : -99; };
 /** The bank charges a strong company less. */
 export const loanRate = b => clamp(0.115 - 0.0008 * solidity(b), 0.05, 0.115);
 /** The interest the company pays now. */
-export const rate = s => Math.max(0.02, loanRate(s.b) + Y.interest(s)) - (has(s, 'cfo') ? manager('cfo').rate : 0);
+export const rate = s => Math.max(0.02, loanRate(s.b) + Y.interest(s)) - (has(s, 'cfo') ? manager('cfo').rate * P.skill(s, 'cfo') : 0);
 
 /** What the bank will lend in total, and how much you can owe without going under your own solidity target.
     Only the bank stops a loan. Going under your own target is allowed and shows in the follow-up. */
@@ -232,7 +238,7 @@ export function demand(s, alone = false) {
   const paid = Ads.traffic(s.plan.ads, adPower(s), Y.adPrice(s)).map(x => ({ ...x, orders: Math.min(x.clicks * 0.2, x.clicks * C.ads.buy * x.buy * appeal * (0.4 + s.sat / 100)) }));
   const fresh = organic + r(paid.reduce((a, x) => a + x.orders, 0));
   const again = r(Math.min(s.customers.ready, K.returning(s.customers) * mood * Math.sqrt(others) * p.lift * Math.exp(-1.2 * strict * dear)));
-  const wholesale = S.choice(s, 'terms').lift * (has(s, 'sales') ? manager('sales').lift : 1) * Pay.effort(s) * s.retailers * 26 * feel * (0.7 + aware / 170) * order * Math.exp(-2.1 * strict * (s.plan.price / worth - 1));
+  const wholesale = S.choice(s, 'terms').lift * (has(s, 'sales') ? 1 + (manager('sales').lift - 1) * P.skill(s, 'sales') : 1) * Pay.effort(s) * s.retailers * 26 * feel * (0.7 + aware / 170) * order * Math.exp(-2.1 * strict * (s.plan.price / worth - 1));
   return { online: fresh + again, fresh, again, paid, wholesale: r(wholesale), aware, worth };
 }
 
@@ -425,7 +431,7 @@ export function step(old, { noise = true } = {}) {
     s.newLines = (s.newLines || 0) + plan.lines;
   }
   if (plan.place !== s.place) { if (C.move[plan.place]) spend('other', 'running', C.move[plan.place]); notes.push({ home: 'You are moving everything home', store: 'The small warehouse is ready next month', depot: 'The large warehouse is ready next month', factory: 'Your own production is ready next month' }[plan.place]); }
-  const leaving = Math.max(0, s.workers - plan.workers) * Pay.worker(s) + Math.max(0, s.reps - plan.reps) * Pay.rep(s) + C.managers.reduce((a, x) => a + (s.managers[x.id] && !plan.managers[x.id] ? role(s, x.id).wage : 0), 0);
+  const leaving = Math.max(0, s.workers - plan.workers) * Pay.worker(s) + Math.max(0, s.reps - plan.reps) * Pay.rep(s) + C.managers.reduce((a, x) => a + (P.leaves(s, x.id) ? role(s, x.id).wage * P.notice(s, x.id) : 0), 0);
   if (leaving) { spend('other', 'staff', leaving); notes.push(`Paid ${fmt(leaving)} kr in notice pay`); }
 
   // People who earn less than they would elsewhere may leave by themselves
@@ -461,7 +467,7 @@ export function step(old, { noise = true } = {}) {
   s.awareness = clamp(d.aware * 0.85, 5, 100);
   const was = s.fresh; s.fresh = Math.max(0.6, s.fresh - 0.012);
   if (s.model && --s.model === 0) { s.fresh = 1.12; if (s.held) s.held.until = 0; notes.push('The new model is ready and goes on sale next month, so you can set a new price'); }
-  const room = retailerRoom(s.reps, has(s, 'sales'));
+  const room = retailerRoom(s.reps, has(s, 'sales'), P.skill(s, 'sales'));
   const unhappy = want.wholesale ? (want.wholesale - wholesale) / want.wholesale : 0;
   s.retailers = Math.max(0, Math.round((s.retailers + (room - s.retailers) * (room > s.retailers ? 0.28 : 0.4) - s.retailers * unhappy * 0.15) * 10) / 10);
   if (s.materials.months && --s.materials.months === 0) s.materials = { factor: 1, months: 0 };
@@ -477,6 +483,8 @@ export function step(old, { noise = true } = {}) {
     shelf: shelfPrice(old), ads: Ads.share(d.paid, d.fresh, online - again), adsWant: Ads.share(d.paid, d.fresh, want.online - wantAgain).reduce((a, x) => a + x.orders, 0),
   });
   s.history[s.history.length - 1].value = valuation(s);
+
+  if (noise) P.drift(s, s.history[s.history.length - 1], Y.read(s).id);
 
   // 10. Next month
   if (s.month % 12 === 11) { // year end: tax falls due, a loss can be used later
@@ -494,7 +502,7 @@ export function step(old, { noise = true } = {}) {
   if (noise && s.eco) Y.pass(s.eco, s.month - 1);
   if (plan.managers.production && !has(s, 'production')) plan.follow = true; // a new production manager takes over the number of pairs
   if (plan.managers.marketing && !has(s, 'marketing')) { plan.adsBy = true; plan.adTotal = Ads.total(plan.ads); } // and a marketing manager the division of the ad budget
-  s.place = plan.place; s.workers = plan.workers; s.reps = plan.reps; s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
+  s.place = plan.place; s.workers = plan.workers; s.reps = plan.reps; P.change(s); s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
   plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0;
   if (back !== undefined) plan.make = back;
   s.offer = null; s.accepted = false; s.news = null; delete s.notice;

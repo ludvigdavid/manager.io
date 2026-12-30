@@ -1,4 +1,5 @@
 // What the company's money costs: debt, equity and the two together. The CFO's advice is built on today's rates and closed months, and guesses nothing about sales.
+import { kindOf } from './people.js';
 import * as E from './engine.js';
 import * as S from './strategy.js';
 import { read } from './economy.js';
@@ -31,10 +32,10 @@ export function advice(s) {
   // The interest must be earned three times over, and the bank has its own limit
   const bears = x => x.interest * 3 <= Math.max(0, ebit), fits = curve.filter(x => !x.p || bears(x) && x.loan <= bank), best = fits.reduce((a, x) => x.total < a.total ? x : a);
   const near = fits.filter(x => x.total <= best.total + 0.001), low = near[0], high = near[near.length - 1], free = curve.reduce((a, x) => x.total < a.total ? x : a);
-  const p = now.share * 100, to = p < low.p - 0.5 ? low : p > high.p + 0.5 ? high : null, round = v => Math.round(v / 10000) * 10000;
+  const p = now.share * 100, to = p < low.p - 0.5 ? (kindOf(s, 'cfo') === 'bold' ? high : low) : p > high.p + 0.5 ? high : null, round = v => Math.round(v / 10000) * 10000;
   const want = to ? round(to.loan) - s.b.loan : 0, bills = S.risk(s).bills, spare = Math.max(0, Math.floor((s.b.cash - 2 * bills) / 10000) * 10000);
   const move = want < 0 ? -Math.min(-want, spare, s.b.loan) : want;
-  return { now, low, high, best, to, curve, want, move, stop: free.p > high.p + 1 ? (bears(curve[Math.min(70, high.p + 1)]) ? 'bank' : 'cover') : null, idle: Math.max(0, s.b.cash - 3 * bills), act: !to || !want ? 'keep' : want < 0 ? (move ? 'repay' : 'short') : business(s).id === 'shaky' ? 'wait' : ['falling', 'weak'].includes(read(s).id) ? 'cycle' : s.b.cash > 3 * bills + want ? 'idle' : 'borrow', next: to ? at(s, s.b.loan + move) : now, bills, ebit, saves: saves(s) };
+  return { now, low, high, best, to, curve, want, move, stop: free.p > high.p + 1 ? (bears(curve[Math.min(70, high.p + 1)]) ? 'bank' : 'cover') : null, idle: Math.max(0, s.b.cash - 3 * bills), act: !to || !want ? 'keep' : want < 0 ? (move ? 'repay' : 'short') : business(s).id === 'shaky' ? 'wait' : kindOf(s, 'cfo') === 'cautious' && s.b.loan ? 'keep' : ['falling', 'weak'].includes(read(s).id) ? 'cycle' : s.b.cash > 3 * bills + want ? 'idle' : 'borrow', next: to ? at(s, s.b.loan + move) : now, bills, ebit, saves: saves(s) };
 }
 /** Every way to borrow that exists in the game, by yearly rate, the cheapest first. */
 export function sources(s) {

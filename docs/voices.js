@@ -1,5 +1,6 @@
 // What the managers bring up on their own: only things that matter now, each under its part of the company. Pure functions.
 // They see closed months, today's figures, the usual season and the public indicators. No manager, no voice.
+import * as P from './people.js';
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
@@ -64,7 +65,8 @@ const SAY = {
 /** Everything the employed managers could say now, the most important first in each area. */
 export function voices(s) {
   if (!s.history.length || s.over) return [];
-  const out = [];
+  const out = [], AREA = { cfo: 'money', production: 'production', sales: 'sales', marketing: 'marketing' };
+  for (const x of C.managers) { const t = E.has(s, x.id) && P.get(s, x.id)?.turned; if (t && s.month - t.m <= 1) out.push({ who: x.id, area: AREA[x.id], id: `${x.id}-style-${t.m}`, level: 0.32, title: `${P.get(s, x.id).name} has become more ${t.to === 'balanced' ? (t.from === 'bold' ? 'careful' : 'daring') : t.to}`, text: `${t.why}. ${P.STYLES[t.to][x.id]}`, link: ['boss', x.id] }); }
   for (const x of C.managers) if (E.has(s, x.id)) SAY[x.id]?.(s, (area, id, level, title, text, link) => out.push({ who: x.id, area, id: `${x.id}-${id}`, level: r(level * 100) / 100, title, text, link }));
   return out.sort((a, b) => b.level - a.level);
 }

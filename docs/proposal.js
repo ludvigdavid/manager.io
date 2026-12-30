@@ -1,5 +1,6 @@
 // The budget the CFO proposes, and the player approves or turns down. Built from closed months, the usual season, today's costs and decisions already made.
 // It is one person's judgement, not a run of the model: it doesn't know the economy, the competitors or what the player does next. Pure functions, except answer().
+import * as P from './people.js';
 import { choice } from './strategy.js';
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
@@ -55,7 +56,7 @@ export function propose(s, notes = []) {
   const shops = mean(all, x => x.sold ? x.wholesale / x.sold : 0), level = l => mean(l, x => (x.want - (x.bulk || 0)) / Y.seasonOf(x.m, x.sold ? x.wholesale / x.sold : 0)), now = level(all), before = s.history.slice(-6, -3), grown = before.length === 3 && level(before) > 0 ? clamp(now / level(before), 0.8, 1.3) : 1;
   const most = E.buys(t) ? E.storage(t) : E.makes(t); let later = most; // later: the room from next month, when the plan is to grow
   const room = i => i ? later : most, count = v => at.reduce((a, m, i) => a + Math.min(room(i), v * Y.seasonOf(m, shops)), 0);
-  let base = now * (1 + (grown - 1) / 2), price = p.price, adCut = 1, sway = 1;
+  const trust = 0.5 + 0.35 * P.style(s, 'cfo'); let base = now * (1 + (grown - 1) * trust), price = p.price, adCut = 1, sway = 1;
   for (const k of notes) {
     if (k === 'more') { const was = count(base * sway); sway *= 1.1; const up = count(base * sway) / Math.max(1, was) - 1; asks.push(up < 0.02 ? `You asked for higher sales, but we can\u2019t ${E.buys(t) ? 'store' : 'make'} more than ${E.fmt(most)} pairs a month. More sales take ${E.buys(t) ? 'larger premises' : 'more people or another line'}, or a higher price.` : `You asked for higher sales. I count on ${r(up * 100)}% more, but nothing in the closed months says so.${up < 0.09 ? ' There is no room for more than that.' : ''}`); }
     if (k === 'less') { sway *= 0.9; asks.push('You asked for lower sales. I count on 10% less, so the costs have to be carried by fewer pairs.'); }
@@ -79,7 +80,7 @@ export function propose(s, notes = []) {
   }
   const sold = at.map((m, i) => Math.min(room(i), base * Y.seasonOf(m, shops))), units = sold.reduce((a, x) => a + x, 0), each = worth(price), full = at.filter((m, i) => base * Y.seasonOf(m, shops) > room(i) * 1.02).length;
   const plan = { sales: Math.max(10000, r(units * each / 10000) * 10000) }, round = v => Math.max(0, r(v / 1000) * 1000), half = v => r(v * 2) / 2;
-  put('sales', `${pairs(r(units / n))} a month at ${kr(r(each))} on average. ${before.length === 3 && Math.abs(grown - 1) > 0.03 ? `Orders ${grown > 1 ? 'grew' : 'fell'} about ${r(Math.abs(grown - 1) * 100)}% over three months, and I count on half of that.` : 'The same orders as in the last months, moved by the season.'}${full ? ` In ${full} ${full > 1 ? 'months' : 'month'} there are more orders than the ${E.fmt(later)} pairs we can ${E.buys(t) ? 'store' : 'make'}, so I count on ${E.fmt(later)}.` : ''}`);
+  put('sales', `${pairs(r(units / n))} a month at ${kr(r(each))} on average. ${before.length === 3 && Math.abs(grown - 1) > 0.03 ? `Orders ${grown > 1 ? 'grew' : 'fell'} about ${r(Math.abs(grown - 1) * 100)}% over three months, and I count on ${Math.abs(trust - 0.5) < 0.06 ? 'half' : `${r(trust * 100)}%`} of that.` : 'The same orders as in the last months, moved by the season.'}${full ? ` In ${full} ${full > 1 ? 'months' : 'month'} there are more orders than the ${E.fmt(later)} pairs we can ${E.buys(t) ? 'store' : 'make'}, so I count on ${E.fmt(later)}.` : ''}`);
   const cost = E.materialCost(s); plan.material = half(cost / each * 100); put('material', `${kr(cost)} for a pair, as today.`);
   const was = all.reduce((a, x) => a + x.online, 0), way = choice(s, 'delivery'), paid = was && h.pl.shipping ? -all.reduce((a, x) => a + x.pl.shipping, 0) / was : way.cost, send = Math.max(way.cost, Math.min(paid, way.cost * 1.3));
   plan.delivery = half(send * (1 - share) / each * 100); put('delivery', `${kr(r(send))} for each pair sold online, with ${way.short} delivery.`);

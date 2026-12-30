@@ -1,4 +1,5 @@
 // What a manager says about an offer. Each one only speaks about what they know, and only from the terms and closed months: nothing looks ahead. Pure functions.
+import * as P from './people.js';
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
@@ -89,7 +90,7 @@ export const MOST_LINES = 10;
 export function growth(s) {
   const h = s.history[s.history.length - 1], p = s.plan; if (!h || !E.has(s, 'production') || p.place !== s.place || p.lines || p.workers > s.workers) return null;
   if ((h.place || 'factory') !== s.place || h.lines !== s.lines || h.workers !== s.workers || h.made < (h.can ?? 0) * 0.97) return null;
-  const u = usual(s), l = s.history.slice(-3), buys = E.buys(s), most = buys ? E.storage(s) : E.makes(s), cap = s.lines * C.line.capacity, full = l.filter(x => x.missed > x.want * 0.03).length; if (!most || u.want < most * 0.88 && !full) return null;
+  const u = usual(s), l = s.history.slice(-3), buys = E.buys(s), most = buys ? E.storage(s) : E.makes(s), cap = s.lines * C.line.capacity, full = l.filter(x => x.missed > x.want * 0.03).length; if (!most || u.want < most * (0.88 - 0.05 * P.style(s, 'production')) && !full) return null;
   const missed = r(u.missed), short = Math.max(0, u.want - most), turned = `${pairs(missed)} a month were ordered and not delivered`, limit = buys ? `There is storage for ${pairs(most)}` : `We can make ${pairs(most)} a month`;
   // The next step: people for the lines there are, one more line with people, or a larger warehouse
   const one = E.output(s), wage = n => n * Pay.worker(s), people = goal => Math.max(1, Math.ceil(Math.min(u.want, goal) / one) - s.workers), heads = n => Math.max(0, s.workers + s.reps + n - C.overhead.freeHeads) * C.overhead.perHead - Math.max(0, s.workers + s.reps - C.overhead.freeHeads) * C.overhead.perHead;
@@ -99,7 +100,7 @@ export function growth(s) {
     : s.lines < MOST_LINES ? (n => ({ key: 'lines', to: s.lines + 1, staff: s.workers + n, name: `another line and ${n > 1 ? `${n} people` : 'one person'} to run it`, add: Math.min(cap + C.line.capacity, (s.workers + n) * one) - most, once: C.line.cost, month: C.line.rent + C.line.cost / C.line.life + wage(n) + heads(n) }))(people(cap + C.line.capacity)) : null;
   if (!next) return full ? { kind: 'top', level: 0.4, title: 'We can\u2019t get any larger', why: `${turned}. ${limit}, and there is no larger step ${buys ? 'as long as somebody else makes the shoes. Own production holds fewer pairs' : `than ${MOST_LINES} lines`}. When demand is higher than supply, the price can go up.`, figures: [['Orders missed a month', pairs(missed)], ['Contribution per pair', kr(u.left)]], cfo: null, links: ['price', 'channels'], next: null } : null;
   const extra = Math.min(next.add, short), gives = extra * Math.max(0, u.left), gain = r(gives - next.month), back = gain > 0 && next.once ? Math.ceil(next.once / (gain + (next.key === 'lines' ? C.line.cost / C.line.life : 0))) : null;
-  const cash = after(s, u, next.once + next.month), loan = E.loanLimit(s) - s.b.loan, kind = short <= 0 ? full ? 'season' : 'near' : !full ? 'near' : gain > 0 && !(back > 24) ? 'grow' : 'costly', Next = next.name[0].toUpperCase() + next.name.slice(1);
+  const cash = after(s, u, next.once + next.month), loan = E.loanLimit(s) - s.b.loan, kind = short <= 0 ? full ? 'season' : 'near' : !full ? 'near' : gain > 0 && !(back > 24 + 14 * P.style(s, 'production')) ? 'grow' : 'costly', Next = next.name[0].toUpperCase() + next.name.slice(1);
   const costs = `${Next} costs ${kr(next.month)} more a month${next.once ? ` and ${kr(next.once)} to begin with` : ''}`;
   return { kind, next, gain, links: [next.key, ...(next.key === 'lines' ? ['workers'] : []), 'price'], level: { grow: 0.5 + Math.min(0.5, missed / Math.max(1, u.want)), costly: 0.35, season: 0.3, near: 0.3 }[kind],
     title: { grow: `We need ${next.name}`, costly: 'We are at the limit, but more room doesn\u2019t pay yet', season: 'We are at the limit, but only for the season', near: 'We are close to the limit' }[kind],
@@ -129,6 +130,7 @@ export function lines(s) {
 /** What the marketing manager says about the total ad budget: raise, keep, lower or stop. From what the ads gave in the last three closed months, after shoes, delivery and the ads themselves.
     The change is a step from last month, so next month shows if it was right. */
 export function adBudget(s) {
+  const bold = P.style(s, 'marketing'), nerve = bold * (bold > 0 ? 0.9 : 0.1); // a bold manager takes larger steps up and waits longer before going down
   const h = s.history.slice(-3).filter(x => x.ads), l = h[h.length - 1]; if (!l || !E.has(s, 'marketing')) return null;
   const t = Ads.sum(h), was = Ads.sum([l]).spend, round = v => Math.max(0, r(v / 5000) * 5000);
   if (!t.clickSpend || !was) return { act: 'none', was, to: was, title: 'Nothing to go by yet', why: 'You haven\u2019t paid for ads that can be clicked in the last three months. A small budget for a few months would show what they give.', figures: [] };
@@ -142,8 +144,8 @@ export function adBudget(s) {
   const paid = h.flatMap(x => x.ads).filter(x => x.spend).map(x => { const c = C.channels.find(y => y.id === x.id), u = x.spend / (2 * c.cost); return { ...x, c, less: u / (Math.exp(u) - 1), lift: c.aware * Ads.reach(c, x.spend) }; });
   const by = (list, w) => { const all = list.reduce((a, x) => a + w(x), 0); return all ? list.reduce((a, x) => a + w(x) * x.less, 0) / all : 0; }, lift = paid.reduce((a, x) => a + x.lift, 0) / h.length;
   const last = (first * by(paid.filter(x => x.c.ctr), x => x.spend) + known * by(paid, x => x.lift) * 0.15 / (0.15 + 0.0085 * lift)) * (1 + back) / t.spend * tide;
-  const n = h.length, months = n > 1 ? `the last ${n} months` : E.monthName(l.m), up = round(was * 1.25) > was ? round(was * 1.25) : was + 5000, down = round(was * 0.7) < was ? round(was * 0.7) : Math.max(0, was - 5000), k = v => v.toFixed(2);
-  const full = l.missed > (l.sold + l.missed) * 0.05, act = l.missed > (l.sold + l.missed) * 0.25 ? 'empty' : last > 1.15 ? (full ? 'full' : s.b.cash < up * 2 ? 'cash' : 'raise') : each < 0.35 && n > 1 ? 'stop' : last < 0.85 ? 'lower' : 'keep', to = { raise: up, lower: down, empty: round(was * 0.85) < was ? round(was * 0.85) : down, stop: 0 }[act] ?? was;
+  const n = h.length, months = n > 1 ? `the last ${n} months` : E.monthName(l.m), up = Math.max(round(was * (1.25 + 0.15 * bold)), was + 5000), down = round(was * 0.7) < was ? round(was * 0.7) : Math.max(0, was - 5000), k = v => v.toFixed(2);
+  const full = l.missed > (l.sold + l.missed) * 0.05, act = l.missed > (l.sold + l.missed) * 0.25 ? 'empty' : last > 1.15 - nerve ? (full ? 'full' : s.b.cash < up * 2 ? 'cash' : 'raise') : each < 0.35 - 0.3 * nerve && n > 1 ? 'stop' : last < 0.85 - nerve ? 'lower' : 'keep', to = { raise: up, lower: down, empty: round(was * 0.85) < was ? round(was * 0.85) : down, stop: 0 }[act] ?? was;
   const gave = `Each krona of ads in ${months} gave ${k(each)} kr back after shoes and delivery`;
   return { act, was, to, last, title: to > was ? `Raise the budget to ${kr(to)}` : to === 0 && was ? 'Stop the ads for now' : to < was ? `Lower the budget to ${kr(to)}` : `Keep the budget at ${kr(was)}`,
     why: { raise: `${gave}, and the last krona about ${k(last)}. There is more to win, and pairs to sell.`, keep: `${gave}, and the last krona about ${k(last)}. More would hardly pay, and less would lose good orders.`, lower: `${gave}, but the last krona only about ${k(last)}. A smaller budget keeps the best part and drops the dearest.`,
