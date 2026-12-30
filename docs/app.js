@@ -8,7 +8,7 @@ import * as Setup from './setup.js';
 import * as M from './rivals.js';
 import * as I from './insights.js';
 
-export const VERSION = '0.11.0';
+export const VERSION = '0.11.1';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -212,7 +212,7 @@ function budgetEdit(k, want) {
   const [max, stepBy] = want ? [100, 1] : by === 'year' ? [Math.max(12e6, Math.ceil(v * 2 / 1e6) * 1e6), 50000] : by === 'share' ? [k === 'material' ? 60 : 30, 0.5] : [Math.max(100000, Math.ceil(v * 2.5 / 50000) * 50000), 1000];
   const name = want ? (L ? L.margin : 'Sales growth') : B.LINES[k].name;
   open(`${title(name)}<section class="pan"><p class="val" id="val"></p><input type="range" id="b-${k}" data-b="${k}" aria-label="${name}" min="0" max="${max}" step="${stepBy}" value="${v}"><div class="ends"><span>0</span><span>${by === 'share' ? max + '%' : kr(max)}</span></div></section>${say('')}
-    ${L ? '<section class="pan" id="b-mg"></section>' : ''}<button class="pri" data-a="shut">Done</button>`);
+    ${L ? '<section class="pan" id="b-mg"></section>' : ''}${!want && SPEND[k] ? `<h3>Change what you actually spend</h3>${links(SPEND[k])}` : ''}<button class="pri" data-a="shut">Done</button>`);
   sheet.budget = k; sheet.want = want; paintBudget();
 }
 const WANTS = {
@@ -221,6 +221,8 @@ const WANTS = {
   l3: () => `What is left after marketing, salaries, office and interest. After tax this is ${pctf(s.want.l3 * (1 - E.TAX))} net.`,
   growth: () => 'How much more you should sell than in the same months the year before. It counts from year 2.',
 };
+// A budget line is only a plan. These are the decisions that move the real cost.
+const SPEND = { material: ['quality', 'price'], staff: ['workers'], delivery: ['delivery'], lines: ['lines'], ads: ['channels'], team: ['reps', 'service'], office: ['managers'], interest: ['loan'] };
 const HINT = {
   sales: g => { const p = g.plan.sales, n = B.last(g) - g.from + 1, a = p ? ` ${kr(p)} is ${kr(Math.round(p / n / 1000) * 1000)} a month on average, the same as ${fmt(p / n / E.shelfPrice(s))} pairs at your online price or ${fmt(p / n / (s.plan.price * C.wholesaleShare))} at the price to shops.` : ''; const b = B.yearBefore(s, g.from, B.last(g)), o = b && b * (1 + s.want.growth / 100); return b ? `Same months last year: ${kr(b)}. Your requirement is at least ${kr(o)}.${a}` : `Your own estimate of sales online and to shops together. Busy months get a larger part than quiet ones.${a}`; },
   material: () => { const u = E.materialCost(s); return `At your price now, material is ${pctf(u / E.shelfPrice(s) * 100)} of an online sale and ${pctf(u / (s.plan.price * C.wholesaleShare) * 100)} of a sale to shops.`; },
@@ -295,11 +297,16 @@ function riskSheet() {
     <h3>What changes it</h3>${links(['loan', 'dividend', 'channels', 'workers', 'lines'])}`);
 }
 const linkRows = list => `<section class="pan list icons">${list.map(x => row(x)).join('')}</section>`;
+// Marketing: any mix of channels, or none at all
+const NOADS = { id: 'none', name: 'No marketing', note: 'Costs nothing, but fewer people know the brand over time', cost: 0 };
+const runs = (list, id) => (id === 'none' ? !list.length : list.includes(id));
+const toggleAds = (list, id) => (id === 'none' ? [] : list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
+const markAds = (el, list) => [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', runs(list, x.dataset.v)));
 const LINK = {
   managers: () => ({ a: 'edit', id: 'managers', icon: 'people', t: 'Managers', v: count(s.plan.managers) || 'None' }),
   price: () => ({ a: 'edit', id: 'price', icon: 'tag', t: 'Price', v: kr(s.plan.price) }), workers: () => ({ a: 'edit', id: 'workers', icon: 'people', t: 'Production staff', v: s.plan.workers }), lines: () => ({ a: 'edit', id: 'lines', icon: 'factory', t: 'Production lines', v: s.lines + s.plan.lines }),
   make: () => ({ a: 'edit', id: 'make', icon: 'box', t: 'Pairs to make', v: fmt(s.plan.make) }), reps: () => ({ a: 'edit', id: 'reps', icon: 'store', t: 'Sales team', v: s.plan.reps }),
-  terms: () => ({ a: 'edit', id: 'terms', icon: 'clock', t: 'Payment terms for shops', v: S.choice(s, 'terms').short }), channels: () => ({ a: 'edit', id: 'channels', icon: 'horn', t: 'Marketing', v: s.plan.channels.length + (s.plan.channels.length === 1 ? ' channel' : ' channels') }), promo: () => ({ a: 'edit', id: 'promo', icon: 'percent', t: 'Promotion', v: ['None', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === s.plan.promo)] }),
+  terms: () => ({ a: 'edit', id: 'terms', icon: 'clock', t: 'Payment terms for shops', v: S.choice(s, 'terms').short }), channels: () => ({ a: 'edit', id: 'channels', icon: 'horn', t: 'Marketing', v: s.plan.channels.length ? s.plan.channels.length + (s.plan.channels.length === 1 ? ' channel' : ' channels') : 'None' }), promo: () => ({ a: 'edit', id: 'promo', icon: 'percent', t: 'Promotion', v: ['None', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === s.plan.promo)] }),
   service: () => ({ a: 'edit', id: 'service', icon: 'chat', t: 'Customer service', v: S.choice(s, 'service').short }), delivery: () => ({ a: 'edit', id: 'delivery', icon: 'truck', t: 'Delivery time', v: S.choice(s, 'delivery').short }), quality: () => ({ a: 'edit', id: 'quality', icon: 'layers', t: 'Material', v: E.quality(s).name }),
   loan: () => ({ a: 'edit', id: 'loan', icon: 'bank', t: 'Bank loan', v: kr(s.b.loan + s.plan.loan) }), dividend: () => ({ a: 'edit', id: 'dividend', icon: 'coins', t: 'Dividend to you', v: s.strategy.dividend ? s.strategy.dividend + '%' : 'None' }), budget: () => ({ a: 'gobudget', id: '', icon: 'target', t: 'Budget and margins', v: '' }),
 };
@@ -456,7 +463,7 @@ const EDIT = {
   workers: () => ['Production staff', stepper('workers', s.plan.workers) + say('')],
   lines: () => ['Production lines', stepper('lines', s.lines + s.plan.lines) + say('')],
   reps: () => ['Sales team', stepper('reps', s.plan.reps) + say('')],
-  channels: () => ['Marketing', picks('channels', C.channels, x => s.plan.channels.includes(x.id), x => kr(x.cost), true) + say('') ],
+  channels: () => ['Marketing', picks('channels', [NOADS, ...C.channels], x => runs(s.plan.channels, x.id), x => kr(x.cost), true) + say('') ],
   managers: () => ['Managers', picks('managers', C.managers, x => s.plan.managers[x.id], x => kr(x.wage), true) + say('') ],
   promo: () => ['Promotion', picks('promo', C.promos, x => x.id === s.plan.promo, x => x.cut ? fmt(s.plan.price * (1 - x.cut)) + ' kr' : kr(s.plan.price)) + say('Applies to online sales. Shops keep paying their usual price.')],
   loan: () => ['Bank loan', `<section class="pan"><p class="val" id="val"></p>${range('loan', 0, Math.max(s.b.loan, E.loanLimit(s)), 10000, s.b.loan + s.plan.loan, '0', fmt(Math.max(s.b.loan, E.loanLimit(s))) + ' kr')}</section>${say('')}`],
@@ -650,7 +657,7 @@ const estimateSum = d => { const x = sumOf(d); return strip([['You sell', num('w
 function costStep() {
   const d = draft(), serv = S.choice(d, 'service'), own = new Set(['Sales team', 'Customer service', 'Marketing']);
   return `${w.sales === 'online' ? '' : `<section class="pan list"><div class="row"><span class="t">Sales team<small id="w-team"></small></span>${cnt('reps', d.reps, 'sales team')}</div></section>`}
-    <h3>Marketing each month</h3><section class="pan list">${C.channels.map(c => `<button class="row" role="checkbox" aria-checked="${d.plan.channels.includes(c.id)}" data-a="wads" data-v="${c.id}">${ck()}<span class="t">${c.name}<small>${c.note}</small></span><span class="a">${fmt(c.cost)}</span></button>`).join('')}</section>
+    <h3>Marketing each month</h3><section class="pan list">${[NOADS, ...C.channels].map(c => `<button class="row" role="checkbox" aria-checked="${runs(d.plan.channels, c.id)}" data-a="wads" data-v="${c.id}">${ck()}<span class="t">${c.name}<small>${c.note}</small></span><span class="a">${fmt(c.cost)}</span></button>`).join('')}</section>
     <h3>Customer service</h3>${seg('wserv', C.service.map(x => [x.id, x.short]), serv.id, 'Customer service')}
     <h3>Already decided</h3><section class="pan list" id="w-given">${givenCosts(d, own)}</section>
     <section class="pan" id="w-cost" aria-live="polite">${costSum(d)}</section>`;
@@ -729,7 +736,7 @@ const A = {
   pick: (key, v, el) => {
     if (key in s.strategy) { s.strategy[key] = v; [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el)); return changed(); }
     if (key === 'managers') { s.plan.managers[v] = !s.plan.managers[v]; el.setAttribute('aria-checked', s.plan.managers[v]); }
-    else if (key === 'channels') { const c = s.plan.channels; s.plan.channels = c.includes(v) ? c.filter(x => x !== v) : [...c, v]; el.setAttribute('aria-checked', s.plan.channels.includes(v)); }
+    else if (key === 'channels') { s.plan.channels = toggleAds(s.plan.channels, v); markAds(el, s.plan.channels); }
     else { s.plan[key] = v; [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el)); }
     changed();
   },
@@ -740,7 +747,7 @@ const A = {
     if (k in LIMIT) { const d = draft(), [lo, hi] = LIMIT[k]; w.start[k] = Math.max(lo, Math.min(hi, d[k] + +v)); paintFacility(); paintCosts(); }
     else { w.start[k] = Math.max(0, Math.min(1500, w.start[k] + v * 10)); paintEstimate(k); }
   },
-  wads: (_, v, el) => { const c = draft().plan.channels; w.start.channels = c.includes(v) ? c.filter(x => x !== v) : [...c, v]; el.setAttribute('aria-checked', w.start.channels.includes(v)); paintCosts(); },
+  wads: (_, v, el) => { w.start.channels = toggleAds(draft().plan.channels, v); markAds(el, w.start.channels); paintCosts(); },
   wgo: i => { const d = +i - w.i; w.i = +i; wizard(d); },
   wpick: (k, v, el) => {
     w[k] = v; w.own[k] = true; [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el));
