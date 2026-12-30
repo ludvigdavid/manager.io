@@ -2,6 +2,7 @@ import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as K from './customers.js';
 import * as Stock from './stock.js';
+import * as Ads from './ads.js';
 import { esc, ic, ck, seg, chart, short, num, roll, setNum, formats } from './parts.js';
 import * as R from './reports.js';
 import * as B from './budget.js';
@@ -11,7 +12,7 @@ import * as M from './rivals.js';
 import * as I from './insights.js';
 import * as U from './update.js';
 
-export const VERSION = '0.21.1';
+export const VERSION = '0.22.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -112,7 +113,7 @@ const CTL = {
   price: { t: () => 'Price', v: () => kr(s.plan.price), n: () => E.locked(s) ? `Fixed until ${until()}, or until a new model is ready` : `${s.place === 'home' ? '' : `Shops pay ${kr(s.plan.price * C.wholesaleShare)}. `}Holds for ${C.price.months} months after a change`, c: () => E.locked(s) ? '' : slider('price', C.price.min, C.price.max, C.price.step, s.plan.price, C.price.min + ' kr', fmt(C.price.max) + ' kr') },
   promo: { t: () => 'Promotion', v: () => '', n: () => s.plan.promo === 'none' ? 'Lowers the online price this month' : `The online price is ${kr(E.shelfPrice(s))} this month`, c: () => seg('h-promo', C.promos.map((x, i) => [x.id, ['None', '\u221210%', '\u221225%'][i]]), s.plan.promo, 'Promotion') },
   reps: { t: () => 'Sales team', v: () => '', n: () => `${kr(C.rep.wage)} a month each. ${people2(s.reps, s.plan.reps)}`, side: () => count2('reps', s.plan.reps, 'sales team') },
-  channels: { t: () => 'Channels', v: () => '', n: () => `${last() ? last().aware : Math.round(s.awareness)} of 100 people in your market know the brand`, c: () => picks('channels', [NOADS, ...E.channelsFor(s)], x => runs(s.plan.channels, x.id), x => kr(x.cost), true) },
+  channels: { t: () => 'Ad spend', v: () => kr(adsCost()), n: () => `${last() ? last().aware : Math.round(s.awareness)} of 100 people in your market know the brand`, c: () => adRows() },
   managers: { t: () => 'Managers', v: () => '', n: () => 'Cost a month. Changes start next month', c: () => picks('managers', bosses(), x => s.plan.managers[x.id], x => kr(x.wage), true) },
   loan: { t: () => 'Bank loan', v: () => kr(s.b.loan + s.plan.loan), n: () => `${s.plan.loan > 0 ? `You borrow ${kr(s.plan.loan)} more. ` : s.plan.loan < 0 ? `You pay back ${kr(-s.plan.loan)}. ` : ''}Interest about ${kr((s.b.loan + s.plan.loan) * E.rate(s) / 12)} a month`, c: () => { const top = Math.max(s.b.loan, E.loanLimit(s)); return slider('loan', 0, top, 10000, s.b.loan + s.plan.loan, '0', kr(top)); } },
 };
@@ -127,7 +128,17 @@ const pairsBy = (id, c) => {
 };
 const slider = (key, min, max, step, val, a, b) => `<input type="range" id="h-r-${key}" data-k="${key}" aria-label="${CTL[key].t()}" min="${min}" max="${max}" step="${step}" value="${val}"><div class="ends"><span>${a}</span><span>${b}</span></div>`;
 const count2 = (k, v, name) => `<span class="cnt"><button class="round" data-a="nudge" data-id="${k}" data-v="-1" aria-label="Fewer, ${name}">${ic('minus')}</button><b id="h-c-${k}" aria-live="polite">${v}</b><button class="round" data-a="nudge" data-id="${k}" data-v="1" aria-label="More, ${name}">${ic('plus')}</button></span>`;
-const adsCost = () => C.channels.filter(c => s.plan.channels.includes(c.id)).reduce((a, c) => a + c.cost, 0);
+const adsCost = () => Ads.total(s.plan.ads);
+/* Ad spend: a slider for each channel. Under it is what the channel gave in the last closed month. */
+const perKr = v => (v === null ? '\u2013' : v.toFixed(v < 9.95 ? 1 : 0) + NB + 'kr');
+const adNote = c => { const h = last()?.ads && Ads.sum([last()], c.id); return h?.clicks ? `${E.monthName(last().m)}: ${fmt(h.clicks)} clicks, ${fmt(h.orders)} orders, ${perKr(h.roas)} in sales per krona` : c.note; };
+const adRows = () => E.channelsFor(s).map(c => c.cost ? `<div class="adr"><div class="ch"><span class="t">${c.name}<small>${adNote(c)}</small></span><b data-adv="${c.id}"></b></div><input type="range" data-ad="${c.id}" aria-label="${c.name}, ad spend a month" min="0" max="${c.most}" step="${c.step}" value="${s.plan.ads[c.id] || 0}"><div class="ends"><span>0</span><span>${kr(c.most)}</span></div></div>`
+  : `<button class="row posts" role="checkbox" aria-checked="${!!s.plan.ads[c.id]}" data-a="ownposts">${ck()}<span class="t">${c.name}<small>${c.note}</small></span></button>`).join('');
+const paintAds = () => {
+  document.querySelectorAll('[data-ad]').forEach(e => { const v = s.plan.ads[e.dataset.ad] || 0; if (+e.value !== v) e.value = v; e.style.setProperty('--p', v / e.max * 100 + '%'); e.setAttribute('aria-valuetext', kr(v)); });
+  document.querySelectorAll('[data-adv]').forEach(e => { const t = kr(s.plan.ads[e.dataset.adv] || 0); if (e.textContent !== t) e.textContent = t; });
+  slot('ad-sum', kr(adsCost()));
+};
 // v is the key figure on the closed bar. rows are figures that open their history.
 const AREAS = {
   production: { get name() { return buys() ? 'Purchasing' : 'Production'; }, get icon() { return buys() ? 'truck' : 'factory'; }, v: () => `${fmt(s.plan.make)} pairs`, sub: () => `${buys() ? 'Room for' : 'Can make'} ${fmt(E.capacity(s))} a month`,
@@ -135,7 +146,7 @@ const AREAS = {
   product: { name: 'Product', icon: 'layers', v: () => E.quality(s).name, sub: () => s.model ? `New model ready in ${s.model} ${s.model > 1 ? 'months' : 'month'}` : s.plan.model ? 'New model starts this month' : `${kr(E.materialCost(s))} a pair`, ctl: () => ['quality', 'model'], rows: () => [] },
   sales: { name: 'Sales', icon: 'bag', v: () => kr(s.plan.price), sub: () => `${last() ? `${fmt(last().sold)} pairs sold in ${E.monthName(last().m)}` : 'Nothing sold yet'}${s.plan.promo === 'none' ? '' : `, ${['', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === s.plan.promo)]} now`}`,
     ctl: () => ['price', 'promo', ...(s.plan.place === 'home' ? [] : ['reps'])], rows: () => [['sold', 'Pairs sold', last() ? fmt(last().sold) : '\u2013', last() ? `${fmt(last().online)} online, ${fmt(last().sold - last().online)} to shops` : 'After the first month'], ['customers', 'Customer base', fmt(K.size(s.customers)), last()?.base === undefined ? 'People who may come back' : `${fmt(last().again)} came back in ${E.monthName(last().m)}`]] },
-  marketing: { name: 'Marketing', icon: 'horn', v: () => kr(adsCost()), sub: () => `Reputation ${Math.round(s.brand)} of 100`, ctl: () => ['channels'], rows: () => [['brand', 'Reputation', Math.round(s.brand), 'Out of 100']] },
+  marketing: { name: 'Marketing', icon: 'horn', v: () => kr(adsCost()), sub: () => { const h = last()?.ads && Ads.sum([last()]); return h?.clicks ? `${fmt(h.clicks)} clicks and ${fmt(h.orders)} orders in ${E.monthName(last().m)}` : `Reputation ${Math.round(s.brand)} of 100`; }, ctl: () => ['channels'], rows: () => [...(last() ? [['ads', 'Results from the ads', last().ads ? perKr(Ads.sum([last()]).roas) : '\u2013', 'Sales for each krona of ads']] : []), ['brand', 'Reputation', Math.round(s.brand), 'Out of 100']] },
   management: { name: 'Management', icon: 'people', v: () => `${count(s.plan.managers)} hired`, sub: () => led(s.plan.managers) || 'You run everything yourself', ctl: () => ['managers'], rows: () => [] },
   money: { name: 'Financing', icon: 'bank', v: () => kr(s.b.loan + s.plan.loan), sub: () => `The bank lends up to ${kr(E.loanLimit(s))}`, ctl: () => ['loan'], rows: () => [] },
 };
@@ -292,7 +303,7 @@ const HINT = {
   delivery: () => `${kr(S.choice(s, 'delivery').cost)} for every pair sold online with your delivery time, nothing for shops.`,
   lines: () => `Space for the lines, ${kr(C.line.rent)} a month each, and you have ${s.lines}.`,
   wear: () => `Each line cost ${kr(C.line.cost)} and is spread over ${C.line.life / 12} years, ${kr(C.line.cost / C.line.life)} a month. It lowers EBIT, not EBITDA, and no money leaves the account.`,
-  ads: () => `Your plan now costs ${kr(C.channels.filter(c => s.plan.channels.includes(c.id)).reduce((a, c) => a + c.cost, 0))} a month.`,
+  ads: () => `Your plan now costs ${kr(adsCost())} a month.`,
   team: () => `Sales team and customer service cost ${kr(s.reps * C.rep.wage + S.choice(s, 'service').cost)} a month now.`,
   office: () => `${kr(E.officeCost(s) + here().rent + E.managerCost(s))} a month now, managers included. The office grows with ${kr(C.overhead.perHead)} for each person over ${C.overhead.freeHeads}.`,
   other: () => `A new model costs ${kr(E.modelCost(s))} in total. Notice pay and fees also end up here.`,
@@ -361,16 +372,11 @@ function riskSheet() {
     <h3>What changes it</h3>${links(['loan', 'dividend', 'channels', 'workers', 'lines'])}`);
 }
 const linkRows = list => `<section class="pan list icons">${list.map(x => row(x)).join('')}</section>`;
-// Marketing: any mix of channels, or none at all
-const NOADS = { id: 'none', name: 'No marketing', note: 'Costs nothing, but fewer people know the brand over time', cost: 0 };
-const runs = (list, id) => (id === 'none' ? !list.length : list.includes(id));
-const toggleAds = (list, id) => (id === 'none' ? [] : list.includes(id) ? list.filter(x => x !== id) : [...list, id]);
-const markAds = (el, list) => [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', runs(list, x.dataset.v)));
 const LINK = {
   managers: () => ({ a: 'edit', id: 'managers', icon: 'people', t: 'Managers', v: count(s.plan.managers) || 'None' }),
   price: () => ({ a: 'edit', id: 'price', icon: 'tag', t: 'Price', v: kr(s.plan.price) }), workers: () => ({ a: 'edit', id: 'workers', icon: 'people', t: 'Production staff', v: s.plan.workers }), lines: () => ({ a: 'edit', id: 'lines', icon: 'factory', t: 'Production lines', v: s.lines + s.plan.lines }),
   make: () => ({ a: 'edit', id: 'make', icon: 'box', t: buys() ? 'Pairs to order' : 'Pairs to make', v: fmt(s.plan.make) }), reps: () => ({ a: 'edit', id: 'reps', icon: 'store', t: 'Sales team', v: s.plan.reps }),
-  terms: () => ({ a: 'edit', id: 'terms', icon: 'clock', t: 'Payment terms for shops', v: S.choice(s, 'terms').short }), channels: () => ({ a: 'edit', id: 'channels', icon: 'horn', t: 'Marketing', v: s.plan.channels.length ? s.plan.channels.length + (s.plan.channels.length === 1 ? ' channel' : ' channels') : 'None' }), promo: () => ({ a: 'edit', id: 'promo', icon: 'percent', t: 'Promotion', v: ['None', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === s.plan.promo)] }),
+  terms: () => ({ a: 'edit', id: 'terms', icon: 'clock', t: 'Payment terms for shops', v: S.choice(s, 'terms').short }), channels: () => ({ a: 'edit', id: 'channels', icon: 'horn', t: 'Marketing', v: kr(adsCost()) }), promo: () => ({ a: 'edit', id: 'promo', icon: 'percent', t: 'Promotion', v: ['None', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === s.plan.promo)] }),
   service: () => ({ a: 'edit', id: 'service', icon: 'chat', t: 'Customer service', v: S.choice(s, 'service').short }), delivery: () => ({ a: 'edit', id: 'delivery', icon: 'truck', t: 'Delivery time', v: S.choice(s, 'delivery').short }), quality: () => ({ a: 'edit', id: 'quality', icon: 'layers', t: buys() ? 'Quality' : 'Material', v: E.quality(s).name }),
   loan: () => ({ a: 'edit', id: 'loan', icon: 'bank', t: 'Bank loan', v: kr(s.b.loan + s.plan.loan) }), dividend: () => ({ a: 'edit', id: 'dividend', icon: 'coins', t: 'Dividend to you', v: s.strategy.dividend ? s.strategy.dividend + '%' : 'None' }), budget: () => ({ a: 'gobudget', id: '', icon: 'target', t: 'Budget and margins', v: '' }),
 };
@@ -413,7 +419,7 @@ const DEPTS = {
   management: { name: 'Management', icon: 'bank', people: () => count(s.managers), next: () => count(s.plan.managers), none: 'No managers', parts: () => bosses().filter(x => s.managers[x.id]).map(x => [x.name, x.wage]), does: 'The managers you have hired. Without them you run every part of the company yourself.', aims: ['l3', 'solidity'], links: ['managers', 'budget', 'loan'] },
   production: { get name() { return buys() ? 'Purchasing' : 'Production'; }, get icon() { return buys() ? 'box' : 'factory'; }, get none() { return buys() ? E.has(s, 'production') ? E.role(s, 'production').name : 'You do it yourself' : undefined; }, people: () => s.workers, next: () => s.plan.workers, parts: () => [['Wages', s.workers * C.worker.wage], ['Space for production lines', s.lines * C.line.rent]], get does() { return buys() ? 'Orders finished shoes from the supplier and keeps the stock.' : 'Makes the shoes and keeps the stock.'; }, aims: ['l2', 'delivered'], links: ['workers', 'lines', 'make', 'managers'] },
   sales: { get none() { return s.place === 'home' ? 'You do it yourself' : undefined; }, name: 'Sales', icon: 'store', people: () => s.reps, next: () => s.plan.reps, parts: () => [['Wages', s.reps * C.rep.wage]], does: 'Looks after the shops that sell your shoes, and the prices.', aims: ['l1', 'growth'], links: ['reps', 'price', 'terms'] },
-  marketing: { name: 'Marketing', icon: 'horn', people: () => 0, none: 'Agencies', parts: () => C.channels.filter(c => s.plan.channels.includes(c.id)).map(c => [c.name, c.cost]), does: 'Buys campaigns from agencies, so there is nobody on the payroll.', aims: [], links: ['channels', 'promo'] },
+  marketing: { name: 'Marketing', icon: 'horn', people: () => 0, none: 'Agencies', parts: () => Ads.running(s.plan.ads).map(c => [c.name, c.spend]), does: 'Buys campaigns from agencies, so there is nobody on the payroll.', aims: [], links: ['channels', 'promo'] },
   service: { name: 'Customer service', icon: 'chat', people: () => S.choice(s, 'service').people, none: 'No staff yet', parts: () => [['Wages', S.choice(s, 'service').cost]], does: 'Answers customers and follows up deliveries and returns.', aims: ['satisfaction'], links: ['service', 'delivery'] },
 };
 const costOf = d => d.parts().reduce((a, x) => a + x[1], 0);
@@ -446,7 +452,7 @@ function draw(enter) {
   $('tabs').querySelectorAll('button').forEach((b, i) => { const on = b.dataset.id === tab; if (on) { b.setAttribute('aria-current', 'page'); $('tabs').style.setProperty('--i', i); } else b.removeAttribute('aria-current'); });
   $('close').hidden = tab !== 'home';
   if (!busy) $('close').firstChild.textContent = s.over ? 'See how it ended' : `Close ${E.monthName(s.month)}`;
-  if (tab === 'home') { drawHero(); paintAreas(); } else if (tab === 'strategy') drawShare();
+  if (tab === 'home') { drawHero(); paintAreas(); paintAds(); } else if (tab === 'strategy') drawShare();
 }
 
 /* ---------- Market and competitors ---------- */
@@ -534,7 +540,7 @@ const EDIT = {
   workers: () => ['Production staff', stepper('workers', s.plan.workers) + say('')],
   lines: () => ['Production lines', stepper('lines', s.lines + s.plan.lines) + say('')],
   reps: () => ['Sales team', stepper('reps', s.plan.reps) + say('')],
-  channels: () => ['Marketing', picks('channels', [NOADS, ...E.channelsFor(s)], x => runs(s.plan.channels, x.id), x => kr(x.cost), true) + say('') ],
+  channels: () => ['Ad spend', `<section class="pan"><p class="mut sm">Together a month</p><p class="val" id="ad-sum" style="text-align:left">${kr(adsCost())}</p></section><section class="pan ads">${adRows()}</section>${say('')}${last() ? linkRows([{ a: 'detail', id: 'ads', icon: 'bars', t: 'Results from the ads', v: '' }]) : ''}` ],
   managers: () => ['Managers', picks('managers', bosses(), x => s.plan.managers[x.id], x => kr(x.wage), true) + say('') ],
   promo: () => ['Promotion', picks('promo', C.promos, x => x.id === s.plan.promo, x => x.cut ? fmt(s.plan.price * (1 - x.cut)) + ' kr' : kr(s.plan.price)) + say('Applies to online sales. Shops keep paying their usual price.')],
   loan: () => ['Bank loan', `<section class="pan"><p class="val" id="val"></p>${range('loan', 0, Math.max(s.b.loan, E.loanLimit(s)), 10000, s.b.loan + s.plan.loan, '0', fmt(Math.max(s.b.loan, E.loanLimit(s))) + ' kr')}</section>${say('')}`],
@@ -559,16 +565,16 @@ const facts = {
   lines: () => [s.lines + s.plan.lines, `A line costs ${kr(C.line.cost)}, paid now, plus ${kr(C.line.rent)} rent a month. It is ready next month and needs staff to run. ${s.plan.lines ? `You are buying ${s.plan.lines}.` : ''}`],
   reps: () => [s.plan.reps, `Each costs ${kr(C.rep.wage)} a month. ${s.plan.reps ? `A team of ${s.plan.reps} can look after about ${E.retailerRoom(s.plan.reps, E.has(s, 'sales'))} retailers.` : 'Without a team the retailers leave.'} You have ${Math.round(s.retailers)} now. Shops sell volume, but at a lower margin and with payment ${['on delivery', 'after 30 days', 'after 60 days'][S.choice(s, 'terms').months]}.`],
   managers: () => [0, `The cost is for each month, and changes start next month. ${kr(E.managerCost(s, s.plan.managers))} a month with these choices. Letting someone go costs one month\u2019s wage.`],
-  channels: () => [0, `${last() ? `In ${E.monthName(last().m)} ${last().aware} of 100 people in your market knew the brand.` : `${Math.round(s.awareness)} of 100 people in your market know the brand.`} It fades when you stop.`],
+  channels: () => [0, `${last() ? `In ${E.monthName(last().m)} ${last().aware} of 100 people in your market knew the brand.` : `${Math.round(s.awareness)} of 100 people in your market know the brand.`} It fades when you stop. Twice the money doesn\u2019t reach twice as many: the more you spend in a channel, the more each click costs.`],
   loan: () => { const v = s.b.loan + s.plan.loan; return [`${fmt(v)}<small>kr</small>`, `${s.plan.loan > 0 ? `You borrow ${kr(s.plan.loan)} more. ` : s.plan.loan < 0 ? `You pay back ${kr(-s.plan.loan)}. ` : ''}Interest is ${(E.rate(s) * 100).toFixed(1)}% a year, about ${kr(v * E.rate(s) / 12)} a month. ${limitText()} An overdraft costs ${E.OVERDRAFT_RATE * 100}%.`]; },
 };
-function edit(key) { const [t, body] = EDIT[key](); open(`${title(t)}${body}<button class="pri" data-a="shut">Done</button>`); sheet.key = key; paintEdit(); }
+function edit(key) { requestAnimationFrame(paintAds); const [t, body] = EDIT[key](); open(`${title(t)}${body}<button class="pri" data-a="shut">Done</button>`); sheet.key = key; paintEdit(); }
 function paintEdit() {
   if (!dlg.open) return;
   const f = facts[sheet?.key]; if (f) { const [v, t] = f(); slot('val', v); slot('say', t); }
-  const r = dlg.querySelector('input[type=range]'); if (r) { r.style.setProperty('--p', (r.value - r.min) / Math.max(1, r.max - r.min) * 100 + '%'); r.setAttribute('aria-valuetext', $('val').textContent); }
+  const r = dlg.querySelector('input[data-k],input[data-st],input[data-tg]'); if (r && $('val')) { r.style.setProperty('--p', (r.value - r.min) / Math.max(1, r.max - r.min) * 100 + '%'); r.setAttribute('aria-valuetext', $('val').textContent); }
 }
-const changed = () => { E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s); if (E.has(s, 'production')) $('mk-f')?.setAttribute('aria-checked', !!s.plan.follow); slot('mk-f-n', pairsNote()); save(); paintEdit(); paintAreas(); };
+const changed = () => { E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s); if (E.has(s, 'production')) $('mk-f')?.setAttribute('aria-checked', !!s.plan.follow); slot('mk-f-n', pairsNote()); save(); paintEdit(); paintAreas(); paintAds(); };
 
 const trend = (name, of, note, type = 'bar', more) => {
   const h = s.history.slice(-12);
@@ -607,11 +613,31 @@ function stockSheet(id = 'main') {
   if (h.length > 1) chart($('st-c'), { type: 'bar', data: h.map(f => ({ x: mlabel(f.m), y: f.left })), label: 'Pairs in stock', axis: v => fmt(v), onPick: i => { if (i !== null) show(i); } });
   show(h.length - 1);
 }
+/* What the ads gave, month by month. The orders are a part of the pairs sold online, so everything adds up. */
+function adsSheet() {
+  const h = s.history.slice(-12).filter(x => x.ads), line = (t, v, sub, c = '') => `<div class="row ${c}"><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="a">${v}</span></div>`;
+  const pc = v => (v === null ? '\u2013' : pctf(v));
+  open(`${title('Results from the ads')}${h.length ? `<section class="pan"><p class="mut sm" id="ad-t"></p><p class="val" id="ad-n" style="text-align:left"></p>${h.length > 1 ? '<div class="chart" id="ad-c"></div>' : ''}</section><div id="ad-m" class="flat"></div>
+    <h3>Month by month</h3><section class="pan inv"><table><thead><tr><th scope="col">Month</th><th scope="col">Spend</th><th scope="col">Clicks</th><th scope="col">Orders</th><th scope="col">Per krona</th></tr></thead><tbody>${h.map((x, i) => { const t = Ads.sum([x]); return `<tr data-a="stockm" data-id="${i}"><th scope="row"><button>${mlabel(x.m)}</button></th><td>${short(t.spend)}</td><td>${fmt(t.clicks)}</td><td>${fmt(t.orders)}</td><td>${t.roas === null ? '\u2013' : t.roas.toFixed(1)}</td></tr>`; }).reverse().join('')}</tbody></table></section>` : say('Clicks and orders are counted from the next month you close.')}
+    ${say('An order counts as coming from an ad when a new customer clicked it and bought the same month. Ads also make more people know the brand, and that gives orders later without a click. Outdoor and events only work that way.')}<h3>Decisions</h3>${links(['channels', 'price', 'make'])}`);
+  if (!h.length) return;
+  const show = i => {
+    const x = h[i], t = Ads.sum([x]), m = E.monthName(x.m), fresh = x.online - x.again, goods = x.sold ? -(x.pl.material + x.pl.making) / x.sold : 0, ship = x.online ? -x.pl.shipping / x.online : 0, left = Math.round(t.sales - t.orders * (goods + ship) - t.clickSpend), lost = x.adsWant - t.orders;
+    slot('ad-n', t.roas === null ? '\u2013' : `${t.roas.toFixed(1)}<small>kr</small>`); slot('ad-t', `Sales for each krona of ads (ROAS), ${m}`);
+    slot('ad-m', `<h3>${m}</h3><section class="pan list">${line('Ad spend', kr(t.spend), t.spend > t.clickSpend ? `${kr(t.clickSpend)} of it on ads that can be clicked` : '')}${line('Views', fmt(t.views))}${line('Clicks', fmt(t.clicks), t.clicks ? `${kr(t.cpc)} a click` : '')}${line('Orders from clicks', fmt(t.orders), t.clicks ? `${pc(t.rate)} of the clicks (conversion)${lost > 0 ? `. ${fmt(lost)} more wanted to buy, but the shelf was empty` : ''}` : '')}${line('Sales from the ads', kr(t.sales))}${t.clickSpend ? line('Left after shoes, delivery and ads', `<span class="${left < 0 ? 'neg' : ''}">${kr(left)}</span>`, 'Only the ads that can be clicked', 'sum') : ''}</section>
+      <h3>New customers online</h3><section class="pan list">${line('Clicked an ad', fmt(t.orders))}${line('Found you without a click', fmt(fresh - t.orders))}${line('Together', fmt(fresh), fresh && x.pl.marketing ? `${kr(-x.pl.marketing / fresh)} of marketing for each` : '', 'sum')}</section>
+      ${x.ads.length ? `<h3>By channel</h3><section class="pan list">${x.ads.map(y => { const z = Ads.sum([x], y.id); return line(C.channels.find(c => c.id === y.id).name, kr(z.spend), z.clicks ? `${fmt(z.clicks)} clicks, ${fmt(z.orders)} orders, ${perKr(z.roas)} in sales per krona` : `${z.views ? fmt(z.views) + ' views. ' : ''}Can\u2019t be clicked`); }).join('')}</section>` : ''}`);
+    dlg.querySelectorAll('.inv tr[data-id]').forEach(e => e.classList.toggle('on', +e.dataset.id === i));
+  };
+  sheet.month = i => { show(+i); $('ad-t').scrollIntoView({ block: 'center', behavior: calmly() }); };
+  if (h.length > 1) chart($('ad-c'), { type: 'bar', data: h.map(x => ({ x: mlabel(x.m), y: Ads.sum([x]).roas || 0 })), label: 'Sales for each krona of ads', axis: v => v.toFixed(1), onPick: i => { if (i !== null) show(i); } });
+  show(h.length - 1);
+}
 const calmly = () => matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth';
 const DETAIL = {
   customers: () => customerSheet(),
   sold: () => trend('Pairs sold', h => h.sold, 'Online customers are served first, then shops. If stock runs out, sales are lost.'),
-  stock: () => stockSheet(),
+  stock: () => stockSheet(), ads: () => adsSheet(),
   use: () => trend(buys() ? 'Pairs ordered' : 'Pairs made', h => h.made, buys() ? `There is room for ${fmt(E.capacity(s))} pairs a month where you are now.` : `You can make ${fmt(E.capacity(s))} pairs a month, set by whichever is lower: ${s.lines} ${s.lines > 1 ? 'lines' : 'line'} (${fmt(s.lines * C.line.capacity)}) or ${s.workers} staff (${fmt(s.workers * E.output(s))}).`, 'bar', ['workers', 'lines', 'make']),
   brand: () => trend('Reputation', h => h.brand, 'Rises with good material, fair prices and community events. Falls with sales and missed deliveries. It lets you charge more.', 'line'),
 };
@@ -832,11 +858,11 @@ const A = {
   pick: (key, v, el) => {
     if (key in s.strategy) { s.strategy[key] = v; [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el)); return changed(); }
     if (key === 'managers') { s.plan.managers[v] = !s.plan.managers[v]; el.setAttribute('aria-checked', s.plan.managers[v]); }
-    else if (key === 'channels') { s.plan.channels = toggleAds(s.plan.channels, v); markAds(el, s.plan.channels); }
     else if (key === 'place') { Object.assign(s.plan, { place: v, lines: v === 'factory' ? Math.max(1, s.plan.lines) : 0, workers: v === 'factory' ? s.plan.workers : 0 }); E.cleanPlan(s); if (sheet?.key === 'place') edit('place'); else draw(); }
     else { s.plan[key] = v; [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el)); }
     changed();
   },
+  ownposts: (_, __, el) => { s.plan.ads.own = s.plan.ads.own ? 0 : 1; el.setAttribute('aria-checked', !!s.plan.ads.own); changed(); },
   model: (_, __, el) => { s.plan.model = !s.plan.model; el.setAttribute('aria-checked', s.plan.model); changed(); },
   nudge: (key, v) => { s.plan[key] += +v; changed(); },
   follow: () => { s.plan.follow = !s.plan.follow; if (s.plan.follow) s.plan.make = E.followed(s); changed(); const i = $('r-make'); if (i) { i.value = s.plan.make; paintEdit(); } },
@@ -863,6 +889,7 @@ document.addEventListener('click', e => { const el = e.target.closest('[data-a]'
 document.addEventListener('input', e => {
   const k = e.target.dataset.k;
   if (k) { const v = +e.target.value; if (k === 'make') s.plan.follow = false; s.plan[k] = k === 'loan' ? v - s.b.loan : v; changed(); }
+  if (e.target.dataset.ad) { s.plan.ads[e.target.dataset.ad] = +e.target.value; changed(); }
   const st = e.target.dataset.st, tg = e.target.dataset.tg;
   if (st) { s.strategy[st] = +e.target.value; changed(); }
   if (tg) { s.want[tg] = +e.target.value; save(); paintTarget(); }

@@ -165,3 +165,5 @@ input[type=text]{width:100%;min-height:52px;border:0;border-radius:16px;backgrou
 /* Inventory, month by month */
 .inv{padding:4px 0}.inv table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}.inv th,.inv td{padding:0 6px;height:44px;text-align:right;font-weight:400}.inv thead th{height:36px;font-size:13px;color:var(--mute)}.inv :is(th,td):first-child{text-align:left;padding-left:16px}.inv :is(th,td):last-child{padding-right:16px;font-weight:600}.inv tbody tr{border-top:1px solid var(--line);cursor:pointer}.inv tbody button{font:inherit;color:inherit;min-height:44px;text-align:left}.inv tr.on{background:color-mix(in srgb,var(--accent) 10%,transparent)}
 #st-m{display:contents}
+/* Ad spend */
+.adr{padding-top:14px}.adr+.adr{margin-top:10px;border-top:1px solid var(--line)}.pan.ads{padding-top:2px}.ctl .row.posts,.ads .row.posts{margin:6px -16px 0;width:calc(100% + 32px);border-bottom:1px solid var(--line)}.flat{display:contents}

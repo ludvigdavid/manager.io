@@ -1,3 +1,4 @@
+import * as Ads from '../docs/ads.js';
 import * as Stock from '../docs/stock.js';
 import * as Kn from '../docs/customers.js';
 import test from 'node:test';import assert from 'node:assert';
@@ -72,7 +73,7 @@ const start={online:400,shops:120,price:1300,workers:3,reps:2,channels:['social'
 test('the first budget: costs shared by the pairs give the lowest price, and that price leaves neither profit nor loss',()=>{for(const position of['low','value','premium'])for(const sales of['online','both','shops'])for(const online of[60,300,900]){const s=newGame({seed:3,setup:{position,sales,start:{online,shops:200}}}),e=s.estimate,x=St.calc(s,e.online,e.shops);
  assert.equal(e.shops,sales==='online'?0:200);assert.equal(x.fixed,I.fixedCosts(s).reduce((a,y)=>a+y[1],0));const y=St.at(x,x.lowest);assert(y.profit>=-x.pairs&&y.profit<=x.pairs*2,String(y.profit));assert(St.at(x,x.lowest-3).profit<0);
  if(s.plan.price<2500){assert(s.plan.price>=x.lowest&&s.plan.price<x.lowest+10);const p=St.at(x,s.plan.price);assert(p.even<=x.pairs);const t=B.total(s.budgets[1]);assert(Math.abs(t.l3/12-p.profit)<=p.revenue*0.0002+20,`${t.l3/12} ${p.profit}`);assert.equal(t.sales,p.revenue*12)}}});
-test('the choices in the first budget are the plan the company starts with, and a restart keeps them',()=>{const s=newGame({seed:3,setup:{position:'value',sales:'both',start}});assert.equal(s.plan.price,1300);assert.equal(s.held.price,1300);assert.equal(s.workers,3);assert.equal(s.plan.workers,3);assert.equal(s.reps,2);assert.deepEqual(s.plan.channels,start.channels);assert.equal(s.strategy.service,'desk');assert.equal(s.plan.make,0);
+test('the choices in the first budget are the plan the company starts with, and a restart keeps them',()=>{const s=newGame({seed:3,setup:{position:'value',sales:'both',start}});assert.equal(s.plan.price,1300);assert.equal(s.held.price,1300);assert.equal(s.workers,3);assert.equal(s.plan.workers,3);assert.equal(s.reps,2);assert.deepEqual(s.plan.ads,{social:25000,community:35000});assert.equal(s.strategy.service,'desk');assert.equal(s.plan.make,0);
  const t=newGame({seed:9,setup:{vision:s.vision,...s.setup}});assert.deepEqual(t.estimate,s.estimate);assert.deepEqual(t.budgets,s.budgets);assert.deepEqual(start.channels,['social','community']);
  const n=newGame({seed:3,setup:{position:'value',sales:'both'}});assert.equal(t.want.l1,s.want.l1);for(const k of['l1','l2'])assert(Math.abs(n.want[k]-s.want[k])<=2);
  const yr=Array.from({length:12},(_,m)=>B.expected(s,m));assert(Math.abs(yr.reduce((a,x)=>a+x,0)-520*12)<=6);assert(yr[11]>yr[0]);assert.equal(B.expected(s,12),null);assert.equal(B.expected(n,0),null)});
@@ -152,4 +153,20 @@ test('the inventory adds up in pairs: opening stock, plus what came in, less wha
     x.months.forEach((f, i) => { assert.equal(f.open + f.made - f.sold, f.left); assert.equal(f.online + f.shops, f.sold); assert(f.open >= 0); if (i) assert.equal(f.open, x.months[i - 1].left); });
   }
   assert.equal(Stock.days([{ open: 100, left: 100, sold: 50 }]), 60); assert.equal(Stock.days([{ open: 1, left: 1, sold: 0 }]), null);
+});
+test('ad spend: zero gives nothing, more gives less for each krona, and the orders add up with online sales', () => {
+  const run = (ads, sat = 60) => { const s = newGame({ seed: 4, level: 'easy', setup: { position: 'value', sales: 'online' } }); s.sat = sat; s.plan.ads = ads; s.plan.make = 500; return step(s).history[0]; };
+  const none = Ads.sum([run({})]); assert.equal(none.spend, 0); assert.equal(none.clicks, 0); assert.equal(none.orders, 0); assert.equal(none.roas, null);
+  const few = Ads.sum([run({ social: 10000 })]), many = Ads.sum([run({ social: 100000 })]);
+  assert(many.clicks > few.clicks); assert(many.cpc > few.cpc); assert(many.roas < few.roas);
+  assert(Ads.sum([run({ social: 25000 }, 90)]).rate > Ads.sum([run({ social: 25000 }, 20)]).rate);
+  const h = run({ social: 25000, creators: 55000, outdoor: 110000 }); assert.equal(Ads.sum([h]).spend, -h.pl.marketing); assert(Ads.sum([h]).orders <= h.online - h.again); assert.equal(Ads.sum([h], 'outdoor').clicks, 0);
+  assert.equal(Ads.share([{ orders: 10 }, { orders: 20 }], 60, 31).reduce((a, x) => a + x.orders, 0), 16);
+  const old = JSON.parse(readFileSync(new URL('./save-0.17.json', import.meta.url))), up = En.upgrade(structuredClone(old));
+  assert.equal(Ads.total(up.plan.ads), old.plan.channels.reduce((a, id) => a + ({ social: 25000, creators: 55000, outdoor: 110000, community: 35000, tiny: 6000 }[id] || 0), 0)); assert.equal(up.plan.channels, undefined);
+});
+test('large orders and the trade fair follow how the company is doing, and vary', () => {
+  const offers = (want, brand) => { const out = []; for (let seed = 1; seed < 160; seed++) { let s = newGame({ seed, level: 'easy' }); s.b.cash += 1e7; s.b.capital += 1e7; s.plan.make = 500; for (let i = 0; i < 3; i++) s = step(s); s.offer = null; s.lastOffer = null; for (const h of s.history) h.want = want; s.brand = brand; s.plan.make = 0; s.history.at(-1).want = want; const t = step(s); if (t.offer?.id === 'bulk') out.push(t.offer); } return out; };
+  const avg = a => a.reduce((x, o) => x + o.units, 0) / a.length, small = offers(60, 30), big = offers(900, 80);
+  assert(small.length > 5 && big.length > 5); assert(avg(big) > avg(small) * 4); assert(new Set(big.map(o => o.units)).size > 4); assert(Math.max(...big.map(o => o.units)) > 900);
 });

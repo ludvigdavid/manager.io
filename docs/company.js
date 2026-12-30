@@ -13,13 +13,14 @@ export const COMPANY = {
   ],
   // small: only for a company without its own production, when the owner does most of it
   channels: [
+    // cost is an ordinary month. cpm: kronor for a thousand views, ctr: share of the views that are clicked, buy: how likely a click is to become an order
     { id: 'own', name: 'Your own posts', note: 'You post and answer yourself. Free, but few see it', cost: 0, aware: 0.8, brand: 0, small: true },
-    { id: 'tiny', name: 'Small online ads', note: 'A few ads aimed at people nearby', cost: 6000, aware: 2, brand: 0, small: true },
-    { id: 'social', name: 'Social media ads', note: 'Quick reach, fades quickly', cost: 25000, aware: 7, brand: 0 },
-    { id: 'creators', name: 'Creators and athletes', note: 'Reach and a little reputation', cost: 55000, aware: 11, brand: 1 },
-    { id: 'outdoor', name: 'Outdoor and transit', note: 'Broad reach at a high price', cost: 110000, aware: 18, brand: 1 },
-    { id: 'community', name: 'Running clubs and events', note: 'Little reach, builds reputation', cost: 35000, aware: 3, brand: 3 },
+    { id: 'social', name: 'Online ads', note: 'Quick reach, fades quickly', cost: 25000, most: 150000, step: 1000, aware: 7, brand: 0, cpm: 100, ctr: 0.012, buy: 1 },
+    { id: 'creators', name: 'Creators and athletes', note: 'Reach, clicks and a little reputation', cost: 55000, most: 250000, step: 5000, aware: 11, brand: 1, cpm: 180, ctr: 0.009, buy: 1.4 },
+    { id: 'outdoor', name: 'Outdoor and transit', note: 'Broad reach at a high price. Can\u2019t be clicked', cost: 110000, most: 400000, step: 10000, aware: 18, brand: 1, cpm: 90 },
+    { id: 'community', name: 'Running clubs and events', note: 'Little reach, builds reputation. Can\u2019t be clicked', cost: 35000, most: 150000, step: 5000, aware: 3, brand: 3 },
   ],
+  ads: { buy: 0.016, organic: 0.9 }, // share of the clicks that buy in an ordinary month, and how much of the demand comes without a click
   promos: [
     { id: 'none', name: 'No promotion', note: 'Full price online', cut: 0, lift: 1, brand: 0 },
     { id: 'members', name: 'Member offer, 10% off', note: 'A small lift, easy on reputation', cut: 0.1, lift: 1.08, brand: -0.5 },

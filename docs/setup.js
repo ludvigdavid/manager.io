@@ -1,5 +1,6 @@
 // Setting up the company: the vision and the starting choices. Pure functions, no page code.
 import { COMPANY as C } from './company.js';
+import * as Ads from './ads.js';
 import * as E from './engine.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
@@ -34,7 +35,7 @@ export function apply(s, setup = {}) {
   if (setup.place === 'home') return fromHome(s, setup, pos, v);
   s.vision = v?.id || null; s.setup = { position: pos.id, sales: way.id, money: money.id };
   const go = setup.start, shops = way.id !== 'online'; // go: the player's own first budget
-  Object.assign(s.plan, { quality: pos.quality, price: pos.price, channels: [...way.channels], workers, reps: way.reps });
+  Object.assign(s.plan, { quality: pos.quality, price: pos.price, ads: Ads.fromList(way.channels), workers, reps: way.reps });
   Object.assign(s, { workers, reps: way.reps, retailers: way.retailers, awareness: way.awareness, brand: pos.brand });
   s.strategy = { ...S.START, delivery: pos.delivery, terms: way.terms, ...(v?.strategy || {}) };
   const b = s.b; b.loan = money.loan; b.cash += money.cash;
@@ -43,7 +44,7 @@ export function apply(s, setup = {}) {
   s.setup.start = structuredClone(go);
   s.workers = s.plan.workers = go.workers ?? workers; if (shops) s.reps = s.plan.reps = go.reps ?? way.reps;
   for (; s.lines < (go.lines || 1); s.lines++) { b.cash -= C.line.cost; b.equipment += C.line.cost; s.lineAssets.push({ left: C.line.cost, monthly: C.line.cost / C.line.life }); } // bought before the start
-  if (go.channels) s.plan.channels = [...go.channels]; if (go.service) s.strategy.service = go.service;
+  if (go.channels) s.plan.ads = Ads.fromList(go.channels); if (go.service) s.strategy.service = go.service;
   const x = calc(s, go.online || 0, shops ? go.shops || 0 : 0);
   s.plan.price = go.price ?? (x.lowest ? Math.max(C.price.min, Math.min(C.price.max, Math.ceil(x.lowest / C.price.step) * C.price.step)) : pos.price);
   if (x.pairs) s.estimate = { online: x.online, shops: x.shops, price: s.plan.price, lowest: x.lowest, fixed: x.fixed };
@@ -51,7 +52,7 @@ export function apply(s, setup = {}) {
 /** The owner alone at home: no staff, equipment or loan, sales online only, and finished pairs from a supplier. */
 function fromHome(s, setup, pos, v) {
   s.vision = v?.id || null; s.setup = { place: 'home', position: pos.id, sales: 'online', money: 'own', ...(setup.start && { start: structuredClone(setup.start) }) };
-  s.place = 'home'; Object.assign(s.plan, { place: 'home', quality: pos.quality, price: setup.start?.price ?? pos.price, channels: ['own'], workers: 0, reps: 0 });
+  s.place = 'home'; Object.assign(s.plan, { place: 'home', quality: pos.quality, price: setup.start?.price ?? pos.price, ads: { own: 1 }, workers: 0, reps: 0 });
   Object.assign(s, { workers: 0, reps: 0, retailers: 0, lines: 0, lineAssets: [], awareness: C.home.awareness, brand: pos.brand + C.home.brand });
   s.strategy = { ...S.START, delivery: pos.delivery, ...(v?.strategy || {}), service: 'self' };
   Object.assign(s.b, { cash: C.home.cash[s.level], equipment: 0, loan: 0 }); s.b.capital = s.b.cash;

@@ -1,6 +1,7 @@
 // What isn't working, and why. Reads only months that are closed: nothing here looks ahead or tells the player what to choose.
 // Each finding has the business logic in words, the figures behind it, and the decisions it hangs on. Pure functions, no page code.
 import { COMPANY as C } from './company.js';
+import * as Ads from './ads.js';
 import * as E from './engine.js';
 import * as B from './budget.js';
 import * as M from './rivals.js';
@@ -9,7 +10,7 @@ const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pct = v => v.toFixed(1).r
 
 /** What must be paid this month whatever is made or sold, with today's staff, lines and campaigns. */
 export function fixedCosts(s) {
-  const ads = C.channels.filter(c => s.plan.channels.includes(c.id)).reduce((a, c) => a + c.cost, 0), service = C.service.find(x => x.id === s.strategy.service).cost;
+  const ads = Ads.total(s.plan.ads), service = C.service.find(x => x.id === s.strategy.service).cost;
   return [
     ['Production staff', s.workers * C.worker.wage], ['Production lines, rent', s.lines * C.line.rent], ['Sales team', s.reps * C.rep.wage], ['Customer service', service], ['Marketing', ads],
     ['Managers', E.managerCost(s)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', E.placeOf(s).rent], ['New model', s.model || s.plan.model ? r(E.modelCost(s) / C.model.months) : 0],
@@ -43,8 +44,8 @@ export function findings(s, n = 1) {
 
   if (h.fair <= -4) { const near = s.rivals.list.filter(v => !v.closed && v.quality === h.quality).map(v => [M.about(v).name, kr(M.shelf(v))]); add('price', rev * 0.12, 'The price is high for what you offer', `A customer weighs the price against material and reputation. ${kr(h.price)} is more than most expect for a ${C.qualities.find(q => q.id === h.quality).name.toLowerCase()} shoe from a brand with a reputation of ${h.brand}. That costs both orders and satisfaction.`, [['Your price', kr(h.price)], ['Your reputation', h.brand], ...near], ['price', 'quality', 'promo']); }
 
-  const ads = -sum('marketing');
-  if (ads > rev * 0.14 && rev) add('ads', ads * 0.4, 'Marketing takes a large part of sales', `Of every 100 kr you sold for, ${r(ads / rev * 100)} kr went to marketing. ${prev ? `${h.aware} of 100 people know the brand, compared with ${prev.aware} before. ` : ''}Marketing pays when the extra pairs leave more than the campaign costs.`, [['Marketing', kr(ads)], ['Share of sales', pct(ads / rev * 100)], ...(left > 0 ? [['Pairs needed to pay for it', pairs(Math.ceil(ads / left))]] : []), ['Know the brand', `${h.aware} of 100`]], ['channels']);
+  const ads = -sum('marketing'), ad0 = Ads.sum(list);
+  if (ads > rev * 0.14 && rev) add('ads', ads * 0.4, 'Marketing takes a large part of sales', `Of every 100 kr you sold for, ${r(ads / rev * 100)} kr went to marketing. ${prev ? `${h.aware} of 100 people know the brand, compared with ${prev.aware} before. ` : ''}Marketing pays when the extra pairs leave more than the campaign costs.`, [['Marketing', kr(ads)], ['Share of sales', pct(ads / rev * 100)], ...(ad0.clicks ? [['Sales from the ads', kr(ad0.sales)], ['Sales for each krona of ads', ad0.roas.toFixed(1) + ' kr']] : []), ...(left > 0 ? [['Pairs needed to pay for it', pairs(Math.ceil(ads / left))]] : []), ['Know the brand', `${h.aware} of 100`]], ['channels']);
 
   const team = -sum('salesStaff'), shopPairs = sold - tot('online'), shops = sum('wholesale') + (sold ? sum('material') * shopPairs / sold : 0);
   if (sold && team > shops) add('team', team - shops, 'The sales team costs more than the shops bring in', `After material, sales to shops left ${kr(shops)}. The team that looks after them cost ${kr(team)}. ${missed > wanted * 0.05 ? 'Online customers are served first, so the shops went without when the stock ran out. ' : ''}New shops take time to win, but each salesperson has to be paid by the shops they serve.`, [['Sales to shops', kr(sum('wholesale'))], ['Left after material', kr(shops)], ['Sales team', kr(team)]], ['reps', 'price', 'terms']);
@@ -65,6 +66,8 @@ export function findings(s, n = 1) {
   const known = list.filter(x => x.base !== undefined), won = known.reduce((a, x) => a + x.online - x.again, 0), again = known.reduce((a, x) => a + x.again, 0), lost = known.reduce((a, x) => a + x.lost, 0);
   if (lost > won && lost > 20) add('leaving', (lost - won) * Math.max(0, left) * 0.3 + 8000, 'You lose more customers than you win', `${E.fmt(lost)} customers left and ${E.fmt(won)} new ones came. Those who leave no longer buy, so later months get fewer orders unless marketing replaces them.`, [['New customers', E.fmt(won)], ['Returning customers', E.fmt(again)], ['Lost customers', E.fmt(lost)], ['Customer base', E.fmt(h.base)], ['Satisfaction', r(h.sat)]], ['delivery', 'service', 'quality', 'make']);
   const each1 = won ? -known.reduce((a, x) => a + x.pl.marketing, 0) / won : 0;
+  const seen = list.filter(x => x.ads), ad = Ads.sum(seen), adLeft = ad.orders * left - ad.clickSpend;
+  if (left > 0 && ad.clicks > 300 && ad.rate < 0.8 && seen.reduce((a, x) => a + x.adsWant, 0) < ad.orders * 1.2) add('clicks', Math.max(6000, -adLeft * 0.5), 'Many click, but few buy', `The ads gave ${E.fmt(ad.clicks)} clicks and ${E.fmt(ad.orders)} orders. That is ${pct(ad.rate)}. The ads do their job, and something in the shop stops people: the price, the reputation or how satisfied others are.`, [['Cost per click', kr(ad.cpc)], ['Clicks that became orders', pct(ad.rate)], ['Price', kr(h.price)], ['Reputation', h.brand], ['Satisfaction', r(h.sat)]], ['price', 'quality', 'delivery', 'channels']);
   if (left > 0 && each1 > left && !out.some(x => x.id === 'ads')) add('cac', Math.min(ads, 60000) * 0.3, 'A new customer costs more than a pair leaves', `Marketing cost ${kr(each1)} for each new customer, and a pair left ${kr(left)}. It only pays if they come back.`, [['Marketing for each new customer', kr(each1)], ['Left per pair', kr(left)], ['Returning customers', E.fmt(again)]], ['channels', 'delivery', 'service', 'price']);
   const lead = E.managerCost(s);
   if (lead && rev && lead * list.length > rev * 0.12) add('managers', lead * list.length * 0.25, 'Managers cost a lot for a company this size', `The managers you have now cost ${kr(lead)} a month, against sales of ${kr(per(rev))}${each}. A manager pays off when the gain is spread over many pairs, shops or loans.`, [['Managers a month', kr(lead)], ['Sales' + each, kr(per(rev))], ['Share of sales', pct(lead * list.length / rev * 100)]], ['managers', 'workers', 'reps']);

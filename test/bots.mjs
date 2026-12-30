@@ -7,13 +7,13 @@ export const bots={
  matcher(s){const d=demand(s);s.plan.make=Math.max(0,Math.round(d.online+d.wholesale-s.units))},
  greedy(s){tryBest(s,(p,o)=>p.price=o,[700,800,900,1000,1100,1200,1300,1400]);bots.matcher(s)},
  careful(s){bots.matcher(s);const d=demand(s);const need=Math.ceil((d.online+d.wholesale)*1.1/250);s.plan.price=1050;
-  s.plan.workers=Math.min(need,Math.ceil((s.lines*800)/250));if(s.b.cash>300000){s.plan.channels=['social','community']}
+  s.plan.workers=Math.min(need,Math.ceil((s.lines*800)/250));if(s.b.cash>300000){s.plan.ads={social:25000,community:35000}}
   if(need*250>s.lines*800+100&&s.b.cash>700000)s.plan.lines=1;
   if(s.b.cash>500000){s.plan.reps=Math.min(6,s.reps+(s.month%3==0?1:0))}
   if(s.fresh<.88&&s.b.cash>400000)s.plan.model=true;s.accepted=s.offer?.id==='fair'},
  premium(s){bots.careful(s);s.plan.quality='premium';s.plan.price=1450},
  basic(s){bots.careful(s);s.plan.quality='basic';s.plan.price=800},
- allads(s){bots.careful(s);s.plan.channels=['social','creators','outdoor','community']},
+ allads(s){bots.careful(s);s.plan.ads={social:25000,creators:55000,outdoor:110000,community:35000}},
  overmake(s){s.plan.make=capacity(s);s.plan.workers=s.lines*800/250+.8|0;s.plan.lines=s.month<3?1:0;s.plan.loan=1e6;s.plan.reps=4},
  onlineOnly(s){bots.careful(s);s.plan.reps=0},
  random(s){const R=Math.random;s.plan.price=500+R()*1400|0;s.plan.make=R()*900|0;s.plan.workers=R()*6|0;s.plan.reps=R()*4|0;s.plan.lines=R()<.08?1:0;s.plan.loan=(R()-.5)*400000|0;s.plan.model=R()<.1;s.accepted=R()<.6;s.plan.promo=['none','members','sale'][R()*3|0];s.plan.quality=['basic','standard','premium'][R()*3|0];randomStrategy(s)},
