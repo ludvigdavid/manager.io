@@ -10,7 +10,7 @@ import * as I from './insights.js';
 import * as U from './update.js';
 import * as Clock from './clock.js';
 
-export const VERSION = '0.15.0';
+export const VERSION = '0.15.1';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -554,7 +554,7 @@ function paintLive(calmly = true) {
   const m = $('lv-m'); if (m) m.style.width = Math.min(100, now.made / Math.max(1, E.capacity(s)) * 100) + '%';
 }
 const holding = () => dlg.open || !$('welcome').hidden || busy;
-function stamp() { s.clock.at = Date.now(); saved = s.clock.at; store.set('manager-game', s); }
+function stamp() { if (!s.begun) return; s.clock.at = Date.now(); saved = s.clock.at; store.set('manager-game', s); }
 /** Moves time on. gone is true for time with the app closed or out of sight. */
 function pass(parts, gone) {
   const from = { month: s.month, cash: now?.cash ?? s.b.cash }, x = Clock.advance(s, parts, gone); s = x.s;
@@ -575,7 +575,8 @@ function back(gap) {
   if ($('welcome').hidden) { if (dlg.open && wasAway) { sheet.after = null; shut(); } if (!dlg.open) { draw(); awaySheet(); } }
 }
 document.addEventListener('visibilitychange', () => { if (!s) return; if (document.hidden) { if (s.clock.run && !holding()) tick(); stamp(); } else if (s.clock.run) back(Date.now() - s.clock.at); else beat = Date.now(); });
-addEventListener('pagehide', () => { if (s) stamp(); });
+addEventListener('pagehide', () => { if (s && !document.hidden) stamp(); }); // out of sight it is saved already, and another tab may have played on
+addEventListener('storage', e => { if (e.key !== 'manager-game' || !e.newValue || !document.hidden) return; const x = E.upgrade(JSON.parse(e.newValue)); if (x) { s = x; now = null; shut(); draw(); } });
 /** A month ended while the player was watching. */
 function ended(x) {
   if (x.stop === 'over') return ending();
