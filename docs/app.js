@@ -7,8 +7,9 @@ import * as S from './strategy.js';
 import * as Setup from './setup.js';
 import * as M from './rivals.js';
 import * as I from './insights.js';
+import * as U from './update.js';
 
-export const VERSION = '0.13.0';
+export const VERSION = '0.14.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -587,8 +588,24 @@ function settings() {
    <h3>Appearance</h3>${seg('theme', [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], set.theme, 'Appearance')}
    <h3>Game</h3><section class="pan list"><div class="row"><span class="t">Difficulty</span><span class="v">${E.LEVELS[s.level].name}</span></div><div class="row"><span class="t">Three-year run</span><span class="v">${s.month < E.RUN_MONTHS ? `Month ${s.month + 1} of ${E.RUN_MONTHS}` : 'Done'}</span></div></section>
    <section class="pan list icons">${s.history.length ? row({ a: 'again', icon: 'again', t: 'Restart this company', sub: 'Same choices, from January in year 1' }) : ''}${row({ a: 'restart', icon: 'plus', t: 'Start a new company', sub: 'Go through the setup again' })}${row({ a: 'hello', icon: 'home', t: 'Welcome screen' })}</section>
+   <h3>App</h3><section class="pan list icons" id="upd" aria-live="polite"></section>
    <p class="mut sm" style="text-align:center">Manager ${VERSION}. Saved on this device.</p>`);
+  paintUpdate();
 }
+/* Updates. ui.upd is the last answer; manager-update remembers which version a reload was meant to give. */
+function paintUpdate() {
+  if (!$('upd')) return; const u = ui.upd || {}, r = (icon, t, sub, a) => row({ a, icon, t, sub });
+  let tried = null; try { tried = sessionStorage.getItem('manager-update'); if (tried && !U.newer(tried, VERSION)) { sessionStorage.removeItem('manager-update'); tried = null; } } catch { /* private mode */ }
+  const stuck = tried && (u.state !== 'new' || u.version === tried);
+  slot('upd', u.state === 'busy' ? r('again', 'Looking for a newer version', `You have ${VERSION}`)
+    : stuck ? r('again', `Version ${esc(tried)} is out, but ${VERSION} opened again`, 'Close the page completely and open it from the link. Your company is saved', 'check')
+    : u.state === 'new' ? r('again', `Update to version ${esc(u.version)}`, `${u.news ? esc(u.news) + ' ' : ''}Your company is kept`, 'update')
+    : u.state === 'same' ? r('check', 'You have the latest version', `Version ${VERSION}. Tap to look again`, 'check')
+    : u.state === 'unknown' ? r('again', 'Could not look for a newer version', `You have ${VERSION}. Check your connection and tap to try again`, 'check')
+    : r('again', 'Check for update', `You have version ${VERSION}`, 'check'));
+}
+async function lookForUpdate() { if (ui.upd?.state === 'busy') return; try { sessionStorage.removeItem('manager-update'); } catch { /* private mode */ } ui.upd = { state: 'busy' }; paintUpdate(); const [x] = await Promise.all([U.check(VERSION), new Promise(r => setTimeout(r, 500))]); ui.upd = x; paintUpdate(); }
+function update() { save(); try { sessionStorage.setItem('manager-update', ui.upd.version); } catch { /* private mode */ } location.reload(); }
 /* ---------- Welcome and restart ---------- */
 const NEWS = [['doc', 'Three linked reports', 'Every choice shows up in the income statement, balance sheet and cash flow.'], ['target', 'Your own targets', 'Choose a vision, set a budget and decide what margins you require.'], ['store', 'Four competitors', 'They have their own strategies, and their own mistakes.']];
 function welcome(show) {
@@ -700,6 +717,7 @@ function theme() { const d = document.documentElement; if (set.theme === 'auto')
 /* ---------- Actions: one listener, one table ---------- */
 const A = {
   tab: (id) => { if (busy) return; const same = tab === id; tab = id; draw(!same); scrollTo({ top: 0, behavior: same ? 'smooth' : 'auto' }); },
+  check: () => lookForUpdate(), update: () => update(),
   settings, edit, restart: () => start(), shut, next: shut, close: closeMonth,
   detail: id => DETAIL[id](),
   why: () => open(`${title('Why cash and profit differ')}${bridgeList(last())}${say(`${E.monthName(last().m)}, year ${E.yearOf(last().m)}. Profit counts sales and costs when they happen. Cash moves when they are paid.`)}`),
