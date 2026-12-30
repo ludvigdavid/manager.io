@@ -138,9 +138,9 @@ function act(s, only, under = null, no = {}) {
         if (n > s.workers) set('production', 'workers', n, 'So the lines we have can be used fully.', wage((n - s.workers) * Pay.worker(s)));
         else if (s.lines + s.plan.lines < Adv.MOST_LINES && now > s.lines * C.line.capacity * 1.1) { set('production', 'lines', s.lines + 1, 'The lines we have are full.', C.line.cost + C.line.rent); if (done.some(x => x.key === 'lines')) set('production', 'workers', full(s.lines + 1), 'Somebody has to run the new line.', wage((full(s.lines + 1) - s.workers) * Pay.worker(s))); }
       }
-    } else if (out && s.strategy.buffer < 50) set('production', 'buffer', Math.min(50, s.strategy.buffer + 10), 'So we don\u2019t run out again.', r(now * 0.1) * E.materialCost(s));
+    } else if (out && s.strategy.buffer < 50) set('production', 'buffer', Math.min(50, s.strategy.buffer + { cautious: 5, balanced: 10, bold: 15 }[P.kindOf(s, 'production')]), 'So we don\u2019t run out again.', r(now * 0.1) * E.materialCost(s));
     else if (idle && !out && !peak) set('production', 'workers', Math.max(1, Math.min(s.workers, Math.ceil(Math.max(...[0, 1, 2, 3].map(i => E.expected(s, s.month + i))) * 1.15 / E.output(s)))), 'We are paid for hours we don\u2019t use.');
-    else if (pile && s.strategy.buffer > 0) set('production', 'buffer', Math.max(0, s.strategy.buffer - 10), 'We have more than enough on the shelves.');
+    else if (pile && s.strategy.buffer > 0) set('production', 'buffer', Math.max(0, s.strategy.buffer - { cautious: 15, balanced: 10, bold: 5 }[P.kindOf(s, 'production')]), 'We have more than enough on the shelves.');
   }
   if (has('sales')) {
     if (said('sales', 'room') || said('sales', 'lost') && s.retailers > E.retailerRoom(s.reps, true)) set('sales', 'reps', s.plan.reps + 1, 'So somebody visits the shops we have.', wage(Pay.rep(s)));

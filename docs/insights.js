@@ -7,6 +7,7 @@ import * as Ads from './ads.js';
 import * as E from './engine.js';
 import * as B from './budget.js';
 import * as M from './rivals.js';
+import { why as ranOut } from './planning.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pct = v => E.dec(v) + '%', pairs = n => `${E.fmt(n)} pairs`;
 
@@ -37,8 +38,9 @@ export function findings(s, n = 1) {
   if (wages && idle > wages * 0.2) add('idle', idle, 'You pay for work that isn\u2019t done', `The production staff could make ${pairs(per(list.reduce((a, x) => a + x.workers * (x.output || C.worker.output), 0)))}${each}, and made ${E.fmt(per(tot('made')))}. Wages are the same either way, so ${kr(idle)} went to idle time.`, [['Room with this staff' + each, pairs(per(list.reduce((a, x) => a + x.workers * (x.output || C.worker.output), 0)))], ['Made' + each, pairs(per(tot('made')))], ['Idle time', kr(idle)]], ['make', 'workers']);
 
   if (missed > wanted * 0.05 && missed > 15) {
+    const count = ranOut(h);
     const staff = h.workers * (h.output || C.worker.output), room = h.lines * C.line.capacity, cap = Math.min(staff, room);
-    const why = h.place && h.place !== 'factory' ? `${s.plan.follow && E.has(s, 'production') ? 'Your purchasing manager' : 'You'} ordered ${E.fmt(h.made)} from the supplier in ${E.monthName(h.m)}, and there was room for ${E.fmt(h.can ?? E.placeOf(h).room)}.` : h.can < cap * 0.95 ? `The storage was the limit in ${E.monthName(h.m)}: there was room for ${pairs(h.can)} more.` : h.made < cap * 0.95 ? `In ${E.monthName(h.m)} ${s.plan.follow && E.has(s, 'production') ? 'your production manager had' : 'you made'} ${E.fmt(h.made)}${s.plan.follow && E.has(s, 'production') ? ' made' : ''}, with staff and lines for ${E.fmt(cap)}.` : staff < room ? `The staff was the limit in ${E.monthName(h.m)}: ${h.workers} people make ${pairs(staff)}, while the lines have room for ${E.fmt(room)}.` : `The lines were the limit in ${E.monthName(h.m)}: ${pairs(room)} at most.`;
+    const why = count ? count.text : h.place && h.place !== 'factory' ? `${s.plan.follow && E.has(s, 'production') ? 'Your purchasing manager' : 'You'} ordered ${E.fmt(h.made)} from the supplier in ${E.monthName(h.m)}, and there was room for ${E.fmt(h.can ?? E.placeOf(h).room)}.` : h.can < cap * 0.95 ? `The storage was the limit in ${E.monthName(h.m)}: there was room for ${pairs(h.can)} more.` : h.made < cap * 0.95 ? `In ${E.monthName(h.m)} ${s.plan.follow && E.has(s, 'production') ? 'your production manager had' : 'you made'} ${E.fmt(h.made)}${s.plan.follow && E.has(s, 'production') ? ' made' : ''}, with staff and lines for ${E.fmt(cap)}.` : staff < room ? `The staff was the limit in ${E.monthName(h.m)}: ${h.workers} people make ${pairs(staff)}, while the lines have room for ${E.fmt(room)}.` : `The lines were the limit in ${E.monthName(h.m)}: ${pairs(room)} at most.`;
     add('missed', Math.max(0, missed * left) + 5000, 'Demand was higher than supply', `${pairs(wanted)} were ordered and ${E.fmt(sold)} delivered. ${left > 0 ? `Each pair contributes ${kr(left)}, so the opportunity cost of the empty shelves was about ${kr(r(missed * left / 1000) * 1000)}. ` : ''}${why}${list.every(x => x.missed > x.want * 0.15) && h.fair > 2 ? ' The price was also low compared with what customers were ready to pay.' : ''}`, [['Ordered', pairs(wanted)], ['Delivered', pairs(sold)], ['Excess demand', pairs(missed)], ['Contribution per pair', kr(left)], ...(left > 0 ? [['Lost contribution', kr(missed * left)]] : [])], ['make', 'workers', 'lines', 'price']);
   }
   const usual = wanted / list.length;

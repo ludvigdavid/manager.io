@@ -6,6 +6,7 @@ import * as Ads from './ads.js';
 import * as Cap from './capital.js';
 import * as Price from './pricing.js';
 import * as Ceo from './ceo.js';
+import * as Pn from './planning.js';
 import { esc, ic, ck, seg, chart, curves, short, num, roll, setNum, formats } from './parts.js';
 import * as R from './reports.js';
 import * as B from './budget.js';
@@ -28,7 +29,7 @@ import * as Eco from './economics.js';
 import { TERMS } from './terms.js';
 import * as U from './update.js';
 
-export const VERSION = '0.37.0';
+export const VERSION = '0.38.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -252,7 +253,11 @@ const CTL = {
 };
 const bosses = () => C.managers.map(x => E.role(s, x.id));
 // Who sets the number of pairs. The production manager does it from last month's orders, until you take over. Without one you do it yourself.
-const pairsWhy = () => { const h = last(), e = E.expected(s), all = h && Math.round(e * (1 + E.extra(s) / 100)) - s.units; return h ? `${fmt(h.want)} ordered in ${E.monthName(h.m)}. With the usual season that makes about ${fmt(e)} in ${E.monthName(s.month)}, plus ${E.extra(s)}%, less ${fmt(s.units)} in stock${all > E.capacity(s) ? `. ${buys() ? 'There is only room for' : 'You can only make'} ${fmt(E.capacity(s))}` : ''}` : 'From last month\u2019s orders'; };
+const pairsWhy = () => { const h = last(), e = E.expected(s), all = h && Math.round(e * (1 + E.extra(s) / 100)) - s.units; return h ? `${fmt(h.want)} ordered in ${E.monthName(h.m)}. With the usual season${Math.abs(Pn.shifts(s).all - 1) >= 0.01 ? ' and your plans' : ''} that makes about ${fmt(e)} in ${E.monthName(s.month)}, plus ${E.extra(s)}% safety stock, less ${fmt(s.units)} in stock${all > E.capacity(s) ? `. ${buys() ? 'There is only room for' : 'You can only make'} ${fmt(E.capacity(s))}` : ''}` : 'From last month\u2019s orders'; };
+const LIMITED = { storage: 'the storage is full then', staff: 'the staff can\u2019t make more', lines: 'the lines can\u2019t make more' };
+// The safety stock as it turns out this month: all of it, or what the limit leaves
+const safety = () => { if (!E.has(s, 'production')) return 'Not in use. It needs a manager who sets the pairs'; if (!s.plan.follow) return 'Not in use while you set the number of pairs yourself'; if (!last()) return 'Starts when the first month is closed'; const o = Pn.order(s); return !o.limit ? `${fmt(o.need - Math.round(o.want))} pairs on top of the orders expected in ${E.monthName(s.month)}` : `${o.kept >= 0 ? `Only ${o.kept}% fits` : 'Nothing is left of it'} in ${E.monthName(s.month)}: ${LIMITED[o.limit]}`; };
+const planned = () => { const x = Pn.shifts(s), p = v => `${Math.abs(Math.round(v * 100))}% ${v > 0 ? 'more' : 'fewer'}`, l = [['ads', 'the ads you plan'], ['price', 'the new price'], ['promo', 'the promotion'], ['trend', 'the growth']].filter(([k]) => Math.abs(x[k]) >= 0.01).map(([k, n]) => `${p(x[k])} for ${k === 'promo' && s.plan.promo === 'none' ? 'the end of the promotion' : n}`); return l.length ? ` It counts on ${listed(l)}.` : ''; };
 const pairsNote = () => E.has(s, 'production') ? s.plan.follow ? pairsWhy() : 'You set the number yourself' : s.plan.managers.production ? 'Starts next month and then sets the number of pairs' : `You set the number yourself each month. A manager can do it from last month\u2019s orders${s.plan.place === 'home' ? ', but needs a small warehouse' : ''}`;
 const pairsBy = (id, c) => {
   const x = E.role(s, 'production'), t = n => `<span class="t">${n}<small id="${id}-n">${pairsNote()}</small></span>`;
@@ -801,7 +806,7 @@ function planView() {
       r('model', 'pen', 'New model', s.model ? `Ready in ${s.model} ${s.model > 1 ? 'months' : 'month'}` : `Interest in the current one is at ${Math.round(s.fresh * 100)}%`, s.model ? 'In progress' : p.model ? 'Starting' : 'None')])}
     ${g(buys() ? 'Purchasing' : 'Production', [
       r('make', 'box', buys() ? 'Pairs to order' : 'Pairs to make', p.follow ? `Your ${boss} decides` : `${fmt(s.units)} in stock, room for ${fmt(E.space(s))} more`, num('p-make', p.make)),
-      row({ a: 'edit', id: 'buffer', icon: 'gauge', t: 'Safety stock', sub: E.has(s, 'production') ? `What your ${boss} adds to last month\u2019s orders` : `Used by a ${boss}`, v: d.buffer + '%' }),
+      row({ a: 'edit', id: 'buffer', icon: 'gauge', t: 'Safety stock', sub: safety(), v: d.buffer + '%' }),
       row({ a: 'edit', id: 'place', icon: here().icon, t: 'Premises', sub: p.place === s.place ? `${kr(here().rent + here().admin)} a month in rent and office` : `${E.placeOf(p).name} from next month`, v: here().name }),
       r('workers', 'people', 'Production staff', `Each makes ${E.output(s)} pairs a month`, nxt(s.workers, p.workers)),
       r('lines', 'factory', 'Production lines', `Each has room for ${C.line.capacity} pairs a month`, nxt(s.lines, s.lines + p.lines))])}
@@ -981,7 +986,7 @@ const facts = {
   delivery: () => [0, `The cost is for each pair sold online. ${heading()}`],
   service: () => [0, `The cost is for each month. ${heading()}`],
   terms: () => [0, `The figure is how much more or less shops order. Shops owe you ${kr(s.b.receivables)} right now. Longer terms tie up more cash in unpaid invoices.`],
-  buffer: () => [`${s.strategy.buffer}<small>%</small>`, `${E.has(s, 'production') ? '' : 'You set the number of pairs yourself, so this is not in use now. '}A ${E.role(s, 'production').name.toLowerCase()} takes last month\u2019s orders and adds this share, then subtracts what is in stock. More means fewer missed orders and more money tied up in stock.`],
+  buffer: () => [`${s.strategy.buffer}<small>%</small>`, `${E.has(s, 'production') ? '' : 'You set the number of pairs yourself, so this is not in use now. '}A ${E.role(s, 'production').name.toLowerCase()} takes last month\u2019s orders, moves them to this month\u2019s season and to the ads, price and promotion you plan, adds this share and subtracts what is in stock.${E.has(s, 'production') && s.plan.follow && last() ? `${planned()} Now: ${safety()[0].toLowerCase()}${safety().slice(1)}.` : ''} More means fewer missed orders and more money tied up in stock.`],
   dividend: () => { const y = E.yearOf(s.month), first = s.month % 12 === 0 && s.month > 0, net = first ? s.lastYear : s.history.slice(s.month - s.month % 12).reduce((a, h) => a + h.pl.net, 0); return [s.strategy.dividend ? `${s.strategy.dividend}<small>%</small>` : 'None', `A share of the year\u2019s net profit, paid the January after. The profit in year ${first ? y - 1 : `${y} so far`} is ${kr(net)}. Profits kept in the company are ${kr(s.b.retained)}, and the law doesn\u2019t let you take out more than that. A dividend is not a cost, but it lowers cash and equity.`]; },
   payout: () => [`${fmt(s.plan.payout || 0)}<small>kr</small>`, `Paid to you when the month closes. You can take out profits kept from earlier years, ${kr(S.free(s))} now, as long as the money is in the account. This year\u2019s profit can be paid in January. Afterwards the account would hold ${kr(s.b.cash - (s.plan.payout || 0))}, and the fixed costs are ${kr(Cash.bills(s))} a month.`],
   place: () => [0, { home: 'The figure is rent and office a month. At home you do everything yourself.', store: `The figure is rent and office a month. ${s.place === 'home' ? `Moving costs ${kr(C.move.store)}, paid now, and it is ready next month.` : 'Here you can hire people for sales and management.'} The supplier still makes the shoes.`, depot: `The figure is rent and office a month. ${s.place === 'depot' ? 'There is storage for ' + fmt(here().room) + ' pairs.' : `Moving costs ${kr(C.move.depot)}, paid now, and it is ready next month.`} The supplier still makes the shoes.`, factory: s.place === 'factory' ? `The figure is rent and office a month, without the lines and staff. If you go back to a supplier, all lines are sold and the staff in production leave.` : `You buy a production line for ${kr(C.line.cost)}, paid now, and it is ready next month. Then you make the shoes yourself instead of buying them: ${fmt(E.quality(s).material)} kr of material a pair instead of ${fmt(E.quality(s).buy)} kr from the supplier, but staff, rent and office have to be paid every month.` }[s.plan.place]],
@@ -1109,7 +1114,7 @@ function result() {
   open(`${title(E.monthName(h.m) + ' result', false)}
    <section class="pan"><p class="mut sm">Net profit</p><p class="val ${h.pl.net < 0 ? 'neg' : ''}" style="text-align:left" id="count"></p></section>
    ${table}
-   <section class="pan list">${table ? h.missed > 0 ? line('Orders you couldn\u2019t deliver', fmt(h.missed)) : '' : line('Pairs sold', fmt(h.sold), h.missed > 0 ? `${fmt(h.missed)} more were wanted` : 'Everyone got their shoes')}${B.expected(s, h.m) === null ? '' : `<button class="row" data-a="estimate"><span class="t">Your estimate<small>${fmt(h.want)} were ordered</small></span><span class="a">${fmt(B.expected(s, h.m))}</span>${ic('go', 'go')}</button>`}${h.again ? line('Returning customers', fmt(h.again), `Of ${fmt(h.online)} pairs sold online`) : ''}${table ? '' : line('Revenue', kr(h.pl.revenue))}${line('Change in cash', signed(dc) + NB + 'kr', why && Math.abs(dc - h.pl.net) > 5000 ? R.because(why) : '')}${table ? '' : line('Cash now', kr(h.b.cash))}${h.b.payables && h.place && h.place !== 'factory' ? line('Invoice from the supplier', kr(h.b.payables), `For ${fmt(h.made)} pairs, paid in ${E.monthName(h.m + 1)}`) : ''}</section>
+   <section class="pan list">${table ? h.missed > 0 ? line('Orders you couldn\u2019t deliver', fmt(h.missed), Pn.why(h)?.text) : '' : line('Pairs sold', fmt(h.sold), h.missed > 0 ? `${fmt(h.missed)} more were wanted` : 'Everyone got their shoes')}${B.expected(s, h.m) === null ? '' : `<button class="row" data-a="estimate"><span class="t">Your estimate<small>${fmt(h.want)} were ordered</small></span><span class="a">${fmt(B.expected(s, h.m))}</span>${ic('go', 'go')}</button>`}${h.again ? line('Returning customers', fmt(h.again), `Of ${fmt(h.online)} pairs sold online`) : ''}${table ? '' : line('Revenue', kr(h.pl.revenue))}${line('Change in cash', signed(dc) + NB + 'kr', why && Math.abs(dc - h.pl.net) > 5000 ? R.because(why) : '')}${table ? '' : line('Cash now', kr(h.b.cash))}${h.b.payables && h.place && h.place !== 'factory' ? line('Invoice from the supplier', kr(h.b.payables), `For ${fmt(h.made)} pairs, paid in ${E.monthName(h.m + 1)}`) : ''}</section>
    ${verdict(h)}
    ${h.notes.length ? say(h.notes.join('. ') + '.') : ''}
    <button class="pri" data-a="next">${s.over ? 'Continue' : 'Start ' + E.monthName(s.month)}</button>${staffed().length && !s.over ? '<button class="sec" data-a="meeting" data-id="1">Call the monthly meeting</button>' : ''}`, () => { toTop(); if (s.over) ending(); else if (s.month % 12 === 0) yearReview(); });

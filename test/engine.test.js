@@ -390,7 +390,7 @@ test('candidates differ, start slowly, cost what they say, and leave with notice
 });
 test('styles change with losses and shouting, and change what managers want', () => {
   let s = newGame({ seed: 9, level: 'easy' }); s.b.cash += 9e6; s.b.capital += 9e6; s.plan.managers = { ...team }; s = step(s); s.plan.make = 0; P.get(s, 'cfo').t = 0.5; for (let i = 0; i < 9; i++) { s.plan.follow = false; s.plan.make = 0; s = step(s); }
-  assert.equal(P.kindOf(s, 'cfo'), 'cautious'); assert(Voice.voices(s).length); const t = structuredClone(s); P.get(t, 'cfo').t = 0.7; assert(Cash.buffer(t).keep < Cash.buffer(s).keep); P.get(t, 'production').t = 0.7; assert(En.extra(t) > En.extra(s));
+  assert.equal(P.kindOf(s, 'cfo'), 'cautious'); assert(Voice.voices(s).length); const t = structuredClone(s); P.get(t, 'cfo').t = 0.7; assert(Cash.buffer(t).keep < Cash.buffer(s).keep); P.get(t, 'production').t = 0.7; assert.equal(En.extra(t), En.extra(s));
   s = newGame({ seed: 9, level: 'easy' }); s.b.cash += 9e6; s.b.capital += 9e6; s.plan.managers = { ...team }; s.plan.make = 400; s = step(s); s.plan.make = 400; s = step(s); const was = P.style(s, 'sales'); Ord.mad(s); assert.equal(P.style(s, 'sales'), was); Ord.settle(s); assert(P.style(s, 'sales') < was);
 });
 test('free rein stays within the limit and the area, can be taken back, and is on the record', () => {
@@ -445,4 +445,13 @@ test('the CEO picks what matters most, stays within the limit, and every decisio
         const j = b.list.findIndex(d => !d.no); if (j >= 0) { const was = JSON.stringify(s.plan); Ord.follow(s, j); if (JSON.stringify(s.plan) !== was) { followed++; const o = structuredClone(s); Ord.follow(o, j); assert.equal(Ord.stands(o, Ord.brief(o).list[j]), 'open', b.list[j].items[0].key); } } }
       Ord.settle(s); s = step(s); if (i >= 12) Ord.rein(s); if (i >= 12 && s.auto?.ceo) { ruled++; assert(s.auto.ceo.used <= 200000 + 1, String(s.auto.ceo.used)); assert(s.auto.ceo.yes <= Ceo.FOCUS); } } }
   assert(nos && splits && followed && ruled, JSON.stringify({ nos, splits, followed, ruled }));
+});
+import * as Pn from '../docs/planning.js';
+test('the safety stock is what the owner set, the pairs follow the plans, and running out has a reason', () => {
+  const out = { 0: 0, 10: 0, 20: 0 }; let limits = 0, more = 0;
+  for (const b of [0, 10, 20]) for (let k = 0; k < 6; k++) { let s = newGame({ seed: k * 31 + 7, level: 'easy', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 5e6; s.b.capital += 5e6; s.lines = 6; s.workers = s.plan.workers = 18; s.plan.make = 900; s.strategy.buffer = b;
+    for (let i = 0; i < 30; i++) { if (i === 1) s.plan.managers.production = true; if (i > 2) { s.people.list.production.t = -0.8; assert.equal(En.extra(s), b);
+        const x = En.followed(s), y = structuredClone(s); y.plan.ads = { social: 100000 }; assert(En.followed(y) >= x); if (!En.locked(y)) { y.plan.price = Math.round(y.plan.price * 1.2 / 10) * 10; y.plan.ads = s.plan.ads; assert(En.followed(y) <= x); } }
+      if (i === 24) { s.workers = s.plan.workers = 2; } s.b.cash = Math.max(s.b.cash, 1e6); s = step(s); const h = s.history.at(-1), w = Pn.why(h); if (i > 4 && i < 24 && h.missed) out[b]++; if (w) { assert(!/NaN|undefined/.test(w.text), w.text); if (w.id === 'staff') limits++; if (w.id === 'more') more++; } } }
+  assert(out[0] > out[10] && out[10] > out[20], JSON.stringify(out)); assert(limits && more);
 });

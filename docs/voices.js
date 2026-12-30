@@ -14,6 +14,7 @@ import * as Adv from './advice.js';
 import * as Price from './pricing.js';
 import * as Prop from './proposal.js';
 import * as Cash from './cash.js';
+import { why as ranOut } from './planning.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pairs = n => `${E.fmt(n)} pairs`, name = m => E.monthName(m);
 
@@ -21,7 +22,7 @@ const SAY = {
   production(s, add) {
     const h = s.history[s.history.length - 1], now = E.expected(s), next = E.expected(s, s.month + 1), most = E.buys(s) ? E.storage(s) : E.makes(s), full = most < now, g = Adv.growth(s);
     if (g) add('production', 'grow-' + g.kind, g.level, g.title, g.why, ['detail', 'grow']);
-    if (h.missed > h.want * 0.08 && h.missed > 10 && !g) add('stock', 'out', h.missed / h.want, `We ran out of shoes in ${name(h.m)}`, `${pairs(h.missed)} were ordered but not there. ${full ? `${E.buys(s) ? 'The storage holds' : 'We can make'} ${E.fmt(most)} a month, and I count on about ${E.fmt(r(now / 10) * 10)} orders.` : 'A larger safety stock would help.'}`, full ? E.buys(s) ? ['edit', 'place'] : h.workers * h.output < s.lines * C.line.capacity ? ['edit', 'workers'] : ['edit', 'lines'] : ['edit', 'buffer']);
+    if (h.missed > h.want * 0.08 && h.missed > 10 && !g) add('stock', 'out', h.missed / h.want, `We ran out of shoes in ${name(h.m)}`, `${pairs(h.missed)} were ordered but not there. ${full ? `${E.buys(s) ? 'The storage holds' : 'We can make'} ${E.fmt(most)} a month, and I count on about ${E.fmt(r(now / 10) * 10)} orders.` : (ranOut(h)?.text || 'A larger safety stock would help.')}`, full ? E.buys(s) ? ['edit', 'place'] : h.workers * h.output < s.lines * C.line.capacity ? ['edit', 'workers'] : ['edit', 'lines'] : ['edit', 'buffer']);
     if (s.units > now * 2 && s.units > 60) add('stock', 'pile', s.units / Math.max(1, now) / 3, 'Too much is standing on the shelves', `${pairs(s.units)} are in stock, and I count on about ${E.fmt(r(now / 10) * 10)} orders this month. A promotion would bring some of the money back.`, ['edit', 'promo']);
     else if (s.units > E.storage(s) * 0.85) add('stock', 'full', s.units / E.storage(s), 'The storage is nearly full', `${E.fmt(s.units)} of ${E.fmt(E.storage(s))} places are taken, so there is little room for new pairs.`, E.buys(s) ? ['edit', 'place'] : ['edit', 'promo']);
     const wages = h.workers * Pay.worker(s); if (wages && -h.pl.idle > wages * 0.25 && now < E.makes(s) * 0.75) add('production', 'idle', -h.pl.idle / wages, 'We are paid for hours we don\u2019t use', `${kr(-h.pl.idle)} went to idle time in ${name(h.m)}. We can make ${E.fmt(E.makes(s))} pairs a month, and I count on about ${E.fmt(r(now / 10) * 10)} orders.`, ['edit', 'workers']);

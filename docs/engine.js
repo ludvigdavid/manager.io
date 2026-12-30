@@ -11,6 +11,7 @@ import * as Setup from './setup.js';
 import * as K from './customers.js';
 import * as M from './rivals.js';
 import * as Y from './economy.js';
+import * as Pn from './planning.js';
 
 export const SAVE_VERSION = 17;
 export const TAX = 0.206;
@@ -168,11 +169,11 @@ export const output = s => r((C.worker.output + (has(s, 'production') ? manager(
 /** The orders a manager counts on this month: last month's, moved to this month's usual season and to what the indicators say. In a company's first year it is the season of the trade. */
 export const expected = (s, m = s.month) => {
   const h = s.history[s.history.length - 1]; if (!h) return 0;
-  const shops = h.sold ? h.wholesale / h.sold : 0; return Math.max(0, h.want - (h.bulk || 0)) / Y.seasonOf(h.m, shops) * Y.seasonOf(m, shops) * Y.lean(s);
+  const shops = h.sold ? h.wholesale / h.sold : 0; return Math.max(0, h.want - (h.bulk || 0)) / Y.seasonOf(h.m, shops) * Y.seasonOf(m, shops) * Y.lean(s) * Pn.shifts(s).all;
 };
 /** The number of pairs the production manager asks for: the expected orders and a safety stock, less what is in stock. Before a month with more orders than can be made or stored, a part is made early. */
-/** The safety stock in percent, with what a cautious or bold manager takes away or adds. */
-export const extra = s => Math.max(0, s.strategy.buffer + r(P.style(s, 'production') * 15));
+/** The safety stock in percent. What the owner has set is what applies, whatever the manager would have chosen. */
+export const extra = s => s.strategy.buffer;
 export const followed = s => {
   if (!s.history.length) return s.plan.make;
   const need = m => expected(s, m) * (1 + extra(s) / 100), most = buys(s) ? storage(s) : makes(s), early = Math.max(0, need(s.month + 1) - most);
@@ -324,7 +325,7 @@ export function cleanPlan(s) {
 export function step(old, { noise = true } = {}) {
   const s = cleanPlan(structuredClone(old));
   if (s.over) return s;
-  const pl = zero(PL), cf = zero(CF), open = { ...s.b }, plan = s.plan, notes = [];
+  const pl = zero(PL), cf = zero(CF), open = { ...s.b }, plan = s.plan, notes = [], count = Pn.note(s);
 
   if (s.held && (plan.price !== s.held.price || plan.quality !== s.held.quality)) {
     s.held = { price: plan.price, quality: plan.quality, until: s.month + C.price.months }; s.pay.at = s.pay.prices;
@@ -476,7 +477,7 @@ export function step(old, { noise = true } = {}) {
   if (s.month && s.month % 12 === 0) { const x = Pay.review(s), pc = v => v.toFixed(1) + '%'; if (managerCost(s) || s.workers || s.reps) notes.push(`Salaries rise by ${pc(x.own)} from February. The trade raised them by ${pc(x.trade)}`); else notes.push(`Prices in the trade rose by ${pc(x.prices)}`); }
 
   const share = made / Math.max(1, can);
-  s.history.push({
+  s.history.push({ ...(count ? { count } : {}),
     m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made: made + lot, missed, units: s.units, use: share, can: can + lot, climate: r(Y.lift(old, plan.quality) * Math.exp(2.5 * (1 - Y.strict(old)) * (shelfPrice(old) / d.worth - 1)) * 1000) / 1000, shops: s.retailers,
     place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
     fair: r(fair * 10) / 10, parts, promo: plan.promo, quality: plan.quality, fresh: was,
