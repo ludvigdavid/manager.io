@@ -167,7 +167,7 @@ input[type=text]{width:100%;min-height:52px;border:0;border-radius:16px;backgrou
 .row.exp>button svg{color:var(--mute);width:16px;height:16px}
 
 .adr.thin{padding:10px 0 0}.adr.thin .ch>b{font-size:17px}
-.inv.avg tbody tr{cursor:auto}.inv.avg td:last-child{font-weight:400}.inv.avg th[scope=row]{line-height:1.2}
+.inv.avg tbody tr{cursor:auto}.row.exp .t small{margin-top:2px}.row.exp>button{padding-block:8px}.inv.avg td:last-child{font-weight:400}.inv.avg th[scope=row]{line-height:1.2}
 .inv.avg th[scope=col]:last-child{font-weight:400}@media(max-width:350px){.inv.avg table{font-size:14px}.inv.avg :is(th,td){padding-inline:4px}}
 @media(max-width:350px){.inv.avg :is(th,td):first-child{padding-left:16px}.inv.avg :is(th,td):last-child{padding-right:16px}}
 /* Organisation: a stem from the owner between the columns, with a branch to each manager or team. Staff stand under their manager */

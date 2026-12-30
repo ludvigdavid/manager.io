@@ -201,3 +201,16 @@ test('averages of the ads are weighed by spend, not a mean of the months', () =>
   const m = (spend, orders) => ({ shelf: 1000, ads: [{ id: 'social', spend, views: 0, clicks: spend / 10, orders }] }), t = Ads.sum([m(10000, 40), m(90000, 90)]);
   assert.equal(t.roas, 1.3); assert.equal(t.cpc, 10); assert.equal(t.rate, 1.3);
 });
+import * as Eco from '../docs/economics.js';import {TERMS} from '../docs/terms.js';
+test('price elasticity is measured from your own price changes, and comes out near what the model uses',()=>{
+ for(const [from,to] of [[900,1100],[1100,900]]){let s=newGame({seed:4,level:'easy',setup:{position:'value',sales:'online'}});s.b.cash+=9e6;s.b.capital+=9e6;s.plan.price=from;s.held={price:from,quality:s.plan.quality,until:0};
+  for(let i=0;i<9;i++){s.plan.make=600;if(i===6){s.held.until=0;s.plan.price=to}assert.equal(Eco.elasticities(s).length,i>6?1:0);s=step(s,{noise:false})}
+  const x=Eco.elasticities(s)[0];assert.equal(x.from,from);assert.equal(x.to,to);assert(x.e>0.8&&x.e<4,`elasticity ${x.e}`)}});
+test('economic figures agree with the books',()=>{
+ for(const b in bots){const s=play(b,77);if(!s.history.length)continue;const c=Eco.costs(s),r=Eco.returns(s),l=s.history.slice(-3),sum=k=>l.reduce((a,h)=>a+h.pl[k],0);
+  assert(Math.abs(c.left-c.fixed-sum('ebit'))<1e-6);if(c.sold)assert(Math.abs(c.average-c.unitFixed-c.unitVariable)<1e-6);
+  const v=S.risk(s).roe;if(v===null)assert.equal(r.roe,null);else assert(Math.abs(v-r.roe)<1e-9);
+  if(r.parts)assert(Math.abs(r.parts.margin*r.parts.turnover*r.parts.lever-r.roe)<1e-6);
+  for(const h of s.history){const x=Eco.balance(h);assert.equal(x.supply-x.left,x.demand-x.missed)}
+  for(const n of [1,3,12])for(const f of I.findings(s,n)){assert(!/NaN|undefined/.test(JSON.stringify(f)));}}
+ for(const k in TERMS)assert(TERMS[k].endsWith('.'))});
