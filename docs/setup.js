@@ -25,12 +25,13 @@ export const vision = s => VISIONS.find(v => v.id === s.vision);
 /** The aims of the vision with how far the company has come. */
 export const progress = s => (vision(s)?.aims || []).map(a => { const [text, part] = a.now(s); return { name: a.name, text, part, met: part >= 1 }; });
 
-export const DEFAULT = { position: 'value', sales: 'both', money: 'mix' };
+export const DEFAULT = { place: 'factory', position: 'value', sales: 'both', money: 'mix' };
 export const pickOf = (setup, k) => C.setup[k].find(x => x.id === (setup?.[k] || DEFAULT[k]));
 
 /** Changes a fresh company according to the choices. Called by newGame before the first budget is made. */
 export function apply(s, setup = {}) {
   const pos = pickOf(setup, 'position'), way = pickOf(setup, 'sales'), money = pickOf(setup, 'money'), v = VISIONS.find(x => x.id === setup.vision), workers = pos.workers + (way.extraWorkers || 0);
+  if (setup.place === 'home') return fromHome(s, setup, pos, v);
   s.vision = v?.id || null; s.setup = { position: pos.id, sales: way.id, money: money.id };
   const go = setup.start, shops = way.id !== 'online'; // go: the player's own first budget
   Object.assign(s.plan, { quality: pos.quality, price: pos.price, channels: [...way.channels], workers, reps: way.reps });
@@ -46,6 +47,14 @@ export function apply(s, setup = {}) {
   const x = calc(s, go.online || 0, shops ? go.shops || 0 : 0);
   s.plan.price = go.price ?? (x.lowest ? Math.max(C.price.min, Math.min(C.price.max, Math.ceil(x.lowest / C.price.step) * C.price.step)) : pos.price);
   if (x.pairs) s.estimate = { online: x.online, shops: x.shops, price: s.plan.price, lowest: x.lowest, fixed: x.fixed };
+}
+/** The owner alone at home: no staff, equipment or loan, sales online only, and finished pairs from a supplier. */
+function fromHome(s, setup, pos, v) {
+  s.vision = v?.id || null; s.setup = { place: 'home', position: pos.id, sales: 'online', money: 'own', ...(setup.start && { start: structuredClone(setup.start) }) };
+  s.place = 'home'; Object.assign(s.plan, { place: 'home', quality: pos.quality, price: setup.start?.price ?? pos.price, channels: ['own'], workers: 0, reps: 0 });
+  Object.assign(s, { workers: 0, reps: 0, retailers: 0, lines: 0, lineAssets: [], awareness: C.home.awareness, brand: pos.brand + C.home.brand });
+  s.strategy = { ...S.START, delivery: pos.delivery, ...(v?.strategy || {}), service: 'self' };
+  Object.assign(s.b, { cash: C.home.cash[s.level], equipment: 0, loan: 0 }); s.b.capital = s.b.cash;
 }
 /** Cost-based pricing on the player's own estimate, for an average month. Shops pay a share of the price, so a pair sold to them carries less.
     lowest is the price that covers every cost at that volume. Nothing here says if the volume is realistic. */

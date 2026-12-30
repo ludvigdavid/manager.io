@@ -12,7 +12,7 @@ export function fixedCosts(s) {
   const ads = C.channels.filter(c => s.plan.channels.includes(c.id)).reduce((a, c) => a + c.cost, 0), service = C.service.find(x => x.id === s.strategy.service).cost;
   return [
     ['Production staff', s.workers * C.worker.wage], ['Production lines, rent', s.lines * C.line.rent], ['Sales team', s.reps * C.rep.wage], ['Customer service', service], ['Marketing', ads],
-    ['Managers', E.managerCost(s.managers)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', C.overhead.rent], ['New model', s.model || s.plan.model ? r(C.model.cost / C.model.months) : 0],
+    ['Managers', E.managerCost(s.managers)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', E.placeOf(s).rent], ['New model', s.model || s.plan.model ? r(E.modelCost(s) / C.model.months) : 0],
     ['Interest', r(s.b.loan * E.rate(s) / 12)], ['Wear on equipment', s.lineAssets.reduce((a, x) => a + Math.min(x.left, x.monthly), 0)],
   ].filter(x => x[1]);
 }
@@ -25,7 +25,7 @@ export function findings(s, n = 1) {
   const add = (id, weight, title, text, figures, links) => out.push({ id, weight, title, text, figures, links });
   const rev = sum('revenue'), sold = tot('sold'), direct = -sum('material') - sum('shipping'), pre = sum('pretax'), fixed = rev - direct - pre, left = sold ? (rev - direct) / sold : 0, wanted = tot('want'), missed = tot('missed');
 
-  if (h.b.cash < 0) add('overdraft', 1e9, 'You are living on the overdraft', `The account is ${kr(-h.b.cash)} below zero. It costs ${E.OVERDRAFT_RATE * 100}% a year, and at ${kr(E.LEVELS[s.level].overdraft)} the bank says stop. A company fails when it can't pay, even if it makes a profit.`, [['Cash', kr(h.b.cash)], ['Owed by shops', kr(h.b.receivables)], ['Tied up in stock', kr(h.b.inventory)], ['Bills to pay', kr(h.b.payables)]], ['loan', 'terms', 'make']);
+  if (h.b.cash < 0) add('overdraft', 1e9, 'You are living on the overdraft', `The account is ${kr(-h.b.cash)} below zero. It costs ${E.OVERDRAFT_RATE * 100}% a year, and at ${kr(E.overdraft(s))} the bank says stop. A company fails when it can't pay, even if it makes a profit.`, [['Cash', kr(h.b.cash)], ['Owed by shops', kr(h.b.receivables)], ['Tied up in stock', kr(h.b.inventory)], ['Bills to pay', kr(h.b.payables)]], ['loan', 'terms', 'make']);
 
   if (pre < 0 && sold && left <= 0) add('pair', -pre * 2, 'You lose money on every pair', `A pair brought in ${kr(rev / sold)} on average, but material and delivery cost ${kr(direct / sold)}. Selling more makes the loss bigger.`, [['Sales per pair', kr(rev / sold)], ['Material and delivery per pair', kr(direct / sold)], ['Left per pair', kr(left)]], ['price', 'quality', 'delivery', 'promo']);
   else if (pre < 0) add('breakeven', -pre * 1.5, sold ? 'Sales don\u2019t cover the fixed costs' : 'You had no shoes to sell', sold ? `Each pair left ${kr(left)} after material and delivery. The fixed costs were ${kr(per(fixed))}${each}, so it took ${pairs(Math.ceil(fixed / left / list.length))}${each} to break even. You sold ${E.fmt(per(sold))}. Either more pairs, more left on each pair, or lower fixed costs closes the gap.` : `The fixed costs of ${kr(per(fixed))}${each} are there also when nothing is sold. ${pairs(wanted)} were ordered, but the shelves were empty.`, [['Left per pair', kr(left)], ['Fixed costs' + each, kr(per(fixed))], ['Break-even', sold ? pairs(Math.ceil(fixed / left / list.length)) : '\u2013'], ['Sold' + each, pairs(per(sold))]], ['price', 'channels', 'workers', 'reps']);
@@ -35,7 +35,7 @@ export function findings(s, n = 1) {
 
   if (missed > wanted * 0.05 && missed > 15) {
     const staff = h.workers * (h.output || C.worker.output), room = h.lines * C.line.capacity, cap = Math.min(staff, room);
-    const why = h.made < cap * 0.95 ? `In ${E.monthName(h.m)} you made ${E.fmt(h.made)}, with staff and lines for ${E.fmt(cap)}.` : staff < room ? `The staff was the limit in ${E.monthName(h.m)}: ${h.workers} people make ${pairs(staff)}, while the lines have room for ${E.fmt(room)}.` : `The lines were the limit in ${E.monthName(h.m)}: ${pairs(room)} at most.`;
+    const why = h.place && h.place !== 'factory' ? `You ordered ${E.fmt(h.made)} from the supplier in ${E.monthName(h.m)}, and there is room for ${E.fmt(E.placeOf(h).room)} a month.` : h.made < cap * 0.95 ? `In ${E.monthName(h.m)} you made ${E.fmt(h.made)}, with staff and lines for ${E.fmt(cap)}.` : staff < room ? `The staff was the limit in ${E.monthName(h.m)}: ${h.workers} people make ${pairs(staff)}, while the lines have room for ${E.fmt(room)}.` : `The lines were the limit in ${E.monthName(h.m)}: ${pairs(room)} at most.`;
     add('missed', Math.max(0, missed * left) + 5000, 'Orders you couldn\u2019t deliver', `${pairs(wanted)} were ordered and ${E.fmt(sold)} delivered. ${left > 0 ? `With ${kr(left)} left on a pair, that is about ${kr(r(missed * left / 1000) * 1000)} you didn\u2019t earn. ` : ''}${why}${list.every(x => x.missed > x.want * 0.15) && h.fair > 2 ? ' The price was also low compared with what customers were ready to pay.' : ''}`, [['Ordered', pairs(wanted)], ['Delivered', pairs(sold)], ['Lost orders', pairs(missed)], ['Left per pair', kr(left)]], ['make', 'workers', 'lines', 'price']);
   }
   const usual = wanted / list.length;

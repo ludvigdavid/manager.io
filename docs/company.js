@@ -7,11 +7,14 @@ export const COMPANY = {
   price: { min: 300, max: 2500, step: 10, start: 990, months: 6 },
   wholesaleShare: 0.65, // what a retailer pays, as a share of the online price
   qualities: [
-    { id: 'basic', name: 'Basic', note: 'Synthetic upper, simple sole', material: 150, ref: 790, target: 38, reach: 1.6 },
-    { id: 'standard', name: 'Standard', note: 'Leather mix, cushioned sole', material: 245, ref: 1000, target: 56, reach: 1 },
-    { id: 'premium', name: 'Premium', note: 'Full leather, made to be resoled', material: 370, ref: 1340, target: 80, reach: 0.5 },
+    { id: 'basic', name: 'Basic', note: 'Synthetic upper, simple sole', material: 150, buy: 390, ref: 790, target: 38, reach: 1.6 },
+    { id: 'standard', name: 'Standard', note: 'Leather mix, cushioned sole', material: 245, buy: 520, ref: 1000, target: 56, reach: 1 },
+    { id: 'premium', name: 'Premium', note: 'Full leather, made to be resoled', material: 370, buy: 700, ref: 1340, target: 80, reach: 0.5 },
   ],
+  // small: only for a company without its own production, when the owner does most of it
   channels: [
+    { id: 'own', name: 'Your own posts', note: 'You post and answer yourself. Free, but few see it', cost: 0, aware: 0.8, brand: 0, small: true },
+    { id: 'tiny', name: 'Small online ads', note: 'A few ads aimed at people nearby', cost: 6000, aware: 2, brand: 0, small: true },
     { id: 'social', name: 'Social media ads', note: 'Quick reach, fades quickly', cost: 25000, aware: 7, brand: 0 },
     { id: 'creators', name: 'Creators and athletes', note: 'Reach and a little reputation', cost: 55000, aware: 11, brand: 1 },
     { id: 'outdoor', name: 'Outdoor and transit', note: 'Broad reach at a high price', cost: 110000, aware: 18, brand: 1 },
@@ -38,6 +41,16 @@ export const COMPANY = {
     { id: '30', name: '30 days', short: '30 days', months: 1, lift: 1, note: 'What shops are used to' },
     { id: '60', name: '60 days', short: '60 days', months: 2, lift: 1.08, note: 'Shops order more, your cash waits' },
   ],
+  // Where the company is run from. Without its own production it buys finished pairs (buy, freight and customs included) and pays after 30 days.
+  // room: pairs a month there is space and time for. bank: how much of the usual overdraft the bank allows. loan: what it always lends.
+  places: [
+    { id: 'home', icon: 'home', name: 'Home', rent: 0, admin: 3000, room: 120, bank: 0.1, loan: 50000, note: 'You alone. Room for 120 pairs a month, and no place for staff' },
+    { id: 'store', icon: 'box', name: 'Small warehouse', rent: 14000, admin: 10000, room: 800, bank: 0.3, loan: 150000, note: 'Room for 800 pairs a month and for people in sales and management' },
+    { id: 'factory', icon: 'factory', name: 'Own production', rent: 40000, admin: 35000, bank: 1, loan: 400000, note: 'You make the shoes yourself, with your own lines and staff' },
+  ],
+  move: 20000, // to a small warehouse
+  collection: 30000, // a new model picked from the supplier's collection, instead of model.cost
+  home: { cash: { easy: 80000, normal: 40000, hard: 25000 }, awareness: 3, brand: -7 }, // the start from home
   line: { cost: 450000, capacity: 800, rent: 15000, life: 60 },
   worker: { wage: 40000, output: 250, name: 'production staff' },
   rep: { wage: 50000, retailers: 12 },
@@ -63,6 +76,10 @@ export const COMPANY = {
   ],
   // Choices when the company is started
   setup: {
+    place: [
+      { id: 'home', icon: 'home', name: 'From home', idea: 'from home', note: 'You alone, with a little money. You buy finished pairs from a supplier abroad and pay the invoice after 30 days. No rent, staff or production.' },
+      { id: 'factory', icon: 'factory', name: 'With your own production', idea: 'with your own production', note: 'Premises, a production line and staff from the first day. More money, and a lot to pay every month.' },
+    ],
     position: [
       { id: 'low', icon: 'tag', name: 'Low price', idea: 'affordable', note: 'Simple shoes that many can buy. Little is left on each pair, so volume matters.', quality: 'basic', price: 790, delivery: 'slow', workers: 3, brand: 46 },
       { id: 'value', icon: 'layers', name: 'Good value', idea: 'good-value', note: 'Solid shoes in the middle of the market. Easy to adjust in either direction.', quality: 'standard', price: 990, delivery: 'standard', workers: 2, brand: 52 },

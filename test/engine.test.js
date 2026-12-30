@@ -89,3 +89,22 @@ test('one version number everywhere, and versions compare as numbers',()=>{const
 
 test('a company saved in the middle of a month on the clock opens at the start of that month, and following the orders sets the next month',()=>{const old=JSON.parse(readFileSync(new URL('./save-0.15.json',import.meta.url))),cash=old.b.cash;assert(old.clock.part>0);let s=En.upgrade(old);assert(!s.clock);assert.equal(s.month,3);assert.equal(s.b.cash,cash);assert.equal(s.history.length,3);
  for(let i=0;i<5;i++){s=step(s);const h=s.history.at(-1);assert(balances(s.b));assert.equal(s.plan.make,Math.max(0,Math.min(En.capacity(s),Math.round(h.want*1.1)-s.units)))}assert.equal(s.history[3].cf.loan,50000);assert.equal(s.history[3].price,1200)});
+
+test('a start from home: goods are paid for the month after, but cost of goods follows the sale', () => {
+  let s = newGame({ seed: 5, setup: { place: 'home', position: 'value' } });
+  assert.equal(s.b.equipment + s.b.loan + s.workers + s.reps + s.lines, 0); assert.equal(s.b.cash, Co.home.cash.normal);
+  s.plan.make = 60; const price = En.materialCost(s);
+  s = step(s); const h = s.history.at(-1);
+  assert.equal(h.cf.toSuppliers || 0, 0); assert.equal(h.b.payables, 60 * price);
+  assert.ok(h.sold > 0); assert.equal(Math.round(-h.pl.material), h.sold * price); assert.equal(h.b.inventory, (60 - h.sold) * price);
+  for (const k of ['making', 'idle', 'rent', 'lineRent', 'depreciation', 'salesStaff']) assert.equal(h.pl[k] || 0, 0, k);
+  s.plan.make = 0; s = step(s); assert.equal(-s.history.at(-1).cf.toSuppliers, 60 * price);
+});
+test('home can grow into a warehouse and own production, and the balance sheet always balances', () => {
+  let s = newGame({ seed: 5, setup: { place: 'home', position: 'value' } }); s.b.cash += 2e6; s.b.capital += 2e6;
+  const go = f => { f(s.plan); s = step(s); const b = s.b, h = s.history.at(-1); assert.ok(Math.abs(b.cash + b.receivables + b.inventory + b.equipment - b.payables - b.taxDebt - b.loan - En.equity(s)) < 1); return h; };
+  go(p => { p.make = 60; p.workers = 3; p.reps = 2; p.lines = 1; }); assert.equal(s.workers + s.reps + s.lines, 0);
+  go(p => { p.place = 'store'; p.make = 999; p.reps = 1; }); assert.equal(s.place, 'store'); assert.equal(s.reps, 1); assert.equal(s.history.at(-1).made, Co.places[0].room);
+  go(p => { p.place = 'factory'; p.workers = 2; p.make = 100; }); assert.equal(s.lines, 1); assert.equal(s.workers, 2);
+  const h = go(p => { p.place = 'home'; p.make = 400; }); assert.equal(s.place, 'factory'); assert.equal(h.made, 400); assert.ok(h.pl.rent < 0);
+});

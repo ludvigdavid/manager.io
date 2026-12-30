@@ -11,7 +11,7 @@ import { fixedCosts } from './insights.js';
 // How each budget line is planned: the year's sales, a share of sales, or an amount per month.
 export const LINES = {
   sales: { name: 'Sales', by: 'year', of: ['online', 'wholesale'] },
-  material: { name: 'Material', by: 'share', of: ['material'] },
+  material: { name: 'Material and goods', by: 'share', of: ['material'] },
   staff: { name: 'Production staff', by: 'month', of: ['making', 'idle'] },
   delivery: { name: 'Deliveries and returns', by: 'share', of: ['shipping'] },
   lines: { name: 'Production lines', by: 'month', of: ['lineRent', 'depreciation'] },
