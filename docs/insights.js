@@ -24,7 +24,7 @@ export function findings(s, n = 1) {
   const h = list[list.length - 1], at = s.history.length - list.length, prev = s.history[at - 1], out = [], many = list.length > 1, each = many ? ' a month' : '';
   const sum = k => list.reduce((a, x) => a + x.pl[k], 0), tot = k => list.reduce((a, x) => a + x[k], 0), per = v => r(v / list.length);
   const add = (id, weight, title, text, figures, links) => out.push({ id, weight, title, text, figures, links });
-  const rev = sum('revenue'), sold = tot('sold'), direct = -sum('material') - sum('shipping'), pre = sum('pretax'), fixed = rev - direct - pre, left = sold ? (rev - direct) / sold : 0, wanted = tot('want'), missed = tot('missed');
+  const rev = sum('revenue'), sold = tot('sold'), direct = -sum('material') - sum('shipping'), pre = sum('pretax') - sum('disposal'), fixed = rev - direct - pre, left = sold ? (rev - direct) / sold : 0, wanted = tot('want'), missed = tot('missed');
 
   if (h.b.cash < 0) add('overdraft', 1e9, 'You are living on the overdraft', `The account is ${kr(-h.b.cash)} below zero. It costs ${E.OVERDRAFT_RATE * 100}% a year, and at ${kr(E.overdraft(s))} the bank says stop. A company fails when it can't pay, even if it makes a profit.`, [['Cash', kr(h.b.cash)], ['Owed by shops', kr(h.b.receivables)], ['Tied up in stock', kr(h.b.inventory)], ['Bills to pay', kr(h.b.payables)]], ['loan', 'terms', 'make']);
 

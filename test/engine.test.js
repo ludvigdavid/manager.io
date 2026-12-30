@@ -110,7 +110,9 @@ test('home can grow into a warehouse and own production, and the balance sheet a
   go(p => { p.make = 60; p.workers = 3; p.reps = 2; p.lines = 1; }); assert.equal(s.workers + s.reps + s.lines, 0);
   go(p => { p.place = 'store'; p.make = 999; p.reps = 1; }); assert.equal(s.place, 'store'); assert.equal(s.reps, 1); assert.equal(s.history.at(-1).units + s.history.at(-1).sold, Co.places[0].room);
   go(p => { p.place = 'factory'; p.workers = 2; p.make = 100; }); assert.equal(s.lines, 1); assert.equal(s.workers, 2);
-  const h = go(p => { p.place = 'home'; p.make = 400; }); assert.equal(s.place, 'factory'); assert.equal(h.made, 400); assert.ok(h.pl.rent < 0);
+  const h = go(p => { p.make = 400; }); assert.equal(h.made, 400); assert.ok(h.pl.rent < 0);
+  const deal = En.sale(s, 1), eq = En.equity(s), back = go(p => { p.place = 'store'; p.make = 50; }); assert.equal(s.place, 'store'); assert.equal(s.lines + s.workers + s.lineAssets.length + s.b.equipment, 0); assert.equal(back.cf.equipment, deal.price); assert.equal(back.pl.disposal, deal.price - deal.book); assert.equal(En.equity(s), eq + back.pl.net);
+  const next = go(p => { p.make = 40; }); assert.equal(next.pl.lineRent + next.pl.depreciation, 0);
 });
 test('EBITDA, EBIT and EBT add up in every month, and a company from before them keeps its net profit and its budget', () => {
   const old = JSON.parse(readFileSync(new URL('./save-0.17.json', import.meta.url))), s = En.upgrade(structuredClone(old));
@@ -296,7 +298,7 @@ test('every employed manager has a point in the meeting, only about their own pa
 });
 import * as Ord from '../docs/orders.js';
 test('mad managers act within their own area, can be undone, and report the month after', () => {
-  const area = { cfo: ['loan', 'dividend'], production: ['workers', 'lines', 'follow', 'buffer', 'place'], sales: ['reps', 'terms', 'price', 'model', 'service', 'delivery', 'promo'], marketing: ['ads', 'promo'] }, used = new Set(); let better = 0, worse = 0, held = 0;
+  const area = { cfo: ['loan', 'dividend', 'lines'], production: ['workers', 'lines', 'follow', 'buffer', 'place'], sales: ['reps', 'terms', 'price', 'model', 'service', 'delivery', 'promo'], marketing: ['ads', 'promo'] }, used = new Set(); let better = 0, worse = 0, held = 0;
   for (let k = 0; k < 24; k++) {
     let s = newGame({ seed: k * 7 + 2, level: ['easy', 'normal', 'hard'][k % 3], setup: { place: k % 2 ? 'factory' : 'home', position: 'value', sales: k % 2 ? 'both' : 'online' } }); if (!(k % 2)) s.plan.place = 'store'; s.b.cash += k % 4 * 5e5; s.b.capital += k % 4 * 5e5; s.plan.make = 200; s.plan.ads = { social: 30000 };
     for (let i = 0; i < 26 && !s.over; i++) {
@@ -319,3 +321,23 @@ test('at the limit the manager suggests the next step with the sums, and tells a
   const big = at(all(m => Math.round(1500 * season(m)))); assert(Voice.voices(big).some(v => v.id === 'production-grow-grow')); Ord.mad(big); assert.equal(big.plan.place, 'depot'); const after = step(big); assert.equal(after.place, 'depot'); assert.equal(En.storage(after), 2500); assert(balances(after.b));
   assert.equal(Adv.growth(at(all(m => Math.round(740 * season(m))))).kind, 'season'); assert.equal(Adv.growth(at([300, 300, 300])), null); assert.equal(Adv.growth({ ...at([900, 900, 1200]), managers: {} }), null);
 });
+test('a production line sells for the price that was shown, outside EBITDA, and the used price falls faster than the books at first', () => {
+  let s = newGame({ seed: 8, level: 'easy' }); s.b.cash += 3e6; s.b.capital += 3e6; s.plan.lines = 1; s.plan.make = 300; s = step(s); assert.equal(s.lines, 2);
+  const old = s.lineAssets[0].left, deal = En.sale(s, 1); assert.deepEqual(deal.list, [0]); assert.equal(deal.book, old - 7500); s.plan.lines = -1; const plain = structuredClone(s); plain.plan.lines = 0;
+  const a = step(s), b = step(plain), h = a.history.at(-1), k = b.history.at(-1); assert.equal(a.lines, 1); assert.equal(h.pl.ebitda, k.pl.ebitda); assert.equal(h.pl.disposal, deal.gain); assert.equal(h.cf.equipment, deal.price); assert.equal(h.pl.depreciation, k.pl.depreciation); assert(balances(a.b)); assert.equal(R.valueOf(h, 'change'), h.b.cash - h.open.cash); assert.equal(bridge(h).reduce((x, y) => x + y[1], 0), h.b.cash - h.open.cash);
+  s.plan.lines = -5; En.cleanPlan(s); assert.equal(s.lines + s.plan.lines, 1); // the last one stays as long as you make the shoes
+  const at = left => ({ left, monthly: 7500 }), eco = { eco: { level: 0, slow: 0, hist: [] } }; assert(En.usedPrice(eco, at(450000)) < 450000 * 0.8); assert(En.usedPrice(eco, at(20000)) > 20000); assert(En.usedPrice({ eco: { level: -1, slow: 0, hist: [] } }, at(300000)) < En.usedPrice(eco, at(300000)));
+  const x = structuredClone(b); x.managers = { cfo: true }; for (const q of x.history) { q.lines = 2; q.want = q.sold = 300; q.missed = 0; } const v = Adv.lines(x); assert(v.idle && v.make > 0 && v.buy > 0); assert(Voice.voices(x).some(y => y.id === 'cfo-line'));
+});
+import * as Prop from '../docs/proposal.js';
+test('the CFO proposes a budget with a reason for every line, a no changes it, and closed months keep the budget they had', () => {
+  let s = newGame({ seed: 6, level: 'easy' }); assert.equal(Prop.due(s), null); s.b.cash += 2e6; s.b.capital += 2e6; for (let i = 0; i < 4; i++) { s.plan.make = 500; if (i === 2) s.plan.managers = { cfo: true }; s = step(s); }
+  assert.equal(Prop.due(s).why, 'first'); const x = Prop.propose(s), before = JSON.stringify(s.budgets), told = new Set(x.lines.map(l => l.k)); assert.equal(JSON.stringify(s.budgets), before);
+  for (const k of keys) { assert(Number.isFinite(x.b.plan[k]), k); if (x.b.plan[k]) assert(told.has(k), k); } assert.equal(x.months, 8); assert(!/NaN|undefined/.test(JSON.stringify([x.lines, x.need, x.asks, x.wants])));
+  const up = Prop.propose(s, ['more']); assert(up.asks[0].includes('can\u2019t make more') && up.total.sales === x.total.sales); assert(Prop.propose({ ...s, plan: { ...s.plan, workers: 9, lines: 2 } }, ['more']).total.sales > Prop.propose({ ...s, plan: { ...s.plan, workers: 9, lines: 2 } }).total.sales); assert(Prop.propose(s, ['less', 'less', 'less', 'less']).total.sales < x.total.sales); assert(Prop.propose(s, ['costs']).b.plan.ads < x.b.plan.ads); const m = Prop.propose(s, ['margin']); assert(B.margin(m.total.l1, m.total.sales) > B.margin(x.total.l1, x.total.sales)); assert(m.changes.length); assert(!Prop.propose(s, ['more', 'more', 'costs', 'margin']).more);
+  const no = structuredClone(s); Prop.answer(no, 'no'); assert.equal(JSON.stringify(no.budgets), before); assert.equal(Prop.due(no), null);
+  const old = B.months(s.budgets[1]).slice(0, 4).reduce((a, y) => a + y.ads, 0); Prop.answer(s, 'yes'); assert.equal(Prop.due(s), null); s = step(s); const f = B.follow(s, 0, 4); assert.equal(f.from, 0); assert.equal(f.budget.ads, old - x.b.plan.ads);
+  const again = Prop.propose(s); assert.equal(again.b.past.from, 4); Prop.answer(s, 'own'); assert.equal(B.whole(s.budgets[1]).length, 12); Prop.answer(s, 'yes'); assert.equal(B.whole(s.budgets[1]).length, 12);
+  while (s.month < 12) { s.plan.make = 500; s = step(s); } assert.equal(Prop.due(s).why, 'year'); assert.equal(Prop.propose(s).months, 12); assert.equal(Prop.propose(s).b.past, undefined);
+});
+test('every reason why cash moved has words for both directions', () => { let s = newGame({ seed: 3, level: 'easy' }); s = step(s); const src = readFileSync(new URL('../docs/reports.js', import.meta.url), 'utf8'); for (const [name] of bridge(s.history[0]).slice(1)) assert(src.includes(`'${name}': [`) || src.includes(`${name}: [`), name); });

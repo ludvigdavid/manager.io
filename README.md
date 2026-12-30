@@ -7,6 +7,7 @@ A business simulation for the phone. You run a small sneaker company one month a
 | `docs/company.js` | Everything about the company: product, prices, season, channels, costs. Change this file to play another business. |
 | `docs/engine.js` | The model. Pure functions, whole kronor, balanced postings. `step(state)` plays a month, `forecast(state)` plays it without chance. |
 | `docs/budget.js` | Budget and required margins in three levels (sales, production and delivery, overhead and financing), then tax and net profit |
+| `docs/proposal.js` | The budget the CFO proposes, what each line builds on, and what a no leads to |
 | `docs/strategy.js` | Targets for solidity, satisfaction and delivery, and the choices behind them |
 | `docs/company.js` places | From home, a small warehouse or own production: rent, room and how much the bank allows |
 | `docs/setup.js` | Visions with their three-year aims, and how the choices in the setup wizard change the start |

@@ -106,6 +106,21 @@ export function growth(s) {
     cfo: !E.has(s, 'cfo') || kind === 'season' ? null : cash > 0 ? `The money is there. After the bills and this, with usual sales, about ${kr(cash)} is left in the account.` : loan >= -cash ? `There isn\u2019t enough in the account. It takes a loan of about ${kr(Math.ceil(-cash / 10000) * 10000)}, and the bank would lend it.` : `We can\u2019t pay for it now. About ${kr(-cash)} is missing, and the bank won\u2019t lend that much.` };
 }
 
+/** The CFO on the production lines: is one of them idle, is it written off, and would it be cheaper to buy the shoes? From closed months and today's prices. */
+export function lines(s) {
+  const h = s.history[s.history.length - 1]; if (!h || E.buys(s) || !E.has(s, 'cfo') || s.plan.place !== s.place) return null;
+  const u = usual(s), shops = h.sold ? h.wholesale / h.sold : 0, less = (s.lines - 1) * C.line.capacity, one = E.sale(s, 1), a = s.lineAssets[one.list[0]], busy = Array.from({ length: 12 }, (_, m) => u.want * Y.seasonOf(m, shops)), over = busy.filter(x => x > less).length;
+  const month = C.line.rent + Math.min(a.left, a.monthly), idle = s.lines > 1 && u.want * 1.05 <= less, asked = h.lines === s.lines && !s.plan.lines;
+  // Making against buying, at the usual number of pairs
+  const q = r(Math.min(u.want, E.makes(s))), wear = s.lineAssets.reduce((x, y) => x + Math.min(y.left, y.monthly), 0), place = C.places.find(x => x.id !== 'home' && x.id !== 'factory' && x.room >= u.want) || C.places.find(x => x.id === 'depot'), t = { ...s, place: place.id };
+  const make = q * E.materialCost(s) + s.workers * C.worker.wage + s.lines * C.line.rent + wear + E.placeOf(s).rent + E.officeCost(s), buy = q * E.materialCost(t) + place.rent + E.officeCost({ ...t, workers: 0 });
+  return { idle: idle && asked, over, one, month, less, make, buy, q, place, want: u.want, old: s.lineAssets.filter(x => !x.left).length,
+    text: s.plan.lines < 0 ? `You are selling ${-s.plan.lines > 1 ? `${-s.plan.lines} lines` : 'a line'}. The money comes in when the month closes.`
+      : idle ? `About ${pairs(r(u.want))} are ordered in an ordinary month, and ${s.lines - 1} ${s.lines > 2 ? 'lines make' : 'line makes'} ${E.fmt(less)}. The oldest line costs ${kr(month)} a month in rent and depreciation, and a buyer pays ${kr(one.price)}. ${over ? `In ${over} busy ${over > 1 ? 'months' : 'month'} we would have to build stock early.` : 'We would manage the busy months too.'}`
+      : s.lines > 1 ? `About ${pairs(r(u.want))} are ordered in an ordinary month. ${s.lines - 1} ${s.lines > 2 ? 'lines' : 'line'} would only make ${E.fmt(less)}, so I would keep them all.`
+      : `We need the only line we have as long as we make the shoes ourselves. ${make > buy * 1.03 ? `But at ${pairs(q)} a month it costs ${kr(make - buy)} more than buying them from a supplier.` : `At ${pairs(q)} a month it is ${make < buy * 0.97 ? `${kr(buy - make)} cheaper than` : 'about as expensive as'} buying them from a supplier.`}` };
+}
+
 /** What the marketing manager says about the total ad budget: raise, keep, lower or stop. From what the ads gave in the last three closed months, after shoes, delivery and the ads themselves.
     The change is a step from last month, so next month shows if it was right. */
 export function adBudget(s) {

@@ -43,9 +43,9 @@ export function strategic(s, from, to) {
 /** Risk and return from the last three closed months. Each part scores 0 (safe) to 2 (risky). A new company has no safety margin yet. */
 export function risk(s) {
   const list = s.history.slice(-3), sum = k => list.reduce((a, h) => a + h.pl[k], 0) / list.length;
-  const sales = sum('revenue'), left = sales + sum('material') + sum('shipping'), fixed = left - sum('pretax');
+  const sales = sum('revenue'), left = sales + sum('material') + sum('shipping'), fixed = left - sum('pretax') + sum('disposal');
   const bills = Math.max(1, list.length ? fixed + sum('depreciation') : fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0));
-  const solid = E.solidity(s.b), months = Math.max(0, s.b.cash) / bills, safety = !list.length ? null : left > 0 ? sum('pretax') / left * 100 : -100;
+  const solid = E.solidity(s.b), months = Math.max(0, s.b.cash) / bills, safety = !list.length ? null : left > 0 ? (sum('pretax') - sum('disposal')) / left * 100 : -100;
   const score = (v, bad, ok) => v === null ? null : v < bad ? 2 : v < ok ? 1 : 0, parts = { solid: score(solid, 25, 45), months: score(months, 1, 2.5), safety: score(safety, 0, 10) };
   const total = parts.solid + parts.months + (parts.safety ?? 1), year = s.history.slice(-12), eq = E.equity(s);
   // Debt against earnings, over the same twelve months. EBITDA is counted up to a full year

@@ -9,6 +9,7 @@ import * as M from './rivals.js';
 import * as I from './insights.js';
 import * as B from './budget.js';
 import * as Adv from './advice.js';
+import * as Prop from './proposal.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pairs = n => `${E.fmt(n)} pairs`, name = m => E.monthName(m);
 
@@ -39,12 +40,16 @@ const SAY = {
     for (const x of Ads.advice(s, kr, name)) if (['cpc', 'dear', 'promo', 'known'].includes(x.id)) add('marketing', x.id, 0.3, x.t, x.sub, x.id === 'promo' ? ['edit', 'promo'] : view);
   },
   cfo(s, add) {
+    const ask = Prop.invite(s); if (ask) add('money', `budget-${ask.why}-${E.yearOf(s.month)}`, 0.7, ask.title, ask.text, ['proposal', '']);
     const h = s.history[s.history.length - 1], bills = I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0), due = s.b.payables + s.taxDue, top = E.overdraft(s), y = Y.read(s), limit = E.loanLimit(s);
     if (s.b.cash < -top * 0.4) add('money', 'over', -s.b.cash / top, 'We are close to the end of the overdraft', `The account is ${kr(-s.b.cash)} below zero, and the bank stops at ${kr(top)}. Then the company is bankrupt.`, ['edit', 'loan']);
     else if (due > 0 && s.b.cash < due) add('money', 'due', Math.min(2, due / Math.max(1, s.b.cash + due)), 'The bills are larger than the account', `${kr(due)} is paid this month${s.taxDue ? `, and ${kr(s.taxDue)} of it is tax` : ''}, and there is ${kr(s.b.cash)} in the bank. The sales have to come in first.`, ['edit', 'loan']);
     else if (s.b.cash < bills * 1.2) add('money', 'cash', 1 - s.b.cash / (bills * 2), 'We are short of cash', `${kr(s.b.cash)} covers ${(Math.max(0, s.b.cash) / bills).toFixed(1)} months of fixed costs. One bad month is enough to put us below zero.`, ['edit', 'loan']);
     if (s.taxDue > s.b.cash * 0.25 && s.b.cash > due) add('money', 'tax', 0.4, `Last year\u2019s tax is paid this month`, `It is ${kr(s.taxDue)}, so leave that much in the account.`, ['risk', '']);
     if (s.b.loan > 0 && s.b.loan >= limit * 0.95 && s.b.cash < bills * 1.5) add('money', 'limit', 0.5, 'The bank won\u2019t lend much more', `We owe ${kr(s.b.loan)} and the limit is ${kr(limit)}. If we need money, it has to come from somewhere else.`, ['detail', 'capital']);
+    const eq = Adv.lines(s); if (eq?.idle) add('money', 'line', 0.4, 'We own more production lines than we need', eq.text, ['detail', 'assets']);
+    else if (eq && !s.plan.lines && eq.make - eq.buy > 25000 && s.lines === 1 && s.history.slice(-3).every(x => x.pl.pretax < 0)) add('money', 'makebuy', 0.35, 'Buying the shoes would be cheaper than making them', eq.text, ['detail', 'assets']);
+    if (eq?.old) add('money', `written-${eq.old}`, 0.25, `${eq.old > 1 ? `${eq.old} production lines are` : 'A production line is'} fully depreciated`, `The book value is zero, but it still works. The profit looks ${kr(C.line.cost / C.line.life)} better a month for each, and nothing is set aside for a new one.`, ['detail', 'assets']);
     if (y.id === 'falling' || y.id === 'weak') { if (s.b.cash < bills * 4) add('money', 'cycle', y.id === 'weak' ? 0.5 : 0.35, y.id === 'weak' ? 'Times are bad, and our buffer is small' : 'I think harder times may be coming', `Household confidence is ${r(y.mood)}, where 100 is ordinary${y.change < -2 ? `, and it has fallen ${r(-y.change)} points` : ''}. I would like to have four months of fixed costs in the bank, and we have ${(Math.max(0, s.b.cash) / bills).toFixed(1)}. I may be wrong about the turn.`, ['economy', '']); }
     else if (y.id === 'rising') add('money', 'turn', 0.3, 'It looks like things are turning up', `Household confidence has risen ${r(y.change)} points to ${r(y.mood)}. Loans are still cheap, but one good quarter is no proof.`, ['economy', '']);
     const l = s.history.slice(-3), x = B.add(l.map(q => B.actual(q.pl))), m = x.sales ? B.margin(x.l3, x.sales) : null, first = I.findings(s, 1)[0];

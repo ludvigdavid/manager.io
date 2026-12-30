@@ -39,7 +39,7 @@ export function elasticities(s) {
 /** Costs from the last three closed months. Variable costs follow each pair: shoes and delivery. The rest is there whatever is sold. */
 export function costs(s) {
   const part = list => {
-    const sold = sum(list, h => h.sold), rev = sum(list, h => h.pl.revenue), variable = -sum(list, h => h.pl.material + h.pl.shipping), ebit = sum(list, h => h.pl.ebit), left = rev - variable, n = list.length || 1;
+    const sold = sum(list, h => h.sold), rev = sum(list, h => h.pl.revenue), variable = -sum(list, h => h.pl.material + h.pl.shipping), ebit = sum(list, h => h.pl.ebit - h.pl.disposal), left = rev - variable, n = list.length || 1;
     return { sold, rev, variable, ebit, left, fixed: left - ebit, margin: rev ? left / rev * 100 : null, unit: sold ? left / sold : null, unitVariable: sold ? variable / sold : null, unitFixed: sold ? (left - ebit) / sold : null, average: sold ? (rev - ebit) / sold : null, perMonth: (left - ebit) / n };
   };
   const now = part(s.history.slice(-3)), sales = s.history.slice(-12).filter(h => h.sold).sort((a, b) => a.sold - b.sold), few = sales[0], many = sales[sales.length - 1];

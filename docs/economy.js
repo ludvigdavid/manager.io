@@ -52,6 +52,8 @@ export const lift = (s, quality) => 1 + HIT[quality] * lvl(s);
 export const shopLift = (s, quality) => 1 + (HIT[quality] + 0.06) * lvl(s);
 /** How much more the price matters than usual. */
 export const strict = s => 1 - 0.2 * lvl(s);
+/** What used machines fetch: more when others want to grow. */
+export const used = s => 1 + 0.15 * lvl(s);
 const cost = e => 1 + 0.05 * e.slow;
 export const goods = s => s.eco ? cost(s.eco) : 1;
 /** What the loan costs more or less than usual. */

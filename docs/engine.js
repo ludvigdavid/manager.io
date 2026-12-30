@@ -9,7 +9,7 @@ import * as K from './customers.js';
 import * as M from './rivals.js';
 import * as Y from './economy.js';
 
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 export const TAX = 0.206;
 export const OVERDRAFT_RATE = 0.18;
 export const FACTORING = 0.06; // what a finance company usually keeps when it buys your invoices
@@ -25,7 +25,7 @@ export const LEVELS = {
 const ASSETS = ['cash', 'receivables', 'inventory', 'equipment'];
 const DEBTS = ['payables', 'taxDebt', 'loan', 'capital', 'retained'];
 // Income statement accounts. Revenue is positive, costs are negative.
-export const PL = ['online', 'wholesale', 'material', 'making', 'idle', 'shipping', 'lineRent', 'marketing', 'salesStaff', 'service', 'rent', 'admin', 'design', 'other', 'depreciation', 'interest', 'tax'];
+export const PL = ['online', 'wholesale', 'material', 'making', 'idle', 'shipping', 'lineRent', 'marketing', 'salesStaff', 'service', 'rent', 'admin', 'design', 'other', 'depreciation', 'disposal', 'interest', 'tax'];
 export const CF = ['fromCustomers', 'toSuppliers', 'staff', 'marketing', 'running', 'interest', 'tax', 'equipment', 'loan', 'dividend'];
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -105,6 +105,7 @@ export function upgrade(s) {
   }
   if (s?.v === 12) { s.plan.ads = Ads.fromList(s.plan.channels); delete s.plan.channels; s.v = 13; } // 0.21: channels had a fixed cost
   if (s?.v === 13) { s.eco = Y.start(s.seed, s.month); s.heard = {}; s.v = 14; } // 0.28: no business cycle, so it starts in ordinary times
+  if (s?.v === 14) { for (const h of s.history) h.pl.disposal = 0; s.v = 15; } // 0.30: production lines could not be sold
   return s?.v === SAVE_VERSION ? s : null;
 }
 /** Results per level. The three levels are the same in the reports and in the budget. */
@@ -113,7 +114,8 @@ function totals(pl) {
   pl.gross = pl.revenue + pl.material;
   pl.contribution = pl.gross + pl.making + pl.idle + pl.shipping + pl.lineRent;
   pl.ebitda = pl.contribution + pl.marketing + pl.salesStaff + pl.service + pl.rent + pl.admin + pl.design + pl.other;
-  pl.ebit = pl.ebitda + pl.depreciation;
+  pl.disposal = pl.disposal || 0; // older saves
+  pl.ebit = pl.ebitda + pl.depreciation + pl.disposal;
   pl.pretax = pl.ebit + pl.interest;
   pl.net = pl.pretax + pl.tax;
 }
@@ -126,6 +128,14 @@ export const overdraft = (s, level = s.level) => r(LEVELS[level].overdraft * pla
 /** A new model costs less when it is picked from the supplier's collection. */
 export const modelCost = s => (buys(s) ? C.collection : C.model.cost);
 /** Pairs that fit where the company is now, and how many more there is room for. A company that already has more keeps them. */
+/** What a buyer pays for a used line. It falls fastest at first, unlike the book value, and follows the economy. */
+export const age = a => a.left ? Math.max(0, C.line.cost - a.left) / a.monthly : C.line.life + (a.extra || 0);
+export const usedPrice = (s, a) => r(C.line.cost * Math.max(0.08, 0.7 * Math.exp(-age(a) / 36)) * Y.used(s) / 1000) * 1000;
+/** Selling n lines, the oldest first. The book value is after this month's depreciation, since the line works until the month closes. */
+export function sale(s, n = -s.plan.lines) {
+  const list = s.lineAssets.map((a, i) => i).sort((a, b) => s.lineAssets[a].left - s.lineAssets[b].left).slice(0, n), all = f => list.reduce((x, i) => x + f(s.lineAssets[i]), 0), price = all(a => usedPrice(s, a)), book = all(a => a.left - Math.min(a.left, a.monthly));
+  return { n, list, price, book, gain: price - book };
+}
 export const storage = s => placeOf(s).room + (placeOf(s).perLine || 0) * s.lines;
 export const space = s => Math.max(0, storage(s) - s.units - (s.accepted && s.offer?.id === 'surplus' ? s.offer.units : 0));
 /** What staff and lines can make in a month. */
@@ -192,7 +202,7 @@ function bankLimit(s) {
 export function valuation(s) {
   const last = s.history.slice(-12);
   if (!last.length) return Math.max(0, equity(s));
-  const year = last.reduce((a, h) => a + h.pl.ebit, 0) * 12 / Math.max(last.length, 6);
+  const year = last.reduce((a, h) => a + h.pl.ebit - h.pl.disposal, 0) * 12 / Math.max(last.length, 6);
   const net = s.b.cash + s.b.receivables - s.b.payables - s.b.taxDebt - s.b.loan;
   return Math.max(0, r(Math.max(equity(s), year * 4 * (0.7 + s.brand / 170) + net)));
 }
@@ -273,8 +283,8 @@ export const locked = s => !!s.held && s.month < s.held.until;
 /** Keeps every choice inside what is possible right now. */
 export function cleanPlan(s) {
   const p = s.plan;
-  if (!C.places.some(x => x.id === p.place) || !buys(s)) p.place = s.place;
-  if (p.place === 'factory') { if (buys(s)) p.lines = Math.max(1, p.lines); } else { p.workers = 0; p.lines = 0; }
+  if (!C.places.some(x => x.id === p.place) ) p.place = s.place;
+  if (p.place === 'factory') { p.lines = Math.max(1 - s.lines, p.lines); } else { p.workers = 0; p.lines = -s.lines; } // the last line only goes with the whole production
   if (p.place === 'home') { p.reps = 0; p.managers = {}; s.strategy.service = 'self'; }
   p.ads = Object.fromEntries(channelsFor(s).map(c => [c.id, c.cost ? clamp(r(p.ads[c.id] || 0), 0, c.most) : p.ads[c.id] ? 1 : 0]).filter(x => x[1] > 0));
   if (locked(s)) { p.price = s.held.price; p.quality = s.held.quality; }
@@ -284,7 +294,7 @@ export function cleanPlan(s) {
   if (!has(s, 'marketing')) p.adsBy = false;
   p.workers = clamp(p.workers, 0, 40);
   p.reps = clamp(p.reps, 0, 12);
-  p.lines = clamp(p.lines, 0, 3);
+  p.lines = clamp(p.lines, -s.lines, 3);
   p.loan = clamp(p.loan, -s.b.loan, Math.max(0, loanLimit(s) - s.b.loan));
   if (s.model) p.model = false;
   return s;
@@ -300,6 +310,8 @@ export function step(old, { noise = true } = {}) {
     s.held = { price: plan.price, quality: plan.quality, until: s.month + C.price.months };
     notes.push(`Your new price holds until ${monthName(s.held.until)}`);
   }
+
+  const selling = plan.lines < 0 ? sale(s) : null; // the price that was shown
 
   // Ledger. Each helper keeps assets = debts + equity by itself.
   const cash = (kind, n) => { cf[kind] += n; s.b.cash += n; };
@@ -382,10 +394,15 @@ export function step(old, { noise = true } = {}) {
   if (s.model) spend('design', 'running', r(modelCost(s) / C.model.months));
 
   // 6. Wear on the equipment
-  for (const a of s.lineAssets) { const w = Math.min(a.left, a.monthly); a.left -= w; s.b.equipment -= w; result('depreciation', -w); }
+  for (const a of s.lineAssets) { const w = Math.min(a.left, a.monthly); if (!a.left) a.extra = (a.extra || 0) + 1; a.left -= w; s.b.equipment -= w; result('depreciation', -w); }
 
   // 7. Investments and staff changes, in use from next month
-  if (plan.lines) {
+  if (selling) {
+    const book = selling.list.reduce((a, i) => a + s.lineAssets[i].left, 0); s.b.equipment -= book; cash('equipment', selling.price); result('disposal', selling.price - book);
+    s.lineAssets = s.lineAssets.filter((_, i) => !selling.list.includes(i)); s.newLines = (s.newLines || 0) + plan.lines;
+    notes.push(`Sold ${selling.n > 1 ? `${selling.n} production lines` : 'a production line'} for ${fmt(selling.price)} kr`);
+  }
+  if (plan.lines > 0) {
     const n = plan.lines * C.line.cost; cash('equipment', -n); s.b.equipment += n;
     for (let i = 0; i < plan.lines; i++) s.lineAssets.push({ left: C.line.cost, monthly: C.line.cost / C.line.life });
     s.newLines = (s.newLines || 0) + plan.lines;
@@ -488,7 +505,7 @@ export function bridge(h) {
   return [
     ['Net profit', h.pl.net], ['Wear on equipment, not paid in cash', -h.pl.depreciation], ['Unpaid customer invoices', -d('receivables')],
     ['Money tied up in stock', -d('inventory')], ['Bills not yet paid', d('payables')], ['Tax not yet paid', d('taxDebt')],
-    ['Bought equipment', h.cf.equipment], ['Loan', h.cf.loan], ['Dividend to you', h.cf.dividend],
+    ['Gain or loss on sold equipment', -h.pl.disposal], ['Equipment bought and sold', h.cf.equipment], ['Loan', h.cf.loan], ['Dividend to you', h.cf.dividend],
   ];
 }
 /** Adds several months together for a year-to-date report. */

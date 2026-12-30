@@ -21,7 +21,7 @@ export const LINES = {
   team: { name: 'Sales team and service', by: 'month', of: ['salesStaff', 'service'] },
   office: { name: 'Office and premises', by: 'month', of: ['admin', 'rent'] },
   other: { name: 'Design and other', by: 'month', of: ['design', 'other'] },
-  wear: { name: 'Depreciation', by: 'month', of: ['depreciation'] },
+  wear: { name: 'Depreciation and disposals', by: 'month', of: ['depreciation', 'disposal'] },
   interest: { name: 'Interest', by: 'month', of: ['interest'] },
 };
 export const LEVELS = [
@@ -69,6 +69,9 @@ export function months(b) {
     return { m, ...x };
   });
 }
+/** With the months before, when the budget was replaced during the year: they keep the one they had. */
+export const whole = b => [...(b.past ? whole(b.past).filter(x => x.m < b.from) : []), ...months(b)];
+const first = b => b.past ? Math.min(b.from, first(b.past)) : b.from;
 export const total = b => { const t = add(months(b)); delete t.m; return t; };
 
 /** Plays the rest of the year with today's plan, without chance. Only used to set the first requirements of a new company, never shown. */
@@ -96,7 +99,7 @@ export function newBudget(s, start = s.month) {
     const by = LINES[k].by;
     plan[k] = by === 'year' ? (past ? r(past.sales / 10000) * 10000 : old?.plan.sales || 0) : by === 'share' ? r((past ? margin(-past[k], past.sales) : today[k]) * 2) / 2 : Math.max(0, r((past ? -past[k] / 12 : today[k]) / 1000)) * 1000;
   }
-  s.budgets[year] = { year, from, ytd: old ? old.ytd : s.ytd, loss: old ? old.loss : s.loss, plan, auto: true };
+  s.budgets[year] = { year, from, ytd: old ? old.ytd : s.ytd, loss: old ? old.loss : s.loss, plan, auto: true, ...(old?.past ? { past: old.past } : {}) };
   return s.budgets[year];
 }
 /** The pairs the player counted on in a month: the estimate for an average month, moved by the season. Null after the first year. */
@@ -115,8 +118,8 @@ export function judge(value, want) { const gap = near(near(value) - want); retur
 export function follow(s, from, to) {
   const b = s.budgets[E.yearOf(to)];
   if (!b) return null;
-  const start = Math.max(from, b.from); if (start > to) return null;
-  return { b, from: start, to, actual: add(s.history.slice(start, to + 1).map(h => actual(h.pl))), budget: add(months(b).filter(x => x.m >= start && x.m <= to)) };
+  const start = Math.max(from, first(b)); if (start > to) return null;
+  return { b, from: start, to, actual: add(s.history.slice(start, to + 1).map(h => actual(h.pl))), budget: add(whole(b).filter(x => x.m >= start && x.m <= to)) };
 }
 function check(s, from, to, x) {
   const rows = LEVELS.map(L => ({ id: L.id, name: L.margin, value: margin(x[L.id], x.sales), want: s.want[L.id] }));

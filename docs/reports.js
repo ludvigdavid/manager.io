@@ -15,6 +15,7 @@ export const TEXT = {
   shipping: ['Deliveries and returns', `Freight, card fees and returns for every pair sold online. The cost per pair follows the delivery time you chose in Strategy.`],
   lineRent: ['Space for production lines', `${C.line.rent} kr a month for each line.`],
   depreciation: ['Depreciation', 'Wear on equipment. A production line is paid for once, but its cost is spread over five years. No money leaves the account.'],
+  disposal: ['Gain or loss on sold equipment', 'What a buyer paid for a production line, minus its book value. It is outside EBITDA, because selling equipment isn\u2019t what the company does for a living.'],
   contribution: ['Profit after production', 'Level 2. What the shoes earn once they are made and delivered. This has to cover the whole overhead.'],
   marketing: ['Marketing', 'The channels you had running, plus trade fairs.'],
   salesStaff: ['Sales team', 'Salaries for the people who look after retailers.'],
@@ -24,7 +25,7 @@ export const TEXT = {
   design: ['Product design', 'Work on a new model.'],
   other: ['Other', 'Notice pay, unpaid invoices and fees.'],
   ebitda: ['EBITDA', 'Earnings before interest, taxes, depreciation and amortisation. What the business earns from running, before the cost of its equipment and its loans. Close to the cash it brings in, but stock and unpaid invoices are not counted.'],
-  ebit: ['EBIT (operating profit)', 'Earnings before interest and taxes. EBITDA minus depreciation, so the equipment is paid for here. It shows how good the business is, no matter how it is financed.'],
+  ebit: ['EBIT (operating profit)', 'Earnings before interest and taxes. EBITDA minus depreciation and any loss on sold equipment, so the equipment is paid for here. It shows how good the business is, no matter how it is financed.'],
   interest: ['Interest', 'On the loan and on any overdraft.'],
   pretax: ['EBT (profit before tax)', 'Earnings before taxes. Level 3, EBIT minus interest. What is left after overhead, salaries and the bank.'],
   tax: ['Tax', '20.6% of the profit for the year so far. It is paid in January.'],
@@ -53,30 +54,31 @@ export const TEXT = {
   staff: ['Wages', 'Production, sales, customer service and notice pay.'],
   running: ['Rent, office and deliveries', 'Regular costs, paid the same month.'],
   wear: ['Depreciation', 'Wear on equipment. A cost in the income statement, but no money left the account. So it is added back.'],
+  sold: ['Gain or loss on sold equipment', 'It is taken away here, because the whole price is shown under investing activities.'],
   before: ['Before changes in working capital', 'The cash the business itself brought in, before stock, invoices and supplier bills changed.'],
   dInventory: ['Change in stock', 'Negative when more money is tied up in shoes.'],
   dReceivables: ['Change in unpaid customer invoices', 'Negative when shops owe you more than before.'],
   dPayables: ['Change in supplier bills', 'Positive when you have bought material or shoes that are paid for next month.'],
   operating: ['Cash flow from operating activities', 'What the business brings in or uses by itself.'],
-  investing: ['Cash flow from investing activities', 'Money put into equipment.'],
+  investing: ['Cash flow from investing activities', 'Money put into equipment, minus what sold equipment brought in.'],
   financing: ['Cash flow from financing activities', 'Money from and to the bank and the owner.'],
   change: ['Change in cash', 'All three parts together.'],
   open: ['Cash at the start', 'The same figure as at the end of the month before.'], close: ['Cash at the end', 'The same figure as in the balance sheet, where an overdraft is shown as a debt.'],
 };
-export const PLRows = [['online', 'wholesale', 'revenue', 'material', 'gross'], ['making', 'idle', 'shipping', 'lineRent', 'contribution'], ['marketing', 'salesStaff', 'service', 'rent', 'admin', 'design', 'other', 'ebitda', 'depreciation', 'ebit', 'interest', 'pretax'], ['tax', 'net']];
+export const PLRows = [['online', 'wholesale', 'revenue', 'material', 'gross'], ['making', 'idle', 'shipping', 'lineRent', 'contribution'], ['marketing', 'salesStaff', 'service', 'rent', 'admin', 'design', 'other', 'ebitda', 'depreciation', 'disposal', 'ebit', 'interest', 'pretax'], ['tax', 'net']];
 export const PLNames = [...LEVELS.map((l, i) => `${i + 1}. ${l.name}`), 'Tax and result'];
 export const PLSums = new Set(['revenue', 'gross', 'contribution', 'ebitda', 'ebit', 'pretax', 'net', 'fixedAssets', 'currentAssets', 'assets', 'equity', 'longDebts', 'shortDebts', 'debts', 'before', 'operating', 'investing', 'financing', 'change', 'close']);
 /** The bottom lines, with the heavier rule. */
 export const grand = new Set(['assets', 'debts', 'net', 'close']);
-const CFNames = { cf_marketing: 'Marketing', cf_interest: 'Interest', cf_tax: 'Tax', cf_equipment: 'Equipment bought', cf_loan: 'Loan taken or repaid', cf_dividend: 'Dividend to you' };
+const CFNames = { cf_marketing: 'Marketing', cf_interest: 'Interest', cf_tax: 'Tax', cf_equipment: 'Equipment bought and sold', cf_loan: 'Loan taken or repaid', cf_dividend: 'Dividend to you' };
 export const nameOf = k => CFNames[k] || TEXT[k.replace('cf_', '')][0];
-export const textOf = k => ({ cf_dividend: 'Your share of last year\u2019s profit as owner, paid in January. It is not a cost, it comes out of equity.', cf_tax: 'Last year\u2019s tax, paid in January.', cf_equipment: 'Paid in full when you buy a line, even though the cost is spread over five years in the income statement.', cf_loan: 'New borrowing minus repayments. A loan is not income.', cf_marketing: 'Paid the same month.', cf_interest: 'Paid to the bank every month.' })[k] || TEXT[k.replace('cf_', '')][1];
+export const textOf = k => ({ cf_dividend: 'Your share of last year\u2019s profit as owner, paid in January. It is not a cost, it comes out of equity.', cf_tax: 'Last year\u2019s tax, paid in January.', cf_equipment: 'Paid in full when you buy a line, even though the cost is spread over five years in the income statement. When you sell one, the whole price comes in here.', cf_loan: 'New borrowing minus repayments. A loan is not income.', cf_marketing: 'Paid the same month.', cf_interest: 'Paid to the bank every month.' })[k] || TEXT[k.replace('cf_', '')][1];
 // The order of an annual report: fixed assets before current, cash last; equity, long-term and then current liabilities.
 export const balanceRows = [['equipment', 'fixedAssets'], ['inventory', 'receivables', 'cash', 'currentAssets'], ['assets'], ['capital', 'earlier', 'yearNet', 'equity'], ['loan', 'longDebts'], ['payables', 'taxDebt', 'overdraft', 'shortDebts'], ['debts']];
 /** Rows that are shown also when they are zero. */
 export const always = new Set(['open', 'pretax', 'equipment', 'inventory', 'receivables', 'cash', 'capital', 'yearNet', 'loan', 'payables', 'taxDebt']);
 export const balanceNames = ['Fixed assets', 'Current assets', null, 'Equity', 'Long-term liabilities', 'Current liabilities', null];
-export const cashRows = [['pretax', 'wear', 'cf_tax', 'before', 'dInventory', 'dReceivables', 'dPayables', 'operating'], ['cf_equipment', 'investing'], ['cf_loan', 'cf_dividend', 'financing'], ['change', 'open', 'close']];
+export const cashRows = [['pretax', 'wear', 'sold', 'cf_tax', 'before', 'dInventory', 'dReceivables', 'dPayables', 'operating'], ['cf_equipment', 'investing'], ['cf_loan', 'cf_dividend', 'financing'], ['change', 'open', 'close']];
 export const cashNames = ['Operating activities', 'Investing activities', 'Financing activities', 'Cash'];
 export const paidRows = [['cf_fromCustomers', 'cf_toSuppliers', 'cf_staff', 'cf_marketing', 'cf_running', 'cf_interest', 'cf_tax', 'operating']];
 const moved = (h, k) => h.b[k] - h.open[k];
@@ -85,7 +87,7 @@ const MADE = {
   fixedAssets: h => h.b.equipment, currentAssets: h => h.b.inventory + h.b.receivables + Math.max(0, h.b.cash), assets: h => MADE.fixedAssets(h) + MADE.currentAssets(h),
   yearNet: h => h.yearNet || 0, earlier: h => h.b.retained - (h.yearNet || 0), equity: h => h.b.capital + h.b.retained,
   longDebts: h => h.b.loan, shortDebts: h => h.b.payables + h.b.taxDebt + MADE.overdraft(h), debts: h => MADE.equity(h) + MADE.longDebts(h) + MADE.shortDebts(h),
-  wear: h => -h.pl.depreciation, before: h => h.pl.pretax - h.pl.depreciation + h.cf.tax, dInventory: h => -moved(h, 'inventory'), dReceivables: h => -moved(h, 'receivables'), dPayables: h => moved(h, 'payables'),
+  wear: h => -h.pl.depreciation, sold: h => -h.pl.disposal, before: h => h.pl.pretax - h.pl.depreciation - h.pl.disposal + h.cf.tax, dInventory: h => -moved(h, 'inventory'), dReceivables: h => -moved(h, 'receivables'), dPayables: h => moved(h, 'payables'),
   operating: h => MADE.before(h) + MADE.dInventory(h) + MADE.dReceivables(h) + MADE.dPayables(h), investing: h => h.cf.equipment, financing: h => h.cf.loan + h.cf.dividend,
   change: h => MADE.operating(h) + MADE.investing(h) + MADE.financing(h), open: h => h.open.cash, close: h => h.b.cash,
 };
@@ -100,7 +102,8 @@ const WHY = {
   'Money tied up in stock': ['You sold from stock already paid for', 'Money went into stock'],
   'Bills not yet paid': ['Suppliers are paid next month', 'You paid last month\u2019s suppliers'],
   'Tax not yet paid': ['Tax is paid later', 'You paid tax'],
-  'Bought equipment': ['', 'You bought equipment'],
+  'Equipment bought and sold': ['You sold equipment', 'You bought equipment'],
+  'Gain or loss on sold equipment': ['The loss on sold equipment costs no cash by itself', 'The gain on sold equipment is counted with the price'],
   'Dividend to you': ['', 'You took a dividend'],
   Loan: ['You borrowed money', 'You repaid the loan'],
 };
