@@ -27,8 +27,6 @@ const I = {
   coins: '<ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.700 3.100 3 7 3s7-1.300 7-3V7M5 12v5c0 1.700 3.100 3 7 3s7-1.300 7-3v-5"/>',
   person: '<circle cx="12" cy="8" r="3.700"/><path d="M4.800 20c.500-3.900 3.300-6 7.200-6s6.700 2.100 7.200 6"/>',
   bars: '<path d="M6 19v-5M12 19V9.500M18 19V5"/>',
-  play: '<path d="M8 5.500v13l10.500-6.500z" fill="currentColor"/>',
-  pause: '<path d="M9 6v12M15 6v12" stroke-width="3"/>',
   check: '<path d="M5 12.500l4.500 4.500L19 7.500"/>',
   again: '<path d="M5 5v5h5M5.500 10a7.500 7.500 0 1 1-1 4"/>',
   go: '<path d="m9 5 7 7-7 7"/>', back: '<path d="m15 5-7 7 7 7"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',

@@ -5,9 +5,8 @@ import * as B from './budget.js';
 import * as S from './strategy.js';
 import * as Setup from './setup.js';
 import * as M from './rivals.js';
-import * as Clock from './clock.js';
 
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 export const TAX = 0.206;
 export const OVERDRAFT_RATE = 0.18;
 export const RUN_MONTHS = 36;
@@ -57,7 +56,7 @@ export function newGame({ name = C.defaultName, owner = '', level = 'normal', se
     offer: null, accepted: false, news: null, history: [],
     stockLabour: 0, // the part of the stock value that is staff time, the rest is material
     want: { ...B.OWNERS[level], ...S.TARGETS[level] }, budgets: {}, reviews: [],
-    owner, strategy: { ...S.START }, sat: 60, lastYear: 0, paidOut: 0, rivals: M.newMarket(seed), clock: Clock.fresh(),
+    owner, strategy: { ...S.START }, sat: 60, lastYear: 0, paidOut: 0, rivals: M.newMarket(seed),
   };
   Setup.apply(s, setup);
   s.held = { price: s.plan.price, quality: s.plan.quality, until: 0 }; // price and material, fixed until this month
@@ -86,7 +85,8 @@ export function upgrade(s) {
   if (s?.v === 3) { s.vision = null; s.setup = null; s.v = 4; } // 0.4: no vision
   if (s?.v === 4) { s.rivals = M.newMarket(s.seed); s.held = { price: s.plan.price, quality: s.plan.quality, until: 0 }; s.v = 5; } // 0.5: no competitors, prices could change every month
   if (s?.v === 5) { s.managers = { cfo: true }; s.plan.managers = { cfo: true }; s.v = 6; } // 0.10: finance was always there, at the same cost
-  if (s?.v === 6) { s.clock = Clock.fresh(); s.v = 7; } // 0.14: months were closed by hand. The clock stands still until the player starts it
+  if (s?.v === 6) s.v = 7;
+  if (s?.v === 7) { delete s.clock; s.v = 8; } // 0.15 ran on a clock. A month that had begun starts over: its books are not touched until it closes
   return s?.v === SAVE_VERSION ? s : null;
 }
 /** Results per level. The three levels are the same in the reports and in the budget. */
@@ -105,6 +105,8 @@ export const manager = id => C.managers.find(x => x.id === id);
 export const has = (s, id) => !!s?.managers?.[id];
 /** Pairs each person makes in a month. */
 export const output = s => C.worker.output + (has(s, 'production') ? manager('production').output : 0);
+/** Standing order to follow the orders: what was ordered last month and a safety stock, less what is in stock. */
+export const followed = s => { const h = s.history[s.history.length - 1]; return h ? Math.max(0, Math.min(capacity(s), r(h.want * (1 + s.strategy.buffer / 100)) - s.units)) : s.plan.make; };
 export const managerCost = (on = {}) => C.managers.reduce((a, x) => a + (on[x.id] ? x.wage : 0), 0);
 export const equity = s => s.b.capital + s.b.retained;
 export const labour = s => r(C.worker.wage / output(s));
@@ -346,7 +348,7 @@ export function step(old, { noise = true } = {}) {
 
   const share = made / Math.max(1, capacity(s));
   s.history.push({
-    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, asked: [want.online, want.wholesale], made, missed, units: s.units, use: share,
+    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made, missed, units: s.units, use: share,
     price: plan.price, brand: r(s.brand), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
     fair: r(fair * 10) / 10, parts, promo: plan.promo, quality: plan.quality, fresh: was,
   });
@@ -371,6 +373,7 @@ export function step(old, { noise = true } = {}) {
   if (s.b.cash < -LEVELS[s.level].overdraft) s.over = true;
   if (s.month === RUN_MONTHS) s.finished = true;
   if (noise && !s.over) { surprise(s); if (s.month % 12 === 0) B.newBudget(s); }
+  if (noise && plan.follow) plan.make = followed(s);
   return cleanPlan(s);
 }
 
