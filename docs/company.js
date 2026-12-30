@@ -4,6 +4,8 @@ export const COMPANY = {
   product: 'sneakers', unit: 'pair', units: 'pairs',
   // January to December
   season: [0.82, 0.85, 1.05, 1.18, 1.2, 1.0, 0.86, 1.06, 1.08, 0.98, 1.1, 1.3],
+  // What it costs to be seen, compared with an ordinary month
+  adSeason: [0.82, 0.88, 0.95, 1, 1.02, 1, 0.9, 0.95, 1, 1.05, 1.25, 1.32],
   price: { min: 300, max: 2500, step: 10, start: 990, months: 6 },
   wholesaleShare: 0.65, // what a retailer pays, as a share of the online price
   qualities: [
@@ -63,8 +65,8 @@ export const COMPANY = {
   // Nobody is hired at the start. wage is a month's cost for the company.
   managers: [
     { id: 'cfo', name: 'CFO', icon: 'coins', wage: 70000, rate: 0.01, note: 'Goes through each month with you in a meeting: what works, what doesn\u2019t, and why. Loans cost one percentage point less' },
-    { id: 'production', name: 'Production manager', icon: 'factory', wage: 60000, output: 50, waste: 0.05, note: 'Sets the number of pairs from last month\u2019s orders. Each person makes 300 pairs a month instead of 250, and 5% less material is wasted',
-      buying: { name: 'Purchasing manager', icon: 'box', wage: 40000, saving: 0.05, note: 'Sets the number of pairs from last month\u2019s orders, and gets a 5% lower price from the supplier' } },
+    { id: 'production', name: 'Production manager', icon: 'factory', wage: 60000, output: 50, waste: 0.05, note: 'Sets the number of pairs from last month\u2019s orders and the season. Each person makes 300 pairs a month instead of 250, and 5% less material is wasted',
+      buying: { name: 'Purchasing manager', icon: 'box', wage: 40000, saving: 0.05, note: 'Sets the number of pairs from last month\u2019s orders and the season, and gets a 5% lower price from the supplier' } },
     { id: 'sales', name: 'Sales manager', icon: 'store', wage: 60000, room: 1.25, lift: 1.1, note: 'The sales team can look after 25% more shops, and each shop orders 10% more' },
     { id: 'marketing', name: 'Marketing manager', icon: 'horn', wage: 45000, power: 1.3, note: 'Divides your ad budget between the channels from past results and gives advice. The same money reaches as far as 30% more would' },
   ],

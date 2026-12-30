@@ -4,6 +4,7 @@ import * as E from './engine.js';
 import * as Ads from './ads.js';
 import * as Eco from './economics.js';
 import { fixedCosts } from './insights.js';
+import * as Y from './economy.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pairs = n => `${E.fmt(n)} pairs`, mean = (l, f) => l.reduce((a, x) => a + f(x), 0) / l.length;
 export const ABOUT = { bulk: 'production', surplus: 'production', prepay: 'production', machine: 'production', fair: 'sales', factoring: 'cfo' };
@@ -14,15 +15,17 @@ const after = (s, u, pay = 0) => r(s.b.cash + u.income - s.b.payables - (s.taxDu
 /** Ordinary orders and what a pair contributes, from the last three closed months. */
 function usual(s) {
   const l = s.history.slice(-3); if (!l.length) return null;
-  const c = Eco.costs(s); return { income: mean(l, h => h.cf.fromCustomers), want: mean(l, h => h.sold + h.missed - (h.bulk || 0)), missed: mean(l, h => h.missed), left: c.unit ?? s.plan.price - E.materialCost(s) };
+  // Each month is compared with its usual season. want is an average month, and now is this one
+  const shops = h => h.sold ? h.wholesale / h.sold : 0, want = mean(l, h => (h.sold + h.missed - (h.bulk || 0)) / Y.seasonOf(h.m, shops(h))), at = Y.seasonOf(s.month, shops(l[l.length - 1]));
+  const c = Eco.costs(s); return { income: mean(l, h => h.cf.fromCustomers / Y.season(h.m)) * Y.season(s.month), want, now: want * at, missed: mean(l, h => h.missed), left: c.unit ?? s.plan.price - E.materialCost(s) };
 }
 
 // The sales team fills its room anyway, about 28% of what is left each month. A fair is worth the months in between
 const SOON = 3.5;
 const JUDGE = {
   bulk(s, o, u) {
-    const cost = E.materialCost(s), most = s.units + E.capacity(s), give = Math.min(o.units, most), lost = Math.max(0, Math.min(u.want, most) - (most - give)), extra = o.extra || 0, wait = o.wait || 2;
-    const own = give * (o.price - cost) - extra, gone = lost * Math.max(0, u.left), gain = own - gone, cash = after(s, u, give * cost + extra), tight = gain > 0 && cash < 0, need = Math.ceil(Math.min(most, give + u.want) - s.units);
+    const cost = E.materialCost(s), most = s.units + E.capacity(s), give = Math.min(o.units, most), lost = Math.max(0, Math.min(u.now, most) - (most - give)), extra = o.extra || 0, wait = o.wait || 2;
+    const own = give * (o.price - cost) - extra, gone = lost * Math.max(0, u.left), gain = own - gone, cash = after(s, u, give * cost + extra), tight = gain > 0 && cash < 0, need = Math.ceil(Math.min(most, give + u.now) - s.units);
     return { yes: gain > 0 && !tight, gain,
       why: o.price <= cost ? `They pay ${kr(o.price)} for a pair that costs ${kr(cost)}. Every pair is sold at a loss.`
         : own <= 0 ? `The pairs contribute ${kr(give * (o.price - cost))}, but the extra cost is ${kr(extra)}.`
@@ -86,11 +89,12 @@ export function adBudget(s) {
   const first = t.sales - t.orders * cost, back = Math.min(1, again / Math.max(1, online - again)), lost = h.reduce((a, x) => a + x.adsWant, 0) - t.orders;
   // Most new customers never click. They buy because they know the brand, and that fades by about 15% a month when nobody is reminded
   const free = Math.max(0, online - again - t.orders), price = online ? h.reduce((a, x) => a + x.pl.online, 0) / online : 0, aware = Math.max(6, mean(h, x => x.aware)), known = Math.max(0, free * (price - cost)) * 0.9 * (1 - 5 / aware);
-  const each = (first + known) * (1 + back) / t.spend;
+  // The same ads sell more in a good month, so the months are compared with their usual season and moved to this one
+  const tide = Y.season(s.month) / mean(h, x => Y.season(x.m)) * mean(h, x => Y.adSeason(x.m)) / Y.adSeason(s.month) * Y.lean(s), each = (first + known) * (1 + back) / t.spend * tide;
   // The next krona gives less than the average one, more so the larger the budget is for its channel, and the more people who know the brand already
   const paid = h.flatMap(x => x.ads).filter(x => x.spend).map(x => { const c = C.channels.find(y => y.id === x.id), u = x.spend / (2 * c.cost); return { ...x, c, less: u / (Math.exp(u) - 1), lift: c.aware * Ads.reach(c, x.spend) }; });
   const by = (list, w) => { const all = list.reduce((a, x) => a + w(x), 0); return all ? list.reduce((a, x) => a + w(x) * x.less, 0) / all : 0; }, lift = paid.reduce((a, x) => a + x.lift, 0) / h.length;
-  const last = (first * by(paid.filter(x => x.c.ctr), x => x.spend) + known * by(paid, x => x.lift) * 0.15 / (0.15 + 0.0085 * lift)) * (1 + back) / t.spend;
+  const last = (first * by(paid.filter(x => x.c.ctr), x => x.spend) + known * by(paid, x => x.lift) * 0.15 / (0.15 + 0.0085 * lift)) * (1 + back) / t.spend * tide;
   const n = h.length, months = n > 1 ? `the last ${n} months` : E.monthName(l.m), up = round(was * 1.25) > was ? round(was * 1.25) : was + 5000, down = round(was * 0.7) < was ? round(was * 0.7) : Math.max(0, was - 5000), k = v => v.toFixed(2);
   const full = l.missed > (l.sold + l.missed) * 0.05, act = l.missed > (l.sold + l.missed) * 0.25 ? 'empty' : last > 1.15 ? (full ? 'full' : s.b.cash < up * 2 ? 'cash' : 'raise') : each < 0.35 && n > 1 ? 'stop' : last < 0.85 ? 'lower' : 'keep', to = { raise: up, lower: down, empty: round(was * 0.85) < was ? round(was * 0.85) : down, stop: 0 }[act] ?? was;
   const gave = `Each krona of ads in ${months} gave ${k(each)} kr back after shoes and delivery`;

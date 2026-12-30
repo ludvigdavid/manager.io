@@ -2,6 +2,7 @@
 // but with old information, wrong forecasts and a habit that hurts it. Pure functions, no page code.
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Y from './economy.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const r = Math.round, ten = x => clamp(r(x / 10) * 10, 500, 1900);
@@ -67,7 +68,7 @@ export function pressure(s) {
   return { factor, parts: rows.map((x, i) => ({ id: x.id, effect: raw[i] * clamp(scale, 0, 1) })) };
 }
 /** The player's strength as the rivals feel it. */
-const playerPull = s => { const d = E.demand(s, true); return (d.online + d.wholesale) / (C.season[s.month % 12] * s.market.factor * E.LEVELS[s.level].demand * NORMAL); };
+const playerPull = s => { const d = E.demand(s, true); const q = s.plan.quality; return (d.online / C.season[s.month % 12] / Y.lift(s, q) + d.wholesale / C.season[(s.month + 1) % 12] / Y.shopLift(s, q)) / (s.market.factor * E.LEVELS[s.level].demand * NORMAL); };
 
 /* ---------- One month ---------- */
 const kr = n => E.fmt(n) + '\u00a0kr';
@@ -83,13 +84,13 @@ export function play(m, s, you) {
   }
   for (const { v, o, k } of strong) {
     if (v.closed) { reopen(v, month); continue; }
-    sell(m, v, o, season * k, month);
+    sell(m, v, o, season * k * Y.lift(s, v.quality), month);
     decide(m, v, s, you, month);
   }
 }
 
 function sell(m, v, o, mood, month) {
-  const shake = () => 0.92 + rnd(m) * 0.16, want = { online: r(o.online * mood * shake()), shops: r(o.shops * mood * shake()) };
+  const shake = () => 0.92 + rnd(m) * 0.16, want = { online: r(o.online * mood * shake()), shops: r(o.shops * mood * shake()) }; // the cycle and the season are in the mood
   const cost = pairCost(v), cap = v.lines * C.line.capacity;
   // Forecast from the last three months, off by habit and by chance
   const x = info[v.id], past = v.wants.length ? v.wants.reduce((a, b) => a + b, 0) / v.wants.length : (o.online + o.shops) * 0.92;

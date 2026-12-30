@@ -1,0 +1,66 @@
+// What the managers bring up on their own: only things that matter now, each under its part of the company. Pure functions.
+// They see closed months, today's figures, the usual season and the public indicators. No manager, no voice.
+import { COMPANY as C } from './company.js';
+import * as E from './engine.js';
+import * as Eco from './economics.js';
+import * as Ads from './ads.js';
+import * as Y from './economy.js';
+import * as M from './rivals.js';
+import * as I from './insights.js';
+import * as B from './budget.js';
+import * as Adv from './advice.js';
+
+const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pairs = n => `${E.fmt(n)} pairs`, name = m => E.monthName(m);
+
+const SAY = {
+  production(s, add) {
+    const h = s.history[s.history.length - 1], now = E.expected(s), next = E.expected(s, s.month + 1), most = E.buys(s) ? E.storage(s) : E.makes(s), full = most < now;
+    if (h.missed > h.want * 0.08 && h.missed > 10) add('stock', 'out', h.missed / h.want, `We ran out of shoes in ${name(h.m)}`, `${pairs(h.missed)} were ordered but not there. ${full ? `${E.buys(s) ? 'The storage holds' : 'We can make'} ${E.fmt(most)} a month, and I count on about ${E.fmt(r(now / 10) * 10)} orders.` : 'A larger safety stock would help.'}`, full ? E.buys(s) ? ['edit', 'place'] : h.workers * h.output < s.lines * C.line.capacity ? ['edit', 'workers'] : ['edit', 'lines'] : ['edit', 'buffer']);
+    if (s.units > now * 2 && s.units > 60) add('stock', 'pile', s.units / Math.max(1, now) / 3, 'Too much is standing on the shelves', `${pairs(s.units)} are in stock, and I count on about ${E.fmt(r(now / 10) * 10)} orders this month. A promotion would bring some of the money back.`, ['edit', 'promo']);
+    else if (s.units > E.storage(s) * 0.85) add('stock', 'full', s.units / E.storage(s), 'The storage is nearly full', `${E.fmt(s.units)} of ${E.fmt(E.storage(s))} places are taken, so there is little room for new pairs.`, E.buys(s) ? ['edit', 'place'] : ['edit', 'promo']);
+    const wages = h.workers * C.worker.wage; if (wages && -h.pl.idle > wages * 0.25 && now < E.makes(s) * 0.75) add('production', 'idle', -h.pl.idle / wages, 'We are paid for hours we don\u2019t use', `${kr(-h.pl.idle)} went to idle time in ${name(h.m)}. We can make ${E.fmt(E.makes(s))} pairs a month, and I count on about ${E.fmt(r(now / 10) * 10)} orders.`, ['edit', 'workers']);
+    const dear = s.materials.factor * Y.goods(s); if (dear > 1.08) add('production', 'cost', dear - 1, `${E.buys(s) ? 'The supplier charges' : 'Material costs'} ${r((dear - 1) * 100)}% more than usual`, `A pair costs ${kr(E.materialCost(s))} now. ${s.materials.months ? `It lasts ${s.materials.months > 1 ? `about ${s.materials.months} more months` : 'one more month'}. ` : ''}Either the price goes up or each pair contributes less.`, ['edit', 'price']);
+    if (next > now * 1.08 && next > most * 1.05) add('production', 'peak-' + (s.month + 1) % 12, next / most, `${name(s.month + 1)} is usually busier than we can handle`, `I count on about ${E.fmt(r(next / 10) * 10)} orders then, and ${E.buys(s) ? 'there is storage for' : 'we can make'} ${E.fmt(most)}. ${s.plan.follow ? 'I build stock early, as far as it goes.' : 'Some pairs have to be ready before that.'}`, E.buys(s) ? ['edit', 'place'] : ['edit', 'make']);
+  },
+  sales(s, add) {
+    const h = s.history[s.history.length - 1], old = s.history[s.history.length - 4], room = E.retailerRoom(s.reps, true), y = Y.read(s);
+    if (old?.shops >= 5 && s.retailers < old.shops * 0.85) add('sales', 'lost', 1 - s.retailers / old.shops, `We have lost ${r(old.shops - s.retailers)} shops in three months`, `${r(s.retailers)} sell our shoes now. ${s.retailers > room ? 'The team is too small to look after them.' : h.missed > h.want * 0.05 ? 'They leave when we can\u2019t deliver.' : 'Fewer of them do well right now.'}`, s.retailers > room ? ['edit', 'reps'] : ['edit', 'make']);
+    else if (s.retailers > room * 1.08 && s.retailers >= 3) add('sales', 'room', s.retailers / Math.max(1, room), 'The team can\u2019t look after all the shops', `We have ${r(s.retailers)} shops and time for about ${room}. Without a visit they stop ordering.`, ['edit', 'reps']);
+    if (s.b.receivables > 50000 && (y.id === 'weak' || y.id === 'falling' && s.eco.hist[s.eco.hist.length - 1].fails > 12) && s.strategy.terms !== 'now') add('sales', 'late', y.id === 'weak' ? 0.6 : 0.3, 'I worry about the shops\u2019 ability to pay', `Shops owe us ${kr(s.b.receivables)}, and ${s.eco.hist[s.eco.hist.length - 1].fails} of 1,000 shops in the country closed last month. Shorter payment terms mean fewer orders but less to lose.`, ['edit', 'terms']);
+    const near = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality), avg = near.length ? near.reduce((a, v) => a + M.shelf(v), 0) / near.length : 0, off = avg ? E.shelfPrice(s) / avg - 1 : 0;
+    if (off > 0.2 && h.fair < 0) add('sales', 'dear', off, `We are ${r(off * 100)}% dearer than the others`, `Similar shoes cost ${kr(avg)} on average, and ours ${kr(E.shelfPrice(s))}. Our reputation doesn\u2019t carry that difference.`, ['edit', 'price']);
+    else if (off < -0.2 && h.missed > h.want * 0.05) add('sales', 'cheap', -off, `We are ${r(-off * 100)}% cheaper than the others`, `Similar shoes cost ${kr(avg)} on average, and ours ${kr(E.shelfPrice(s))}, and we still can\u2019t deliver all the orders. Demand is higher than supply.`, ['edit', 'price']);
+    if (s.fresh < 0.86 && !s.model && !s.plan.model) add('product', 'old', 1 - s.fresh, 'The model is getting tired', `Interest is ${r(s.fresh * 100)}% of what it was when the model was new, and a new one takes ${C.model.months} months.`, ['edit', 'model']);
+    if (s.sat < s.want.satisfaction - 10) add('sales', 'sat', (s.want.satisfaction - s.sat) / 40, 'Too many customers are unhappy', `Satisfaction is ${r(s.sat)}, and your target is ${s.want.satisfaction}. ${s.strategy.service === 'self' ? 'Nobody answers their questions.' : 'They leave without saying so.'}`, s.strategy.service === 'self' ? ['edit', 'service'] : ['edit', 'delivery']);
+  },
+  marketing(s, add) {
+    const b = Adv.adBudget(s), view = ['detail', 'adtips']; if (b && b.to !== Ads.total(s.plan.ads) && Math.abs(b.to - b.was) >= 5000) add('marketing', 'budget-' + b.act, { stop: 1, empty: 0.7 }[b.act] || 0.4, b.title, b.why, view);
+    for (const x of Ads.advice(s, kr, name)) if (['cpc', 'dear', 'promo', 'known'].includes(x.id)) add('marketing', x.id, 0.3, x.t, x.sub, x.id === 'promo' ? ['edit', 'promo'] : view);
+  },
+  cfo(s, add) {
+    const h = s.history[s.history.length - 1], bills = I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0), due = s.b.payables + s.taxDue, top = E.overdraft(s), y = Y.read(s), limit = E.loanLimit(s);
+    if (s.b.cash < -top * 0.4) add('money', 'over', -s.b.cash / top, 'We are close to the end of the overdraft', `The account is ${kr(-s.b.cash)} below zero, and the bank stops at ${kr(top)}. Then the company is bankrupt.`, ['edit', 'loan']);
+    else if (due > 0 && s.b.cash < due) add('money', 'due', Math.min(2, due / Math.max(1, s.b.cash + due)), 'The bills are larger than the account', `${kr(due)} is paid this month${s.taxDue ? `, and ${kr(s.taxDue)} of it is tax` : ''}, and there is ${kr(s.b.cash)} in the bank. The sales have to come in first.`, ['edit', 'loan']);
+    else if (s.b.cash < bills * 1.2) add('money', 'cash', 1 - s.b.cash / (bills * 2), 'We are short of cash', `${kr(s.b.cash)} covers ${(Math.max(0, s.b.cash) / bills).toFixed(1)} months of fixed costs. One bad month is enough to put us below zero.`, ['edit', 'loan']);
+    if (s.taxDue > s.b.cash * 0.25 && s.b.cash > due) add('money', 'tax', 0.4, `Last year\u2019s tax is paid this month`, `It is ${kr(s.taxDue)}, so leave that much in the account.`, ['risk', '']);
+    if (s.b.loan > 0 && s.b.loan >= limit * 0.95 && s.b.cash < bills * 1.5) add('money', 'limit', 0.5, 'The bank won\u2019t lend much more', `We owe ${kr(s.b.loan)} and the limit is ${kr(limit)}. If we need money, it has to come from somewhere else.`, ['detail', 'capital']);
+    if (y.id === 'falling' || y.id === 'weak') { if (s.b.cash < bills * 4) add('money', 'cycle', y.id === 'weak' ? 0.5 : 0.35, y.id === 'weak' ? 'Times are bad, and our buffer is small' : 'I think harder times may be coming', `Household confidence is ${r(y.mood)}, where 100 is ordinary${y.change < -2 ? `, and it has fallen ${r(-y.change)} points` : ''}. I would like to have four months of fixed costs in the bank, and we have ${(Math.max(0, s.b.cash) / bills).toFixed(1)}. I may be wrong about the turn.`, ['economy', '']); }
+    else if (y.id === 'rising') add('money', 'turn', 0.3, 'It looks like things are turning up', `Household confidence has risen ${r(y.change)} points to ${r(y.mood)}. Loans are still cheap, but one good quarter is no proof.`, ['economy', '']);
+    const l = s.history.slice(-3), x = B.add(l.map(q => B.actual(q.pl))), m = x.sales ? B.margin(x.l3, x.sales) : null, first = I.findings(s, 1)[0];
+    if (m !== null && m < s.want.l3 - 5 && l.length === 3) add('money', 'margin', Math.min(1.5, (s.want.l3 - m) / 20), 'The margin is under what you require', `The EBT margin was ${m.toFixed(1).replace('-', '\u2212')}% over three months, and you require ${s.want.l3}%.${first ? ' I would like a meeting about it.' : ''}`, ['meeting', '1']);
+    else if (first && first.weight > Math.max(40000, h.pl.revenue * 0.08) && s.met !== s.month) add('money', 'meet-' + first.id, 0.4, 'I would like a meeting', `It is about this: ${first.title[0].toLowerCase()}${first.title.slice(1)}.`, ['meeting', '1']);
+  },
+};
+/** Everything the employed managers could say now, the most important first in each area. */
+export function voices(s) {
+  if (!s.history.length || s.over) return [];
+  const out = [];
+  for (const x of C.managers) if (E.has(s, x.id)) SAY[x.id]?.(s, (area, id, level, title, text, link) => out.push({ who: x.id, area, id: `${x.id}-${id}`, level: r(level * 100) / 100, title, text, link }));
+  return out.sort((a, b) => b.level - a.level);
+}
+/** What is new: not said before, or clearly worse than when it was. heard keeps what you have read, and stays silent for half a year. */
+const fresh = (s, x) => { const h = s.heard?.[x.id]; return !h || x.level > h.level * 1.5 + 0.05 || s.month - h.m > 6; };
+export const news = (s, area) => voices(s).filter(x => (!area || x.area === area) && fresh(s, x));
+/** What an open bar shows: the new things, and those you read this month. At most two. */
+export const shown = (s, area, list = voices(s)) => list.filter(x => x.area === area && (fresh(s, x) || s.heard[x.id].m === s.month)).slice(0, 2);
+export function hear(s, area) { for (const x of shown(s, area)) s.heard[x.id] = { level: x.level, m: s.month }; }

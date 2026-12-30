@@ -11,7 +11,7 @@ export function balance(h) {
 
 const year = C.season.reduce((a, x) => a + x, 0) / 12;
 /** Orders as they would be in an average month with a new model, so that months can be compared. One-off large orders are left out. */
-const orders = h => (h.sold + h.missed - (h.bulk || 0)) / (C.season[h.m % 12] / year) / (h.fresh || 1);
+const orders = h => (h.sold + h.missed - (h.bulk || 0)) / (C.season[h.m % 12] / year) / (h.fresh || 1) / (h.climate || 1);
 const spent = h => -h.pl.marketing;
 /** Months in a row with the same price and quality. Months with a promotion are left out, since they have another price. */
 export function prices(s) {

@@ -1,5 +1,6 @@
 // Marketing: what the money for each channel gives. The orders from clicks are a part of the demand in engine.js, so the figures add up with what is sold online.
 import { COMPANY as C } from './company.js';
+import { adSeason } from './economy.js';
 
 const r = Math.round, find = id => C.channels.find(c => c.id === id);
 /** cost is an ordinary month. Every extra krona reaches fewer new people than the one before. 1 is what an ordinary month gives. */
@@ -10,7 +11,7 @@ export const total = ads => running(ads).reduce((a, c) => a + c.spend, 0);
 /** What the channels add this month: 'aware' people who know the brand, 'brand' reputation. */
 export const lift = (ads, key, power) => running(ads, power).reduce((a, c) => a + c[key] * c.reach, 0);
 /** How often the ads are seen and clicked. Not every channel can be clicked. */
-export const traffic = (ads, power) => running(ads, power).filter(c => c.cost).map(c => { const views = c.cpm ? r(c.cost / c.cpm * 1000 * c.reach) : 0; return { id: c.id, spend: c.spend, views, clicks: r(views * (c.ctr || 0)), buy: c.buy || 0 }; });
+export const traffic = (ads, power, price = 1) => running(ads, power).filter(c => c.cost).map(c => { const views = c.cpm ? r(c.cost / c.cpm * 1000 * c.reach / price) : 0; return { id: c.id, spend: c.spend, views, clicks: r(views * (c.ctr || 0)), buy: c.buy || 0 }; });
 /** From before the player set the amounts: a list of channels at a fixed cost. */
 export const fromList = (list = []) => Object.fromEntries([...list.filter(id => id !== 'tiny').map(id => [id, find(id).cost || 1]), ...(list.includes('tiny') ? [['social', 6000 + (list.includes('social') ? find('social').cost : 0)]] : [])]);
 
@@ -51,7 +52,8 @@ export function advice(s, kr, month) {
   for (const x of each) if (x.left < 0 && lost <= 4) out.push({ id: 'pay-' + x.c.id, t: `The clicks from ${x.c.name.toLowerCase()} don\u2019t pay for themselves`, sub: `They cost ${kr(x.t.spend)} in ${span}. The orders left ${kr(x.t.sales - x.t.orders * (goods + ship))} after shoes and delivery. They also make the brand known, and that part shows in the recommended budget.`, link: 'channels' });
   const best = each.filter(x => x.left > 0).sort((a, b) => b.t.roas - a.t.roas)[0];
   if (best) out.push({ id: 'best', t: `${best.c.name} pay for themselves`, sub: `They sold for ${best.t.roas.toFixed(1)} kr for each krona in ${span}, and left ${kr(best.left)} after shoes, delivery and the ads.`, link: 'channels' });
-  const a = h[0], ca = sum([a]).cpc, cl = sum([l]).cpc; if (h.length > 1 && ca && cl > ca * 1.15) out.push({ id: 'cpc', t: 'The clicks cost more than before', sub: `${kr(cl)} a click in ${month(l.m)}, against ${kr(ca)} in ${month(a.m)}. The ads reach the same people again, so more money gives less.`, link: 'channels' });
+  const a = h[0], ca = sum([a]).cpc, cl = sum([l]).cpc; if (h.length > 1 && ca && cl > ca * 1.15 && cl / adSeason(l.m) < ca / adSeason(a.m) * 1.1) out.push({ id: 'dear', t: 'Clicks are dear this time of year', sub: `${kr(cl)} a click in ${month(l.m)}, against ${kr(ca)} in ${month(a.m)}. Everyone advertises before Christmas, so it is the season and not your ads.`, link: 'channels' });
+  else if (h.length > 1 && ca && cl > ca * 1.15) out.push({ id: 'cpc', t: 'The clicks cost more than before', sub: `${kr(cl)} a click in ${month(l.m)}, against ${kr(ca)} in ${month(a.m)}. The ads reach the same people again, so more money gives less.`, link: 'channels' });
   const sales = h.filter(x => x.promo === 'sale').length, before = s.history[s.history.length - h.length - 1] || a;
   if (sales && l.brand < before.brand) out.push({ id: 'promo', t: 'The sale wears on the reputation', sub: `It ran in ${sales} of the last ${h.length} months, and the reputation went from ${before.brand} to ${l.brand}. People get used to waiting for the next sale.`, link: 'promo' });
   if (l.aware < 25) out.push({ id: 'known', t: 'Few people know the brand', sub: `${l.aware} of 100. Clicks alone don\u2019t change that quickly. Outdoor and events reach people who aren\u2019t looking for shoes.`, link: 'channels' });

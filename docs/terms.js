@@ -15,5 +15,9 @@ export const TERMS = {
   'Working capital': 'Money tied up in running the business: stock and unpaid customer invoices, minus what you owe suppliers. Growth usually needs more of it.',
   'Inventory turnover': 'How many times a year the stock is sold and replaced. A higher figure means less money standing on the shelves.',
   'Economies of scale': 'The more you sell, the fewer kronor of fixed costs each pair carries. It works in reverse when sales fall.',
+  'Household confidence': 'How people feel about their own money and jobs. 100 is ordinary. It often turns before sales do, but it also jumps up and down without meaning anything.',
+  'Policy rate': 'What the central bank charges. It is raised in good times and lowered in bad ones, usually late, and your bank loan follows it.',
+  'Price of goods': 'What shoes and material cost in the trade, where 100 is ordinary. It follows demand, some months later.',
+  'Shops that close': 'Out of every 1,000 shops in the country, in a month. When it rises, the risk grows that a shop doesn\u2019t pay you.',
   'Economic profit': 'Net profit minus what your own money should cost. Above zero, the company creates value. A normal profit can still be an economic loss.',
 };

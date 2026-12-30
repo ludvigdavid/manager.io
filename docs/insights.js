@@ -57,6 +57,8 @@ export function findings(s, n = 1) {
   const hit = list.filter(x => x.market?.factor), f = hit.length ? hit.reduce((a, x) => a + x.market.factor, 0) / hit.length : 1;
   if (f < 0.955) { const who = M.pushed(hit).sort((a, b) => a.effect - b.effect).filter(x => x.effect < -0.3).slice(0, 3); add('rivals', rev * (1 - f) * 0.6, 'Competitors took customers from you', `They took about ${r((1 - f) * 100)}% of the orders you would have had in a normal market${who[0] ? `, ${who[0].name} most of all` : ''}. Customers compare price, quality, reputation and how new the model is.`, who.map(x => [x.name, pct(x.effect)]), ['price', 'quality', 'channels', 'model']); }
 
+  const climate = list.reduce((a, x) => a + (x.climate || 1), 0) / list.length;
+  if (climate < 0.94) add('climate', rev * (1 - climate) * 0.7, 'Households hold on to their money', `Times are harder than usual. People buy fewer shoes and compare prices more, which cost you about ${r((1 - climate) * 100)}% of the orders online. It hits premium shoes most and basic ones least, and nobody knows how long it lasts.`, [...(s.eco?.hist || []).slice(-3).map(x => [`Household confidence, ${E.monthName(x.m + 120)}`, x.mood]), ['Orders' + each, pairs(per(wanted))]], ['make', 'price', 'quality', 'loan']);
   if (h.fresh < 0.87 && !s.model) add('model', rev * (1 - h.fresh) * 0.4, 'The model is getting old', `Interest in it is about ${r((1 - h.fresh) * 100)}% lower than when a model is new. With the same price and marketing you get fewer orders each month.`, [['Interest compared with new', pct(h.fresh * 100)], ['Orders' + each, pairs(per(wanted))]], ['model', 'price']);
 
   if (h.sat < s.want.satisfaction - 2 && h.parts) {

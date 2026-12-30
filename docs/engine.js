@@ -7,8 +7,9 @@ import * as S from './strategy.js';
 import * as Setup from './setup.js';
 import * as K from './customers.js';
 import * as M from './rivals.js';
+import * as Y from './economy.js';
 
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 export const TAX = 0.206;
 export const OVERDRAFT_RATE = 0.18;
 export const FACTORING = 0.06; // what a finance company usually keeps when it buys your invoices
@@ -59,7 +60,7 @@ export function newGame({ name = C.defaultName, owner = '', level = 'normal', se
     offer: null, accepted: false, news: null, history: [],
     stockLabour: 0, // the part of the stock value that is staff time, the rest is material
     want: { ...B.OWNERS[level], ...S.TARGETS[level] }, budgets: {}, reviews: [],
-    owner, strategy: { ...S.START }, sat: 60, customers: K.none(), lastYear: 0, paidOut: 0, rivals: M.newMarket(seed),
+    owner, strategy: { ...S.START }, sat: 60, customers: K.none(), lastYear: 0, paidOut: 0, rivals: M.newMarket(seed), eco: Y.start(seed), heard: {},
   };
   Setup.apply(s, setup);
   s.held = { price: s.plan.price, quality: s.plan.quality, until: 0 }; // price and material, fixed until this month
@@ -103,6 +104,7 @@ export function upgrade(s) {
     s.v = 12;
   }
   if (s?.v === 12) { s.plan.ads = Ads.fromList(s.plan.channels); delete s.plan.channels; s.v = 13; } // 0.21: channels had a fixed cost
+  if (s?.v === 13) { s.eco = Y.start(s.seed, s.month); s.heard = {}; s.v = 14; } // 0.28: no business cycle, so it starts in ordinary times
   return s?.v === SAVE_VERSION ? s : null;
 }
 /** Results per level. The three levels are the same in the reports and in the budget. */
@@ -138,15 +140,24 @@ export const has = (s, id) => !!s?.managers?.[id];
 /** How far each krona of ads goes. A marketing manager gets more out of it. */
 export const adPower = s => has(s, 'marketing') ? manager('marketing').power : 1;
 export const output = s => C.worker.output + (has(s, 'production') ? manager('production').output : 0);
-/** The number of pairs the production manager asks for: what was ordered last month and a safety stock, less what is in stock. */
-export const followed = s => { const h = s.history[s.history.length - 1]; return h ? Math.max(0, Math.min(capacity(s), r(h.want * (1 + s.strategy.buffer / 100)) - s.units + taken(s))) : s.plan.make; };
+/** The orders a manager counts on this month: last month's, moved to this month's usual season and to what the indicators say. In a company's first year it is the season of the trade. */
+export const expected = (s, m = s.month) => {
+  const h = s.history[s.history.length - 1]; if (!h) return 0;
+  const shops = h.sold ? h.wholesale / h.sold : 0; return Math.max(0, h.want - (h.bulk || 0)) / Y.seasonOf(h.m, shops) * Y.seasonOf(m, shops) * Y.lean(s);
+};
+/** The number of pairs the production manager asks for: the expected orders and a safety stock, less what is in stock. Before a month with more orders than can be made or stored, a part is made early. */
+export const followed = s => {
+  if (!s.history.length) return s.plan.make;
+  const need = m => expected(s, m) * (1 + s.strategy.buffer / 100), most = buys(s) ? storage(s) : makes(s), early = Math.max(0, need(s.month + 1) - most);
+  return Math.max(0, Math.min(capacity(s), r(need(s.month) + early) - s.units + taken(s)));
+};
 // What an accepted offer adds to the pairs needed, or takes away
 const taken = s => !s.accepted || !s.offer ? 0 : s.offer.id === 'bulk' ? s.offer.units : s.offer.id === 'surplus' ? -s.offer.units : 0;
 export const managerCost = (s, on = s.managers) => C.managers.reduce((a, x) => a + (on?.[x.id] ? role(s, x.id).wage : 0), 0);
 export const equity = s => s.b.capital + s.b.retained;
 export const labour = s => buys(s) ? 0 : r(C.worker.wage / output(s));
 /** What a pair costs before staff time: the material, or the supplier's price for a finished pair. */
-export const pairPrice = (s, q) => { const m = has(s, 'production') ? role(s, 'production') : {}; return r((buys(s) ? q.buy * (1 - (m.saving || 0)) : q.material * (1 - (m.waste || 0))) * s.materials.factor); };
+export const pairPrice = (s, q) => { const m = has(s, 'production') ? role(s, 'production') : {}; return r((buys(s) ? q.buy * (1 - (m.saving || 0)) : q.material * (1 - (m.waste || 0))) * s.materials.factor * Y.goods(s)); };
 export const materialCost = s => pairPrice(s, quality(s));
 export const unitCost = s => materialCost(s) + labour(s);
 export const shelfPrice = s => r(s.plan.price * (1 - promo(s).cut));
@@ -162,7 +173,7 @@ export const solidity = b => { const a = Math.max(0, b.cash) + b.receivables + b
 /** The bank charges a strong company less. */
 export const loanRate = b => clamp(0.115 - 0.0008 * solidity(b), 0.05, 0.115);
 /** The interest the company pays now. */
-export const rate = s => loanRate(s.b) - (has(s, 'cfo') ? manager('cfo').rate : 0);
+export const rate = s => Math.max(0.02, loanRate(s.b) + Y.interest(s)) - (has(s, 'cfo') ? manager('cfo').rate : 0);
 
 /** What the bank will lend in total, and how much you can owe without going under your own solidity target.
     Only the bank stops a loan. Going under your own target is allowed and shows in the follow-up. */
@@ -189,18 +200,18 @@ export function valuation(s) {
 /** Demand for the coming month before any random variation. alone leaves out what the competitors take. */
 export function demand(s, alone = false) {
   const q = quality(s), p = promo(s), L = LEVELS[s.level];
-  const others = alone ? 1 : M.pressure(s).factor, mood = C.season[s.month % 12] * s.market.factor * s.fresh;
-  const month = mood * L.demand * (s.scale || 1) * q.reach * others;
+  const others = alone ? 1 : M.pressure(s).factor, trend = s.market.factor * s.fresh, mood = C.season[s.month % 12] * trend * Y.lift(s, q.id), strict = Y.strict(s);
+  const month = mood * L.demand * (s.scale || 1) * q.reach * others, order = C.season[(s.month + 1) % 12] * trend * Y.shopLift(s, q.id) * L.demand * (s.scale || 1) * q.reach * others; // shops order for the month after
   const worth = q.ref * (0.86 + s.brand / 360);
   const aware = clamp(s.awareness + Ads.lift(s.plan.ads, 'aware', adPower(s)) * (1 - s.awareness / 100), 0, 100);
   const feel = 0.45 + s.brand / 95, dear = shelfPrice(s) / worth - 1;
   // New customers have to know the brand. Those who come back care less about the price and about what others do
-  const appeal = feel * month * p.lift * Math.exp(-2.5 * dear), organic = r(760 * C.customers.fresh * C.ads.organic * Math.pow(aware / 50, 0.9) * appeal);
+  const appeal = feel * month * p.lift * Math.exp(-2.5 * strict * dear), organic = r(760 * C.customers.fresh * C.ads.organic * Math.pow(aware / 50, 0.9) * appeal);
   // A click becomes an order more often when the price feels fair, people speak well of you and the season is right
-  const paid = Ads.traffic(s.plan.ads, adPower(s)).map(x => ({ ...x, orders: Math.min(x.clicks * 0.2, x.clicks * C.ads.buy * x.buy * appeal * (0.4 + s.sat / 100)) }));
+  const paid = Ads.traffic(s.plan.ads, adPower(s), Y.adPrice(s)).map(x => ({ ...x, orders: Math.min(x.clicks * 0.2, x.clicks * C.ads.buy * x.buy * appeal * (0.4 + s.sat / 100)) }));
   const fresh = organic + r(paid.reduce((a, x) => a + x.orders, 0));
-  const again = r(Math.min(s.customers.ready, K.returning(s.customers) * mood * Math.sqrt(others) * p.lift * Math.exp(-1.2 * dear)));
-  const wholesale = S.choice(s, 'terms').lift * (has(s, 'sales') ? manager('sales').lift : 1) * s.retailers * 26 * feel * (0.7 + aware / 170) * month * Math.exp(-2.1 * (s.plan.price / worth - 1));
+  const again = r(Math.min(s.customers.ready, K.returning(s.customers) * mood * Math.sqrt(others) * p.lift * Math.exp(-1.2 * strict * dear)));
+  const wholesale = S.choice(s, 'terms').lift * (has(s, 'sales') ? manager('sales').lift : 1) * s.retailers * 26 * feel * (0.7 + aware / 170) * order * Math.exp(-2.1 * strict * (s.plan.price / worth - 1));
   return { online: fresh + again, fresh, again, paid, wholesale: r(wholesale), aware, worth };
 }
 
@@ -415,7 +426,7 @@ export function step(old, { noise = true } = {}) {
 
   const share = made / Math.max(1, can);
   s.history.push({
-    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made: made + lot, missed, units: s.units, use: share, can: can + lot,
+    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made: made + lot, missed, units: s.units, use: share, can: can + lot, climate: r(Y.lift(old, plan.quality) * Math.exp(2.5 * (1 - Y.strict(old)) * (shelfPrice(old) / d.worth - 1)) * 1000) / 1000, shops: s.retailers,
     place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
     fair: r(fair * 10) / 10, parts, promo: plan.promo, quality: plan.quality, fresh: was,
     shelf: shelfPrice(old), ads: Ads.share(d.paid, d.fresh, online - again), adsWant: Ads.share(d.paid, d.fresh, want.online - wantAgain).reduce((a, x) => a + x.orders, 0),
@@ -435,6 +446,7 @@ export function step(old, { noise = true } = {}) {
     s.history[s.history.length - 1].market = { all: rev.reduce((a, x) => a + x, pl.revenue), rank: 1 + rev.filter(x => x > pl.revenue).length, factor: push.factor, parts: push.parts };
   }
   s.month++;
+  if (noise && s.eco) Y.pass(s.eco, s.month - 1);
   if (plan.managers.production && !has(s, 'production')) plan.follow = true; // a new production manager takes over the number of pairs
   if (plan.managers.marketing && !has(s, 'marketing')) { plan.adsBy = true; plan.adTotal = Ads.total(plan.ads); } // and a marketing manager the division of the ad budget
   s.place = plan.place; s.workers = plan.workers; s.reps = plan.reps; s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
@@ -460,6 +472,9 @@ function surprise(s) {
     const pick = n[Math.floor(rnd(s) * n.length)];
     const [title, text, loss] = pick.run(s); s.lastNews = NEWS.indexOf(pick); s.news = { title, text, loss };
   }
+  // Weaker shops fail more often in bad times, and the invoices they leave are not paid
+  if (!s.news && s.b.receivables > 20000 && s.retailers >= 2 && rnd(s) < Y.failing(s)) { const loss = r(s.b.receivables * between(s, 0.05, 0.2)); s.retailers = Math.max(0, s.retailers - 1); s.news = { title: 'A shop that sold your shoes has closed', text: `${fmt(loss)} kr of invoices will not be paid.`, loss }; }
+  if (!s.news && s.eco?.head) { s.news = s.eco.head; s.eco.head = null; }
   if (s.offer) s.lastOffer = s.offer.id;
 }
 

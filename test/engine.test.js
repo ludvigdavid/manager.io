@@ -92,7 +92,7 @@ import {newer} from '../docs/update.js';
 test('one version number everywhere, and versions compare as numbers',()=>{const f=p=>rd(new URL(p,import.meta.url),'utf8'),v=JSON.parse(f('../docs/version.json')).version;assert.equal(v,JSON.parse(f('../package.json')).version);assert.equal(v,f('../docs/app.js').match(/VERSION = '(.+?)'/)[1]);assert(newer('0.14.0','0.9.9')&&newer('1.0.0','0.99.0')&&!newer('0.14.0','0.14.0')&&!newer('0.9.0','0.14.0'))});
 
 test('a company saved in the middle of a month on the clock opens at the start of that month, and following the orders sets the next month',()=>{const old=JSON.parse(readFileSync(new URL('./save-0.15.json',import.meta.url))),cash=old.b.cash;assert(old.clock.part>0);let s=En.upgrade(old);assert(!s.clock);assert.equal(s.plan.follow,false);assert.equal(s.notice,'follow');s.managers={production:true};s.plan.managers={production:true};s.plan.follow=true;assert.equal(s.month,3);assert.equal(s.b.cash,cash);assert.equal(s.history.length,3);
- for(let i=0;i<5;i++){s=step(s);const h=s.history.at(-1);assert(balances(s.b));assert.equal(s.plan.make,Math.max(0,Math.min(En.capacity(s),Math.round(h.want*1.1)-s.units)))}assert.equal(s.history[3].cf.loan,50000);assert.equal(s.history[3].price,1200)});
+ for(let i=0;i<5;i++){s=step(s);const h=s.history.at(-1);assert(balances(s.b));assert(h.want>0);assert.equal(s.plan.make,En.followed(s))}assert.equal(s.history[3].cf.loan,50000);assert.equal(s.history[3].price,1200)});
 
 test('a start from home: goods are paid for the month after, but cost of goods follows the sale', () => {
   let s = newGame({ seed: 5, setup: { place: 'home', position: 'value' } });
@@ -252,6 +252,29 @@ test('the marketing manager\u2019s budget does better than hardly any ads', () =
 });
 test('the sales manager weighs a trade fair against its cost and against orders you already miss', () => {
   const s = newGame({ seed: 5, level: 'easy' }); let x = s; x.plan.managers = { sales: true }; x.plan.reps = 3; for (let i = 0; i < 3; i++) { x.plan.make = 500; x = step(x); }
-  for (const h of x.history) h.missed = 0; x.retailers = 10; x.b.cash = 3e6; const say = cost => { x.offer = { id: 'fair', cost, retailers: 6 }; return Adv.advise(x).yes; };
+  for (const h of x.history) { h.missed = 0; h.wholesale = 120; } x.retailers = 10; x.b.cash = 3e6; const say = cost => { x.offer = { id: 'fair', cost, retailers: 6 }; return Adv.advise(x).yes; };
   assert.equal(say(5000), true); assert.equal(say(900000), false); for (const h of x.history) h.missed = 400; assert.equal(say(5000), false);
+});
+import * as Eco2 from '../docs/economy.js';import * as Voice from '../docs/voices.js';
+test('the business cycle has uneven phases, moves premium more than basic, and old saves start in ordinary times', () => {
+  const lengths = new Set(); let low = 0, high = 0;
+  for (let k = 0; k < 40; k++) { const e = Eco2.start(k * 7 + 1); assert(Math.abs(e.level) < 0.3); let p = e.phase, n = 0; for (let m = 0; m < 60; m++) { Eco2.pass(e, m); n++; assert(e.level >= -1 && e.level <= 1); if (e.phase !== p) { lengths.add(n); p = e.phase; n = 0; } if (e.level < -0.4) low++; if (e.level > 0.4) high++; } assert(e.hist.length <= 24); }
+  assert(lengths.size > 8 && low > 100 && high > 100);
+  const at = level => ({ eco: { level, slow: level, hist: [] } }); assert(Eco2.lift(at(-1), 'premium') < Eco2.lift(at(-1), 'standard')); assert(Eco2.lift(at(-1), 'basic') > 1); assert(Eco2.strict(at(-1)) > 1); assert(Eco2.interest(at(-1)) < 0); assert(Eco2.failing(at(-1)) > Eco2.failing(at(1)));
+  for (const f of ['0.2', '0.6', '0.15', '0.17']) { let s = En.upgrade(JSON.parse(readFileSync(new URL(`./save-${f}.json`, import.meta.url)))); assert(Math.abs(s.eco.level) < 0.3); assert.deepEqual(s.heard, {}); for (let i = 0; i < 3 && !s.over; i++) { s = step(s); assert(balances(s.b)); } }
+});
+test('the manager who sets the pairs counts on the season, not only on last month', () => {
+  const s = newGame({ seed: 5, level: 'easy' }); let x = s; for (let i = 0; i < 2; i++) { x.plan.make = 500; x = step(x); } // February is closed, March is next
+  assert(En.expected(x) > x.history.at(-1).want * 1.05); x.history.at(-1).m = 11; assert(En.expected(x, 12) < x.history.at(-1).want * 0.8);
+});
+test('managers speak up about new things once, and only when they are employed', () => {
+  let s = newGame({ seed: 9, level: 'easy' }); s.b.cash += 1e6; s.b.capital += 1e6; for (let i = 0; i < 4; i++) { s.plan.make = 100; s = step(s); }
+  assert.equal(Voice.voices(s).length, 0); s.managers = { production: true, sales: true, marketing: true, cfo: true };
+  const all = Voice.voices(s); assert(all.some(x => x.id === 'production-out')); for (const x of all) assert(x.title && x.text && x.link.length === 2 && !/NaN|undefined/.test(JSON.stringify(x)));
+  assert(Voice.news(s, 'stock').length); Voice.hear(s, 'stock'); assert.equal(Voice.news(s, 'stock').length, 0); assert(Voice.shown(s, 'stock').length); s.month++; assert.equal(Voice.shown(s, 'stock').length, 0);
+});
+test('every decision a finding or a manager points to has a link in the app', () => {
+  const app = readFileSync(new URL('../docs/app.js', import.meta.url), 'utf8'), src = readFileSync(new URL('../docs/insights.js', import.meta.url), 'utf8');
+  const used = new Set([...src.matchAll(/\[((?:'[a-z]+'(?:, )?)+)\]\)/g)].flatMap(m => m[1].match(/[a-z]+/g))); assert(used.size > 10);
+  for (const k of used) assert(new RegExp(`[ {.]${k}(: \\(\\) =>| = \\(\\) =>) ?\\(\\{ a:`).test(app), k);
 });
