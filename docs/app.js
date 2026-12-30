@@ -13,7 +13,7 @@ import * as M from './rivals.js';
 import * as I from './insights.js';
 import * as U from './update.js';
 
-export const VERSION = '0.25.0';
+export const VERSION = '0.26.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -34,7 +34,7 @@ const mlabel = m => E.monthName(m).slice(0, 3);
 const slot = (id, html) => { const e = $(id); if (e) e.innerHTML = html; };
 
 /* ---------- Views ---------- */
-const TABS = [['home', 'Home', 'home'], ['money', 'Reports', 'doc'], ['strategy', 'Strategy', 'flag']];
+const TABS = [['home', 'Home', 'home'], ['plan', 'Plan', 'plan'], ['money', 'Reports', 'doc'], ['strategy', 'Strategy', 'flag']];
 const row = (o) => `<${o.a ? 'button' : 'div'} class="row ${o.c || ''}" ${o.a ? `data-a="${o.a}" data-id="${o.id || ''}"` : ''}>${o.icon ? `<span class="tile">${ic(o.icon)}</span>` : ''}<span class="t">${o.t}${o.sub ? `<small>${o.sub}</small>` : ''}</span>${o.v !== undefined ? `<span class="v">${o.v}</span>` : ''}${o.a ? ic('go', 'go') : ''}</${o.a ? 'button' : 'div'}>`;
 
 const HERO = {
@@ -122,11 +122,11 @@ const CTL = {
 const bosses = () => C.managers.map(x => E.role(s, x.id));
 // Who sets the number of pairs. The production manager does it from last month's orders, until you take over. Without one you do it yourself.
 const pairsWhy = () => { const h = last(), all = h && Math.round(h.want * (1 + s.strategy.buffer / 100)) - s.units; return h ? `${fmt(h.want)} ordered in ${E.monthName(h.m)}, plus ${s.strategy.buffer}%, less ${fmt(s.units)} in stock${all > E.capacity(s) ? `. ${buys() ? 'There is only room for' : 'You can only make'} ${fmt(E.capacity(s))}` : ''}` : 'From last month\u2019s orders'; };
-const pairsNote = () => E.has(s, 'production') ? s.plan.follow ? pairsWhy() : 'You set the number yourself' : s.plan.managers.production ? 'Starts next month and then sets the number of pairs' : 'You set the number yourself each month. A manager can do it from last month\u2019s orders';
+const pairsNote = () => E.has(s, 'production') ? s.plan.follow ? pairsWhy() : 'You set the number yourself' : s.plan.managers.production ? 'Starts next month and then sets the number of pairs' : `You set the number yourself each month. A manager can do it from last month\u2019s orders${s.plan.place === 'home' ? ', but needs a small warehouse' : ''}`;
 const pairsBy = (id, c) => {
   const x = E.role(s, 'production'), t = n => `<span class="t">${n}<small id="${id}-n">${pairsNote()}</small></span>`;
   return E.has(s, 'production') ? `<button class="${c}" role="checkbox" id="${id}" aria-checked="${!!s.plan.follow}" data-a="follow">${ck()}${t(`${x.name} decides`)}</button>`
-    : s.plan.place === 'home' ? '' : `<button class="${c}" id="${id}" ${c === 'row' ? 'data-a="edit" data-id="managers"' : 'data-a="goarea" data-id="management"'}>${t(x.name)}${ic('go', 'go')}</button>`;
+    : `<button class="${c}" id="${id}" data-a="boss" data-id="production">${t(x.name)}${ic('go', 'go')}</button>`;
 };
 const costNow = () => { const x = E.equity(s) > 0 && Cap.at(s, s.b.loan); return x ? pctf(x.total * 100) : '\u2013'; };
 const slider = (key, min, max, step, val, a, b) => `<input type="range" id="h-r-${key}" data-k="${key}" aria-label="${CTL[key].t()}" min="${min}" max="${max}" step="${step}" value="${val}"><div class="ends"><span>${a}</span><span>${b}</span></div>`;
@@ -138,9 +138,9 @@ const perKr = v => (v === null ? '\u2013' : v.toFixed(v < 9.95 ? 1 : 0) + NB + '
 const adMonths = n => s.history.slice(-n).filter(x => x.ads), adSpan = n => (n === 1 ? E.monthName(last().m) : `Last ${n} months`);
 const adNote = c => { const l = adMonths(3), h = Ads.sum(l, c.id); return h.clicks ? `${adSpan(l.length)}: ${perKr(h.roas)} in sales per krona, ${fmt(h.orders / l.length)} orders a month` : c.note; };
 const AD_TOTAL = 400000;
-const adsWho = () => E.has(s, 'marketing') ? s.plan.adsBy ? 'Moves the money to what sold most for each krona in the last three months' : 'You divide the money yourself' : s.plan.managers.marketing ? 'Starts next month and then divides the budget' : 'You divide the money yourself. A manager can do it from past results';
+const adsWho = () => E.has(s, 'marketing') ? s.plan.adsBy ? 'Moves the money to what sold most for each krona in the last three months' : 'You divide the money yourself' : s.plan.managers.marketing ? 'Starts next month and then divides the budget' : `You divide the money yourself. A manager can do it from past results${s.plan.place === 'home' ? ', but needs a small warehouse' : ''}`;
 const adsBy = () => { const t = n => `<span class="t">${n}<small>${adsWho()}</small></span>`;
-  return E.has(s, 'marketing') ? `<button class="row posts" role="checkbox" aria-checked="${!!s.plan.adsBy}" data-a="adsby">${ck()}${t('Marketing manager decides')}</button>` : s.plan.place === 'home' ? '' : `<button class="row posts" data-a="edit" data-id="managers">${t('Marketing manager')}${ic('go', 'go')}</button>`; };
+  return E.has(s, 'marketing') ? `<button class="row posts" role="checkbox" aria-checked="${!!s.plan.adsBy}" data-a="adsby">${ck()}${t('Marketing manager decides')}</button>` : `<button class="row posts" data-a="boss" data-id="marketing">${t('Marketing manager')}${ic('go', 'go')}</button>`; };
 // With the manager in charge you set one figure, and see how it is divided
 const adTotalRow = () => `<div class="adr"><div class="ch"><span class="t">Budget a month<small>The manager divides it</small></span><b data-adt></b></div><input type="range" data-adtotal aria-label="Ad budget a month" min="0" max="${AD_TOTAL}" step="5000" value="${s.plan.adTotal}"><div class="ends"><span>0</span><span>${kr(AD_TOTAL)}</span></div></div>${E.channelsFor(s).filter(c => c.cost).map(c => `<div class="adr thin"><div class="ch"><span class="t">${c.name}<small>${adNote(c)}</small></span><b data-adv="${c.id}"></b></div></div>`).join('')}`;
 const adRows = () => adsBy() + (s.plan.adsBy ? adTotalRow() : adSliders());
@@ -195,7 +195,7 @@ const V = {
   home() {
     const l = last(), o = E.offerInfo(s);
     return `<h1>${E.monthName(s.month)}</h1>
-    ${s.notice === 'follow' ? `<section class="pan"><h2>You now set the number of pairs</h2><p class="mut" style="margin-top:4px">Following the orders has become the ${E.role(s, 'production').name.toLowerCase()}\u2019s job, and you don\u2019t have one. The number stays at ${fmt(s.plan.make)} pairs until you change it.${s.place === 'home' ? ' There is no room for a manager at home, only once you move.' : ' You can hire one under Management.'}</p></section>` : ''}
+    ${s.notice === 'follow' ? `<section class="pan"><h2>You now set the number of pairs</h2><p class="mut" style="margin-top:4px">Following the orders has become the ${E.role(s, 'production').name.toLowerCase()}\u2019s job, and you don\u2019t have one. The number stays at ${fmt(s.plan.make)} pairs until you change it.${s.place === 'home' ? ' There is no room for a manager at home, only once you move.' : ' You can hire one in Plan.'}</p></section>` : ''}
     ${s.news ? `<section class="pan"><h2>${s.news.title}</h2><p class="mut" style="margin-top:4px">${s.news.text}</p></section>` : ''}
     ${o ? `<section class="pan"><h2>${o.title}</h2><p class="mut" style="margin:4px 0 6px">${o.body}</p>
       <button class="row" style="padding-inline:0" role="checkbox" aria-checked="${s.accepted}" data-a="offer">${ck()}<span class="t">${o.yes}<small>Decided when you close the month</small></span></button></section>` : ''}
@@ -205,6 +205,7 @@ const V = {
     <section class="pan list icons">${row({ a: 'numbers', icon: 'bars', t: 'Your numbers', sub: `Costs, capacity and season. Fixed costs are ${kr(I.fixedCosts(s).reduce((a, x) => a + x[1], 0))} a month` })}${row({ a: 'gomarket', icon: 'store', t: 'Competitors', sub: homeMarket(), v: l?.market ? num('h-share', shareNow(), 'pct') : '' })}</section>
     ${insightView()}${news()}`;
   },
+  plan() { return planView(); },
   money() { return ui.report === 'budget' ? budgetView() : reportView(); },
   strategy() { return `<h1>Strategy</h1>${seg('org', [['aims', 'Targets'], ['market', 'Market'], ['org', 'Organisation']], ui.page, 'View')}${ui.page === 'org' ? orgView() : ui.page === 'market' ? marketView() : aimsView()}`; },
 };
@@ -429,6 +430,7 @@ const LINK = {
   service: () => ({ a: 'edit', id: 'service', icon: 'chat', t: 'Customer service', v: S.choice(s, 'service').short }), delivery: () => ({ a: 'edit', id: 'delivery', icon: 'truck', t: 'Delivery time', v: S.choice(s, 'delivery').short }), quality: () => ({ a: 'edit', id: 'quality', icon: 'layers', t: buys() ? 'Quality' : 'Material', v: E.quality(s).name }),
   loan: () => ({ a: 'edit', id: 'loan', icon: 'bank', t: 'Bank loan', v: kr(s.b.loan + s.plan.loan) }), dividend: () => ({ a: 'edit', id: 'dividend', icon: 'coins', t: 'Dividend to you', v: s.strategy.dividend ? s.strategy.dividend + '%' : 'None' }), budget: () => ({ a: 'gobudget', id: '', icon: 'target', t: 'Budget and margins', v: '' }),
 };
+LINK.buffer = () => ({ a: 'edit', id: 'buffer', icon: 'gauge', t: 'Safety stock', v: s.strategy.buffer + '%' });
 LINK.place = () => ({ a: 'edit', id: 'place', icon: here().icon, t: 'Premises', v: E.placeOf(s.plan).name });
 // Decisions that exist where the company is now. Without own production there is no staff or lines to change, but there are premises.
 const exists = k => (s.plan.place === 'factory' || !['workers', 'lines'].includes(k)) && (s.plan.place !== 'home' || !['reps', 'managers', 'service', 'terms'].includes(k));
@@ -464,27 +466,79 @@ function paintTarget() {
 /* ---------- Organisation ---------- */
 const people = n => `${n} ${n === 1 ? 'person' : 'people'}`;
 const count = m => C.managers.filter(x => m[x.id]).length, led = m => bosses().filter(x => m[x.id]).map(x => x.name).join(', ');
+// Staff, and the manager they answer to when there is one
 const DEPTS = {
-  management: { name: 'Management', icon: 'bank', people: () => count(s.managers), next: () => count(s.plan.managers), none: 'No managers', parts: () => bosses().filter(x => s.managers[x.id]).map(x => [x.name, x.wage]), does: 'The managers you have hired. Without them you run every part of the company yourself.', aims: ['l3', 'solidity'], links: ['managers', 'budget', 'loan'] },
-  production: { get name() { return buys() ? 'Purchasing' : 'Production'; }, get icon() { return buys() ? 'box' : 'factory'; }, get none() { return buys() ? E.has(s, 'production') ? E.role(s, 'production').name : 'You do it yourself' : undefined; }, people: () => s.workers, next: () => s.plan.workers, parts: () => [['Wages', s.workers * C.worker.wage], ['Space for production lines', s.lines * C.line.rent]], get does() { return buys() ? 'Orders finished shoes from the supplier and keeps the stock.' : 'Makes the shoes and keeps the stock.'; }, aims: ['l2', 'delivered'], links: ['workers', 'lines', 'make', 'managers'] },
-  sales: { get none() { return s.place === 'home' ? 'You do it yourself' : undefined; }, name: 'Sales', icon: 'store', people: () => s.reps, next: () => s.plan.reps, parts: () => [['Wages', s.reps * C.rep.wage]], does: 'Looks after the shops that sell your shoes, and the prices.', aims: ['l1', 'growth'], links: ['reps', 'price', 'terms'] },
-  marketing: { name: 'Marketing', icon: 'horn', people: () => 0, none: 'Agencies', parts: () => Ads.running(s.plan.ads).map(c => [c.name, c.spend]), does: 'Buys campaigns from agencies, so there is nobody on the payroll.', aims: [], links: ['channels', 'promo'] },
-  service: { name: 'Customer service', icon: 'chat', people: () => S.choice(s, 'service').people, none: 'No staff yet', parts: () => [['Wages', S.choice(s, 'service').cost]], does: 'Answers customers and follows up deliveries and returns.', aims: ['satisfaction'], links: ['service', 'delivery'] },
+  production: { boss: 'production', name: 'Production staff', icon: 'factory', people: () => s.workers, next: () => s.plan.workers, cost: () => s.workers * C.worker.wage, does: 'Makes the shoes and keeps the stock.', aims: ['l2', 'delivered'], links: ['workers', 'lines', 'make'] },
+  sales: { boss: 'sales', name: 'Sales team', icon: 'store', people: () => s.reps, next: () => s.plan.reps, cost: () => s.reps * C.rep.wage, does: 'Looks after the shops that sell your shoes.', aims: ['l1', 'growth'], links: ['reps', 'price', 'terms'] },
+  service: { boss: 'sales', name: 'Customer service', icon: 'chat', people: () => S.choice(s, 'service').people, cost: () => S.choice(s, 'service').cost, does: 'Answers customers and follows up deliveries and returns.', aims: ['satisfaction'], links: ['service', 'delivery'] },
 };
-const costOf = d => d.parts().reduce((a, x) => a + x[1], 0);
-const head = d => { const n = d.people(), x = d.next?.(); return (n || !d.none ? people(n) : d.none) + (x !== undefined && x !== n ? `, ${x} next month` : ''); };
-const node = (id, c = '') => { const d = DEPTS[id]; return `<button class="node ${c}" data-a="dept" data-id="${id}"><span class="tile">${ic(d.icon)}</span><b>${d.name}</b><small>${head(d)}</small><small>${costOf(d) ? `${fmt(costOf(d))} kr a month` : 'No cost'}</small></button>`; };
+const BOSS = { cfo: { aims: ['l3', 'solidity'], links: ['loan', 'dividend', 'budget'] }, production: { aims: ['l2', 'delivered'], links: ['make', 'buffer', 'workers', 'lines'] }, sales: { aims: ['l1', 'growth'], links: ['reps', 'price', 'terms', 'service'] }, marketing: { aims: [], links: ['channels', 'promo'] } };
+const costOf = d => d.cost();
+const head = d => { const n = d.people(), x = d.next?.(); return people(n) + (x !== undefined && x !== n ? `, ${x} next month` : ''); };
+const bossState = id => { const now = E.has(s, id), next = !!s.plan.managers[id]; return now ? next ? 'Employed' : 'Leaves next month' : next ? 'Starts next month' : 'Not hired'; };
+// Only people who work here, or start next month
+const works = id => DEPTS[id].people() || DEPTS[id].next?.(), employed = id => E.has(s, id) || s.plan.managers[id];
+const node = id => { const d = DEPTS[id]; return `<button class="node ${d.people() ? '' : 'soon'}" data-a="dept" data-id="${id}"><span class="tile">${ic(d.icon)}</span><b>${d.name}</b><small>${d.people() ? head(d) : `${people(d.next())} next month`}</small>${costOf(d) ? `<small>${fmt(costOf(d))} kr a month</small>` : ''}</button>`; };
+const bossNode = id => { const x = E.role(s, id), now = E.has(s, id); return `<button class="node ${now ? '' : 'soon'}" data-a="boss" data-id="${id}"><span class="tile">${ic(x.icon)}</span><b>${x.name}</b>${now && s.plan.managers[id] ? '' : `<small>${bossState(id)}</small>`}<small>${fmt(x.wage)} kr a month</small></button>`; };
 function orgView() {
-  const all = Object.values(DEPTS), shared = [['Office and bookkeeping', E.officeCost(s)], ['Rent for the premises', here().rent]], n = all.reduce((a, d) => a + d.people(), 0);
+  const staff = Object.keys(DEPTS).filter(works), bossOf = k => (employed(DEPTS[k].boss) ? DEPTS[k].boss : null);
+  const cells = [...C.managers.filter(x => employed(x.id)).map(x => [bossNode(x.id), ...staff.filter(k => bossOf(k) === x.id).map(node)]), ...staff.filter(k => !bossOf(k)).map(k => [node(k)])];
+  const n = Object.values(DEPTS).reduce((a, d) => a + d.people(), 0) + count(s.managers), pay = Object.values(DEPTS).reduce((a, d) => a + costOf(d), 0) + E.managerCost(s);
   return `<div class="org"><button class="node own" data-a="owner"><span class="tile">${ic('person')}</span><b>${esc(s.owner || 'You')}</b><small>Owner of ${esc(s.name)}</small></button>
-    ${node('management', 'mid')}<div class="team">${['production', 'sales', 'marketing', 'service'].map(k => node(k)).join('')}</div></div>
-    <h3>Shared costs a month</h3><section class="pan list">${shared.map(x => `<div class="row"><span class="t">${x[0]}</span><span class="a">${kr(x[1])}</span></div>`).join('')}</section>
-    <p class="mut sm" style="text-align:center">${people(n)} on the payroll. ${kr([...all.map(costOf), ...shared.map(x => x[1])].reduce((a, x) => a + x, 0))} a month in total, shared costs included.</p>`;
+    ${cells.length ? `<div class="team${cells.length === 1 ? ' one' : ''}">${cells.map(c => `<div class="cell">${c.join('')}</div>`).join('')}</div>` : ''}</div>
+    <p class="mut sm" style="text-align:center">${n ? `${people(n)} on the payroll, ${kr(pay)} a month.` : cells.length ? 'Nobody is employed yet.' : 'You have no employees, so you do everything yourself.'}</p>
+    <section class="pan list icons">${row({ a: 'gohire', icon: 'people', t: 'Hire people', sub: s.plan.place === 'home' ? 'Needs a small warehouse' : 'Managers and staff, in Plan' })}</section>`;
+}
+/* One manager: what they do, what they cost, and hiring or letting go. */
+function bossSheet(id) {
+  const x = E.role(s, id), locked = s.plan.place === 'home', line = (t, v) => `<div class="row"><span class="t">${t}</span><span class="a">${v}</span></div>`;
+  const staff = Object.keys(DEPTS).filter(k => DEPTS[k].boss === id && works(k));
+  open(`${title(x.name)}<section class="pan"><p>${x.note}.</p></section>
+    <section class="pan list">${line('Wage', kr(x.wage) + ' a month')}${line('Now', `<span id="boss-s">${bossState(id)}</span>`)}${E.has(s, id) ? line('In charge of', staff.map(k => DEPTS[k].name).join(', ') || 'No staff') : ''}</section>
+    ${locked ? `<section class="pan"><h2>Needs a small warehouse</h2><p class="mut" style="margin-top:4px">There is no place for staff at home. When you have chosen a warehouse, you can hire at once, and both start next month.</p></section>${linkRows([LINK.place()])}`
+    : `<section class="pan list" style="--in:54px"><button class="row" role="checkbox" aria-checked="${!!s.plan.managers[id]}" data-a="pick" data-id="managers" data-v="${id}">${ck()}<span class="t">Employ a ${x.name === 'CFO' ? 'CFO' : x.name.toLowerCase()}<small>Starts next month. Letting someone go costs one month\u2019s wage</small></span></button></section>`}
+    ${E.has(s, id) ? respons(BOSS[id].aims) : ''}${E.has(s, id) ? `<h3>Decisions</h3>${links(BOSS[id].links)}` : ''}<button class="pri" data-a="shut">Done</button>`);
 }
 const respons = ids => { const rows = [...(B.standing(s)?.rows.filter(x => !(x.id in AIMS)) || []), ...aimsNow().filter(x => x.value !== null)].filter(x => ids.includes(x.id)); return rows.length ? `<h3>Responsible for</h3><section class="pan list">${rows.map(y => `<div class="row"><span class="t">${y.name}<small>Target ${showT(y, y.want)}</small></span>${chip(y)}<span class="a">${showT(y, y.value)}</span></div>`).join('')}</section>` : ''; };
 function deptSheet(id) {
   const d = DEPTS[id];
-  open(`${title(d.name)}<section class="pan list"><div class="row"><span class="t">Staff</span><span class="a">${head(d)}</span></div><div class="row"><span class="t">Reports to</span><span class="a">${E.has(s, id) ? E.role(s, id).name : esc(s.owner || 'You')}</span></div></section>${costOf(d) ? `<h3>Cost a month</h3><section class="pan list">${d.parts().filter(x => x[1]).map(x => `<div class="row"><span class="t">${x[0]}</span><span class="a">${kr(x[1])}</span></div>`).join('')}<div class="row sum"><span class="t">Together</span><span class="a">${kr(costOf(d))}</span></div></section>` : ''}${say(d.does)}${respons(d.aims)}<h3>Decisions</h3>${links(d.links)}`);
+  open(`${title(d.name)}<section class="pan list"><div class="row"><span class="t">Staff</span><span class="a">${head(d)}</span></div><div class="row"><span class="t">Reports to</span><span class="a">${E.has(s, d.boss) ? E.role(s, d.boss).name : esc(s.owner || 'You')}</span></div><div class="row"><span class="t">Wages a month</span><span class="a">${kr(costOf(d))}</span></div></section>${say(d.does)}${respons(d.aims)}<h3>Decisions</h3>${links(d.links)}`);
+}
+/* ---------- Plan: every choice there is, by area. What isn't possible yet says what it needs ---------- */
+const NEEDS = { store: 'Needs a small warehouse', factory: 'Needs your own production' };
+const needs = k => (['workers', 'lines'].includes(k) ? s.plan.place !== 'factory' && 'factory' : ['reps', 'managers', 'service', 'terms'].includes(k) && s.plan.place === 'home' && 'store');
+function planView() {
+  const p = s.plan, d = s.strategy, nxt = (a, b) => (a === b ? fmt(a) : `${a} \u2192 ${b}`), own = p.place === 'factory', c = k => S.choice(s, k), boss = E.role(s, 'production').name.toLowerCase();
+  const r = (id, icon, t, sub, v, a = 'edit') => { const n = needs(id); return row({ a: n ? 'edit' : a, id: n ? 'place' : id, icon, t, sub: n ? NEEDS[n] : sub, v: n ? undefined : v, c: n ? 'off' : '' }); };
+  const g = (h, rows) => `<h3>${h}</h3><section class="pan list icons">${rows.filter(Boolean).join('')}</section>`;
+  const manager = id => { const x = E.role(s, id), off = needs('managers'); return row({ a: 'boss', id, icon: x.icon, t: x.name, sub: off ? NEEDS[off] : bossState(id) === 'Not hired' ? `${kr(x.wage)} a month` : bossState(id), v: E.has(s, id) || p.managers[id] ? kr(x.wage) : off ? undefined : 'Hire', c: off ? 'off' : '' }); };
+  return `<h1>Plan</h1><section class="pan">${strip([['Cash', num('pl-cash', s.b.cash)], ['Fixed costs', num('pl-fix', I.fixedCosts(s).reduce((a, x) => a + x[1], 0))], ['In stock', num('pl-units', s.units)]])}</section>
+    <section class="pan list icons">${row({ a: 'numbers', icon: 'bars', t: 'Your numbers', sub: 'Costs, capacity, season and orders so far' })}</section>
+    ${g('Product', [
+      r('price', 'tag', 'Price', E.locked(s) ? `Fixed until ${until()}` : p.place === 'home' ? 'What customers pay online' : `Shops pay ${kr(p.price * C.wholesaleShare)}`, num('p-price', p.price, 'kr')),
+      r('quality', 'layers', buys() ? 'Quality' : 'Material', `${kr(E.materialCost(s))} for each pair`, E.quality(s).name),
+      r('model', 'pen', 'New model', s.model ? `Ready in ${s.model} ${s.model > 1 ? 'months' : 'month'}` : `Interest in the current one is at ${Math.round(s.fresh * 100)}%`, s.model ? 'In progress' : p.model ? 'Starting' : 'None')])}
+    ${g(buys() ? 'Purchasing' : 'Production', [
+      r('make', 'box', buys() ? 'Pairs to order' : 'Pairs to make', p.follow ? `Your ${boss} decides` : `${fmt(s.units)} already in stock`, num('p-make', p.make)),
+      row({ a: 'edit', id: 'buffer', icon: 'gauge', t: 'Safety stock', sub: E.has(s, 'production') ? `What your ${boss} adds to last month\u2019s orders` : `Used by a ${boss}`, v: d.buffer + '%' }),
+      row({ a: buys() ? 'edit' : '', id: 'place', icon: here().icon, t: 'Premises', sub: p.place === s.place ? `${kr(here().rent + here().admin)} a month in rent and office` : `${E.placeOf(p).name} from next month`, v: here().name }),
+      r('workers', 'people', 'Production staff', `Each makes ${E.output(s)} pairs a month`, nxt(s.workers, p.workers)),
+      r('lines', 'factory', 'Production lines', `Each has room for ${C.line.capacity} pairs a month`, nxt(s.lines, s.lines + p.lines))])}
+    ${g('Sales', [
+      r('promo', 'percent', 'Promotion', 'Online prices this month', ['None', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === p.promo)]),
+      r('delivery', 'truck', 'Delivery time', `${kr(c('delivery').cost)} for each pair sold online`, c('delivery').short),
+      r('service', 'chat', 'Customer service', c('service').cost ? `${kr(c('service').cost)} a month` : c('service').note, c('service').short),
+      r('reps', 'store', 'Sales team', `${Math.round(s.retailers)} shops sell your shoes`, nxt(s.reps, p.reps)),
+      r('terms', 'clock', 'Payment terms for shops', `Shops owe you ${kr(s.b.receivables)}`, c('terms').short)])}
+    ${g('Marketing', [
+      r('channels', 'horn', 'Ad spend', p.adsBy ? 'Your marketing manager divides it' : Ads.running(p.ads).map(x => x.name).join(', ') || 'Nothing running', num('p-ads', adsCost(), 'kr')),
+      last() && row({ a: 'detail', id: 'ads', icon: 'bars', t: 'Results from the ads', sub: 'Clicks, orders and sales per krona' })])}
+    ${g('Managers', C.managers.map(x => manager(x.id)))}
+    ${g('Financing', [
+      r('loan', 'bank', 'Bank loan', `The bank lends up to ${kr(E.loanLimit(s))}`, p.loan ? `${short(s.b.loan)} \u2192 ${short(s.b.loan + p.loan)}` : num('p-loan', s.b.loan, 'kr')),
+      r('dividend', 'coins', 'Dividend to you', 'A share of the year\u2019s profit', d.dividend ? d.dividend + '%' : 'None'),
+row({ ...(E.has(s, 'cfo') ? { a: 'detail', id: 'capital', sub: 'Your CFO\u2019s advice on the mix' } : { a: 'boss', id: 'cfo', sub: 'Needs a CFO', c: 'off' }), icon: 'shield', t: 'Debt and equity' })])}
+    ${g('Targets', [...aimsNow().map(y => row({ a: 'target', id: y.id, icon: AIMS[y.id].icon, t: y.name, sub: y.value === null ? 'Needs a closed month' : `${showT(y, y.value)} now`, v: y.want ? showT(y, y.want) : 'None' })), row(LINK.budget())])}`;
 }
 function ownerSheet() {
   const v = HERO.value.now(), st = B.standing(s);
@@ -600,12 +654,14 @@ Object.assign(EDIT, {
   service: () => ['Customer service', picks('service', C.service, x => x.id === s.strategy.service, x => x.cost ? kr(x.cost) : 'Free') + say('')],
   terms: () => ['Payment terms for shops', picks('terms', C.terms, x => x.id === s.strategy.terms, x => x.lift === 1 ? '' : `${x.lift > 1 ? '+' : '\u2212'}${Math.round(Math.abs(x.lift - 1) * 100)}%`) + say('')],
   dividend: () => ['Dividend to you', stRange('dividend', 100, 5)],
+  buffer: () => ['Safety stock', stRange('buffer', 50, 5)],
 });
 const heading = () => `Customer satisfaction is ${Math.round(s.sat)} now. Your target is ${s.want.satisfaction}.`;
 const facts = {
   delivery: () => [0, `The cost is for each pair sold online. ${heading()}`],
   service: () => [0, `The cost is for each month. ${heading()}`],
   terms: () => [0, `The figure is how much more or less shops order. Shops owe you ${kr(s.b.receivables)} right now. Longer terms tie up more cash in unpaid invoices.`],
+  buffer: () => [`${s.strategy.buffer}<small>%</small>`, `${E.has(s, 'production') ? '' : 'You set the number of pairs yourself, so this is not in use now. '}A ${E.role(s, 'production').name.toLowerCase()} takes last month\u2019s orders and adds this share, then subtracts what is in stock. More means fewer missed orders and more money tied up in stock.`],
   dividend: () => { const y = E.yearOf(s.month), first = s.month % 12 === 0 && s.month > 0, net = first ? s.lastYear : s.history.slice(s.month - s.month % 12).reduce((a, h) => a + h.pl.net, 0); return [s.strategy.dividend ? `${s.strategy.dividend}<small>%</small>` : 'None', `A share of the year\u2019s net profit, paid the January after. The profit in year ${first ? y - 1 : `${y} so far`} is ${kr(net)}. Profits kept in the company are ${kr(s.b.retained)}, and the law doesn\u2019t let you take out more than that. A dividend is not a cost, but it lowers cash and equity.`]; },
   place: () => [0, { home: 'The figure is rent and office a month. At home you do everything yourself.', store: `The figure is rent and office a month. ${s.place === 'home' ? `Moving costs ${kr(C.move)}, paid now, and it is ready next month.` : 'Here you can hire people for sales and management.'} The supplier still makes the shoes.`, factory: `You buy a production line for ${kr(C.line.cost)}, paid now, and it is ready next month. Then you make the shoes yourself instead of buying them: ${fmt(E.quality(s).material)} kr of material a pair instead of ${fmt(E.quality(s).buy)} kr from the supplier, but staff, rent and office have to be paid every month. You can\u2019t move back.` }[s.plan.place]],
   price: () => [`${fmt(s.plan.price)}<small>kr</small>`, `${s.place === 'home' ? '' : `Shops pay ${fmt(s.plan.price * C.wholesaleShare)} kr. `}${buys() ? 'You pay the supplier' : 'The material in a pair costs'} ${fmt(E.materialCost(s))} kr${buys() ? ' for a pair' : ''}.${last() ? ` In ${E.monthName(last().m)} ${fmt(last().want)} pairs were ordered at ${kr(last().price)}.` : ''}${nearPrices()} ${E.locked(s) ? 'Shops order from your price list, so it stays the same for the season.' : `Shops order from your price list, so a new price or material holds for ${C.price.months} months.`}`],
@@ -907,6 +963,7 @@ const A = {
   why: () => open(`${title('Why cash and profit differ')}${bridgeList(last())}${say(`${E.monthName(last().m)}, year ${E.yearOf(last().m)}. Profit counts sales and costs when they happen. Cash moves when they are paid.`)}`),
   line: k => { const txt = R.textOf(k); if (!s.history.length) return open(`${title(R.nameOf(k))}${say(txt)}`); const d = ui.report === 'pl' && ['gross', 'contribution', 'ebitda', 'ebit', 'pretax', 'net'].includes(k) ? reportData() : null, m = d?.h.pl.revenue ? ` The margin was ${pctf(share(d.h.pl[k], d.h.pl.revenue))} of sales (${d.when}).` : ''; trend(R.nameOf(k), h => R.valueOf(R.withYear(h, s.history), k), txt + m, ui.report === 'bs' || k === 'open' || k === 'close' ? 'line' : 'bar'); },
   at: d => { ui.at = Math.max(0, Math.min(s.history.length - 1, (ui.at ?? s.history.length - 1) + +d)); draw(); },
+  boss: id => bossSheet(id), gohire: () => { tab = 'plan'; draw(true); [...document.querySelectorAll('main h3')].find(e => e.textContent === 'Managers')?.scrollIntoView({ block: 'start' }); },
   target: id => targetSheet(id), dept: id => deptSheet(id), owner: () => ownerSheet(),
   gobudget: () => { ui.budget = 'set'; ui.report = 'budget'; tab = 'money'; draw(true); shut(); scrollTo(0, 0); },
   want: k => budgetEdit(k, true), line2: k => budgetEdit(k), level: id => levelSheet(id),
@@ -924,7 +981,7 @@ const A = {
   },
   pick: (key, v, el) => {
     if (key in s.strategy) { s.strategy[key] = v; [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el)); return changed(); }
-    if (key === 'managers') { s.plan.managers[v] = !s.plan.managers[v]; el.setAttribute('aria-checked', s.plan.managers[v]); }
+    if (key === 'managers') { s.plan.managers[v] = !s.plan.managers[v]; el.setAttribute('aria-checked', s.plan.managers[v]); slot('boss-s', bossState(v)); }
     else if (key === 'place') { Object.assign(s.plan, { place: v, lines: v === 'factory' ? Math.max(1, s.plan.lines) : 0, workers: v === 'factory' ? s.plan.workers : 0 }); E.cleanPlan(s); if (sheet?.key === 'place') edit('place'); else draw(); }
     else { s.plan[key] = v; [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el)); }
     changed();

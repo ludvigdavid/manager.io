@@ -57,12 +57,7 @@ button.row:active{background:var(--fill)}
 .org{display:grid;justify-items:center}
 .node{background:var(--panel);border-radius:22px;padding:14px;display:grid;justify-items:center;align-content:center;gap:2px;text-align:center;width:100%;position:relative;transition:transform .2s var(--spring)}.node:active{transform:scale(.97)}
 .node .tile{margin-bottom:6px}.node b{font-size:16px;line-height:1.25;font-weight:600}.node small{font-size:14px;line-height:1.3;color:var(--mute);font-variant-numeric:tabular-nums}
-.own,.mid{max-width:250px}.own .tile{width:44px;height:44px;border-radius:50%;background:var(--accent);color:var(--on)}.own b{font-size:19px;font-weight:700}
-/* Lines: from owner to management, then a stem between the columns with a branch to each card */
-.mid{margin-top:24px}.mid::before{content:"";position:absolute;left:calc(50% - 1px);top:-24px;height:24px;width:2px;background:var(--rule)}
-.team{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 32px;width:100%;padding-top:24px;position:relative}.team::before{content:"";position:absolute;left:calc(50% - 1px);top:0;bottom:calc((100% - 38px)/4);width:2px;background:var(--rule)}
-.team .node::before{content:"";position:absolute;top:calc(50% - 1px);width:16px;height:2px;background:var(--rule)}.team .node:nth-child(odd)::before{left:100%}.team .node:nth-child(even)::before{right:100%}
-.team{grid-auto-rows:1fr}
+.own{max-width:250px}.own .tile{width:44px;height:44px;border-radius:50%;background:var(--accent);color:var(--on)}.own b{font-size:19px;font-weight:700}
 /* Risk, and the growth-share matrix */
 .opt em.rk{color:var(--mute);margin-right:10px}.terms{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;line-height:1.3}.terms span{color:var(--mute);font-size:15px}.terms b{font-weight:600;font-size:15px;text-align:right}
 .lv{display:block;font-size:13px;font-weight:600;color:var(--ok);margin-top:2px}.lv.l1{color:var(--warn)}.lv.l2{color:var(--neg)}
@@ -109,8 +104,8 @@ button.row:active{background:var(--fill)}
 .sw{width:51px;height:31px;border-radius:16px;background:var(--fill);position:relative;flex:none;transition:background .25s}.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px #0003;transition:transform .3s var(--spring)}[aria-checked=true]>.sw{background:var(--accent)}[aria-checked=true]>.sw::after{transform:translateX(20px)}
 /* Dock: close month and tabs */
 #dock{position:fixed;z-index:5;left:0;right:0;bottom:0;padding:26px max(16px,env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:grid;gap:10px;justify-items:center;pointer-events:none;background:linear-gradient(transparent,var(--bg) 62%)}#dock>*{pointer-events:auto}
-nav{width:100%;max-width:400px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px;border-radius:33px;position:relative;background:var(--glass);-webkit-backdrop-filter:saturate(1.8) blur(24px);backdrop-filter:saturate(1.8) blur(24px);box-shadow:var(--shadow),inset 0 0 0 .5px light-dark(#0000000f,#ffffff24)}
-nav::before{content:"";position:absolute;inset:4px auto 4px 4px;width:calc((100% - 8px)/3);border-radius:29px;background:var(--tint);transform:translateX(calc(100%*var(--i,0)));transition:transform .45s var(--spring)}
+nav{width:100%;max-width:400px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:4px;border-radius:33px;position:relative;background:var(--glass);-webkit-backdrop-filter:saturate(1.8) blur(24px);backdrop-filter:saturate(1.8) blur(24px);box-shadow:var(--shadow),inset 0 0 0 .5px light-dark(#0000000f,#ffffff24)}
+nav::before{content:"";position:absolute;inset:4px auto 4px 4px;width:calc((100% - 8px)/4);border-radius:29px;background:var(--tint);transform:translateX(calc(100%*var(--i,0)));transition:transform .45s var(--spring)}
 nav button{min-height:56px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:13px;font-weight:600;color:var(--mute);position:relative;border-radius:29px;transition:color .25s}nav button .ic{transition:transform .35s var(--pop)}nav [aria-current]{color:var(--accent)}nav [aria-current] .ic{transform:scale(1.08)}
 .pri,#close{min-height:52px;border-radius:26px;background:var(--accent);color:var(--on);font-weight:600;text-align:center;width:100%;padding:0 22px;transition:transform .2s var(--spring),opacity .2s;display:flex;align-items:center;justify-content:center;gap:8px}
 #close{max-width:480px;box-shadow:var(--shadow)}.pri:active,#close:active{transform:scale(.98)}#close[hidden]{display:none}#close .ck{width:24px;height:24px}#close .ck circle{fill:var(--on);stroke:none}#close .ck path{stroke:var(--accent)}
@@ -175,3 +170,11 @@ input[type=text]{width:100%;min-height:52px;border:0;border-radius:16px;backgrou
 .inv.avg tbody tr{cursor:auto}.inv.avg td:last-child{font-weight:400}.inv.avg th[scope=row]{line-height:1.2}
 .inv.avg th[scope=col]:last-child{font-weight:400}@media(max-width:350px){.inv.avg table{font-size:14px}.inv.avg :is(th,td){padding-inline:4px}}
 @media(max-width:350px){.inv.avg :is(th,td):first-child{padding-left:16px}.inv.avg :is(th,td):last-child{padding-right:16px}}
+/* Organisation: a stem from the owner between the columns, with a branch to each manager or team. Staff stand under their manager */
+.team{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px;width:100%;padding-top:24px;position:relative}.team:not(.one)::before{content:"";position:absolute;left:calc(50% - 1px);top:0;height:24px;width:2px;background:var(--rule)}
+.cell{position:relative;padding-bottom:14px;display:grid;gap:14px;align-content:start}.cell::before{content:"";position:absolute;top:45px;width:16px;height:2px;background:var(--rule)}.cell:nth-child(odd)::before{left:100%}.cell:nth-child(even)::before{right:100%}
+.cell:nth-child(odd)::after{content:"";position:absolute;left:calc(100% + 15px);top:0;height:100%;width:2px;background:var(--rule)}.cell:nth-last-child(-n+2):nth-child(odd)::after{height:47px}
+.cell .node+.node::before{content:"";position:absolute;left:calc(50% - 1px);top:-14px;height:14px;width:2px;background:var(--rule)}
+.team.one{grid-template-columns:minmax(0,220px);justify-content:center}.team.one .cell::before{left:calc(50% - 1px);top:-24px;width:2px;height:24px}.team.one .cell::after{display:none}
+.node.soon{background:none;box-shadow:inset 0 0 0 1.5px var(--rule)}
+.row.off .t,.row.off .tile{opacity:.55}
