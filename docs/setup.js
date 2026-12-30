@@ -43,7 +43,7 @@ export function apply(s, setup = {}) {
   s.workers = s.plan.workers = go.workers ?? workers; if (shops) s.reps = s.plan.reps = go.reps ?? way.reps;
   for (; s.lines < (go.lines || 1); s.lines++) { b.cash -= C.line.cost; b.equipment += C.line.cost; s.lineAssets.push({ left: C.line.cost, monthly: C.line.cost / C.line.life }); } // bought before the start
   if (go.channels) s.plan.channels = [...go.channels]; if (go.service) s.strategy.service = go.service;
-  const x = calc(s, go.online, shops ? go.shops : 0);
+  const x = calc(s, go.online || 0, shops ? go.shops || 0 : 0);
   s.plan.price = go.price ?? (x.lowest ? Math.max(C.price.min, Math.min(C.price.max, Math.ceil(x.lowest / C.price.step) * C.price.step)) : pos.price);
   if (x.pairs) s.estimate = { online: x.online, shops: x.shops, price: s.plan.price, lowest: x.lowest, fixed: x.fixed };
 }
@@ -62,7 +62,7 @@ export function at(x, price) {
 const norms = new Map();
 /** What the strategy itself asks for, whatever price the player has set. */
 function norm(s) {
-  if (!s.estimate) { const t = B.add(B.project(s)); return [B.margin(t.l1, t.sales), B.margin(t.l2, t.sales)]; }
+  if (!s.setup.start) { const t = B.add(B.project(s)); return [B.margin(t.l1, t.sales), B.margin(t.l2, t.sales)]; }
   const { start, ...setup } = s.setup, key = s.level + Object.values(setup);
   if (!norms.has(key)) norms.set(key, norm(E.newGame({ seed: 1, level: s.level, setup })));
   return norms.get(key);
