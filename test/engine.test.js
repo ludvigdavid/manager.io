@@ -403,3 +403,19 @@ test('free rein stays within the limit and the area, can be taken back, and is o
     assert(balances(s.b)); }
   assert(seen.size >= 4, [...seen].join()); assert(logs > 20);
 });
+import * as Pr from '../docs/pricing.js';
+import * as Ec from '../docs/economics.js';
+test('the cost figures add up, and the price advice follows marginal cost and marginal revenue', () => {
+  const seen = new Set();
+  for (let k = 0; k < 12; k++) { let s = newGame({ seed: k * 13 + 5, level: 'easy', setup: { place: k % 2 ? 'home' : 'factory', position: ['low', 'value', 'premium'][k % 3], sales: k % 2 ? 'online' : 'both' } }); assert.equal(Pr.advice(s), null); s.b.cash += 2e6; s.b.capital += 2e6; if (k % 2) s.plan.place = 'store'; s.plan.price = k === 2 ? 300 : Math.round(s.plan.price * [0.6, 0.8, 1.3, 1][k % 4] / 10) * 10; s.plan.make = 200; s.plan.ads = { social: 30000 };
+    for (let i = 0; i < 40 && !s.over; i++) { if (i === 1) s.plan.managers = { ...team }; if (i === 2) s.plan.follow = true; s = step(s); const x = Pr.advice(s); if (!x) continue; seen.add(x.by); const c = x.c;
+      assert(Math.abs(c.atc - c.avc - c.afc) < 0.01); assert(Pr.atc(c, c.q * 2) < c.atc); const w = Pr.words(s, x); assert(!/NaN|undefined|Infinity|null/.test(w.title + w.why), w.why);
+      if (x.act === 'raise') assert(x.to > s.plan.price); if (x.act === 'lower') { assert(x.to < s.plan.price); assert(x.mr > x.mc); } if (x.by === 'under') assert(c.price < c.avc); if (x.by === 'margin') assert(x.mr < x.mc);
+      const o = structuredClone(s); if (Pr.wants(s, x) && !En.locked(s)) { Ord.mad(o); s.plan.price = x.to; } } }
+  for (const id of ['under', 'up', 'volume', 'margin', 'best', 'months']) assert(seen.has(id), id + ' ' + [...seen]);
+});
+test('the DuPont factors multiply to the return on equity already shown, and the changes add up', () => {
+  let s = newGame({ seed: 8, level: 'easy' }); assert.equal(Ec.dupont(s), null); s.plan.make = 300; let moved = 0;
+  for (let i = 0; i < 30; i++) { s.plan.make = 350; s = step(s); const d = Ec.dupont(s), x = Ec.returns(s); if (!d) continue; assert(Math.abs(d.now.margin * d.now.turnover * d.now.lever - x.roe) < 1e-6); assert(Math.abs(d.now.roa * d.now.lever - d.now.roe) < 1e-6);
+    if (d.then) { moved++; assert(Math.abs(d.by.margin + d.by.turnover + d.by.lever - d.change) < 1e-6); } } assert(moved > 10);
+});

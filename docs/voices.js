@@ -11,6 +11,7 @@ import * as M from './rivals.js';
 import * as I from './insights.js';
 import * as B from './budget.js';
 import * as Adv from './advice.js';
+import * as Price from './pricing.js';
 import * as Prop from './proposal.js';
 import * as Cash from './cash.js';
 
@@ -33,8 +34,10 @@ const SAY = {
     else if (s.retailers > room * 1.08 && s.retailers >= 3) add('sales', 'room', s.retailers / Math.max(1, room), 'The team can\u2019t look after all the shops', `We have ${r(s.retailers)} shops and time for about ${room}. Without a visit they stop ordering.`, ['edit', 'reps']);
     if (s.b.receivables > 50000 && (y.id === 'weak' || y.id === 'falling' && s.eco.hist[s.eco.hist.length - 1].fails > 12) && s.strategy.terms !== 'now') add('sales', 'late', y.id === 'weak' ? 0.6 : 0.3, 'I worry about the shops\u2019 ability to pay', `Shops owe us ${kr(s.b.receivables)}, and ${s.eco.hist[s.eco.hist.length - 1].fails} of 1,000 shops in the country closed last month. Shorter payment terms mean fewer orders but less to lose.`, ['edit', 'terms']);
     const near = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality), avg = near.length ? near.reduce((a, v) => a + M.shelf(v), 0) / near.length : 0, off = avg ? E.shelfPrice(s) / avg - 1 : 0;
-    if (off > 0.2 && h.fair < 0) add('sales', 'dear', off, `We are ${r(off * 100)}% dearer than the others`, `Similar shoes cost ${kr(avg)} on average, and ours ${kr(E.shelfPrice(s))}. Our reputation doesn\u2019t carry that difference.`, ['edit', 'price']);
-    else if (off < -0.2 && h.missed > h.want * 0.05) add('sales', 'cheap', -off, `We are ${r(-off * 100)}% cheaper than the others`, `Similar shoes cost ${kr(avg)} on average, and ours ${kr(E.shelfPrice(s))}, and we still can\u2019t deliver all the orders. Demand is higher than supply.`, ['edit', 'price']);
+    const pr = Price.advice(s), set = !E.locked(s) && Price.wants(s, pr), known = pr?.el?.clear; // the manager's own sums come before a look at the competitors
+    if (set && (set.act !== 'try' || s.history.length >= 6)) { const w = Price.words(s, set); add('sales', `price-${set.act}`, set.by === 'under' ? 1 : set.by === 'short' ? 0.5 : set.act === 'try' ? 0.25 : 0.3 + Math.min(0.4, Math.abs(set.gap)), w.title, w.why, ['detail', 'pricing']); }
+    else if (!known && off > 0.2 && h.fair < 0) add('sales', 'dear', off, `We are ${r(off * 100)}% dearer than the others`, `Similar shoes cost ${kr(avg)} on average, and ours ${kr(E.shelfPrice(s))}. Our reputation doesn\u2019t carry that difference.`, ['edit', 'price']);
+    else if (!known && off < -0.2 && h.missed > h.want * 0.05) add('sales', 'cheap', -off, `We are ${r(-off * 100)}% cheaper than the others`, `Similar shoes cost ${kr(avg)} on average, and ours ${kr(E.shelfPrice(s))}, and we still can\u2019t deliver all the orders. Demand is higher than supply.`, ['edit', 'price']);
     if (s.fresh < 0.86 && !s.model && !s.plan.model) add('product', 'old', 1 - s.fresh, 'The model is getting tired', `Interest is ${r(s.fresh * 100)}% of what it was when the model was new, and a new one takes ${C.model.months} months.`, ['edit', 'model']);
     if (s.sat < s.want.satisfaction - 10) add('sales', 'sat', (s.want.satisfaction - s.sat) / 40, 'Too many customers are unhappy', `Satisfaction is ${r(s.sat)}, and your target is ${s.want.satisfaction}. ${s.strategy.service === 'self' ? 'Nobody answers their questions.' : 'They leave without saying so.'}`, s.strategy.service === 'self' ? ['edit', 'service'] : ['edit', 'delivery']);
   },
@@ -50,7 +53,7 @@ const SAY = {
     else if (s.b.cash < bills * 1.2) add('money', 'cash', 1 - s.b.cash / (bills * 2), 'We are short of cash', `${kr(s.b.cash)} covers ${(Math.max(0, s.b.cash) / bills).toFixed(1)} months of fixed costs. One bad month is enough to put us below zero.`, ['edit', 'loan']);
     if (s.taxDue > s.b.cash * 0.25 && s.b.cash > due) add('money', 'tax', 0.4, `Last year\u2019s tax is paid this month`, `It is ${kr(s.taxDue)}, so leave that much in the account.`, ['risk', '']);
     if (s.b.loan > 0 && s.b.loan >= limit * 0.95 && s.b.cash < bills * 1.5) add('money', 'limit', 0.5, 'The bank won\u2019t lend much more', `We owe ${kr(s.b.loan)} and the limit is ${kr(limit)}. If we need money, it has to come from somewhere else.`, ['detail', 'capital']);
-    const lag = Pay.prices(s) / (s.pay?.at || 1) - 1; if (lag > 0.035 && !E.locked(s)) add('sales', 'lag', Math.min(1, lag * 8), 'Our price stands still while costs rise', `Costs and prices in the trade have gone up ${(lag * 100).toFixed(1)}% since we last changed ours. Each pair leaves less than it did.`, ['edit', 'price']);
+    const lag = Pay.prices(s) / (s.pay?.at || 1) - 1; if (lag > 0.035 && !E.locked(s) && (!E.has(s, 'sales') || ['few', 'unclear', undefined].includes(Price.advice(s)?.act))) add('sales', 'lag', Math.min(1, lag * 8), 'Our price stands still while costs rise', `Costs and prices in the trade have gone up ${(lag * 100).toFixed(1)}% since we last changed ours. Each pair leaves less than it did.`, ['edit', 'price']);
     const spare = Cash.advice(s); if (spare?.much) add('money', 'spare', Math.min(1, 0.3 + spare.spare / Math.max(1, s.b.cash) * 0.3), 'We have more cash than we need', `${kr(spare.keep)} is enough for the bills and ${spare.months} months of fixed costs, so about ${kr(spare.spare)} does nothing.${spare.roe !== null && spare.roe > 0 && spare.lean > spare.roe + 1 ? ` It lowers the return on equity from about ${r(spare.lean)}% to ${r(spare.roe)}%.` : ''} I have a list of what it could do instead.`, ['detail', 'cash']);
     const eq = Adv.lines(s); if (eq?.idle) add('money', 'line', 0.4, 'We own more production lines than we need', eq.text, ['detail', 'assets']);
     else if (eq && !s.plan.lines && eq.make - eq.buy > 25000 && s.lines === 1 && s.history.slice(-3).every(x => x.pl.pretax < 0)) add('money', 'makebuy', 0.35, 'Buying the shoes would be cheaper than making them', eq.text, ['detail', 'assets']);

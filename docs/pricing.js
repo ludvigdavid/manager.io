@@ -1,0 +1,95 @@
+// The price seen through cost theory: fixed, average and marginal cost against marginal revenue. Counted from closed months and the player's own price changes, never from what will happen.
+// How it reasons: a price under the average variable cost loses money on every pair. Between that and the average total cost a pair helps to pay the fixed costs, which is right for a while but not for long.
+// The best price is where marginal revenue meets marginal cost, and the fixed costs have no say in it. Pure functions.
+import { COMPANY as C } from './company.js';
+import * as P from './people.js';
+import * as E from './engine.js';
+import * as Eco from './economics.js';
+import * as M from './rivals.js';
+
+const r = Math.round, sum = (l, f) => l.reduce((a, x) => a + f(x), 0), kr = n => E.fmt(n) + '\u00a0kr', step = v => r(v / C.price.step) * C.price.step;
+
+/** The last closed months in a row at the latest price and material, at most three. */
+function same(s) {
+  const l = s.history, h = l[l.length - 1], out = []; if (!h) return out;
+  for (let i = l.length - 1; i >= 0 && out.length < 3 && l[i].price === h.price && l[i].quality === h.quality; i--) out.unshift(l[i]);
+  return out;
+}
+/** What the pairs brought in and cost, online and to shops apart, since the price and the delivery differ. Large orders have their own price and are left out of these two. */
+export function costs(s) {
+  const l = same(s), sold = sum(l, h => h.sold), n = l.length; if (!sold) return null;
+  const online = sum(l, h => h.online), shops = sum(l, h => h.wholesale), goods = -sum(l, h => h.pl.material) / sold, sent = online ? -sum(l, h => h.pl.shipping) / online : 0;
+  const part = (units, price, avc) => units ? { units: units / n, price, avc, left: price - avc } : null;
+  const web = part(online, online ? sum(l, h => h.pl.online) / online : 0, goods + sent), shop = part(shops, shops ? sum(l, h => h.wholesale * r(h.price * C.wholesaleShare)) / shops : 0, goods);
+  const both = online + shops, price = both ? ((web ? web.price * online : 0) + (shop ? shop.price * shops : 0)) / both : 0, avc = both ? goods + sent * online / both : 0;
+  const fixed = sum(l, h => h.pl.revenue + h.pl.material + h.pl.shipping - (h.pl.ebit - (h.pl.disposal || 0))) / n, q = sold / n, room = Math.max(E.buys(s) ? E.storage(s) : E.makes(s), 1);
+  return { months: n, from: l[0].m, to: l[n - 1].m, q, web, shop, price, avc, fixed, afc: fixed / q, atc: avc + fixed / q, room, use: q / room, list: l[0].price,
+    missed: sum(l, h => h.missed) / Math.max(1, sum(l, h => h.want)) };
+}
+/** Average total cost at another volume, with the same fixed costs. */
+export const atc = (c, q) => c.avc + c.fixed / q;
+
+/** Price elasticity at the latest price, from the clear price changes of the last two years weighed together. Large changes tell more, and those where the ads changed too tell less. */
+export function elasticity(s) {
+  const l = Eco.elasticities(s).filter(x => x.m > s.month - 25); if (!l.length) return null;
+  const x = l.map(y => { const mid = (y.from + y.to) / 2, d = (y.to - y.from) / mid, ads = Math.abs(y.ads[1] - y.ads[0]) > Math.max(5000, y.ads[0] * 0.2); return { d, slope: y.e / mid, w: d * d * (ads ? 0.4 : 1) * y.months / 3, ads }; });
+  const h = s.history[s.history.length - 1], slope = (sum(x, y => y.slope * y.w) + TRADE / h.price * KNOWN) / (sum(x, y => y.w) + KNOWN), e = slope * h.price;
+  return { e, clear: e > 0.3, n: l.length, ads: x[x.length - 1].ads, last: l[l.length - 1] };
+}
+// What anyone in the trade knows about shoes: demand usually falls a bit more than twice as much as the price rises. It weighs about as much as one price change of 9%, so one odd month doesn't decide.
+const TRADE = 2.3, KNOWN = 0.008;
+const LONG = 1.2, FAIR = -2, BAND = 0.06; // how much more elastic demand is over the years, the price feel where customers have had enough, and a difference too small to act on
+const near = s => { const l = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality); return l.length ? sum(l, v => M.shelf(v)) / l.length : null; };
+
+/** What the sales manager thinks about the price. act: none, few, wait, unclear, try, keep, raise, lower. to is the price they would set. Null until something is sold. */
+export function advice(s) {
+  const c = costs(s), h = s.history[s.history.length - 1]; if (!c) return null;
+  const el = elasticity(s), bold = P.style(s, 'sales'), most = 0.08 + 0.04 * bold, avg = near(s), off = avg ? h.price / avg - 1 : 0, changed = s.plan.price !== h.price || s.plan.quality !== h.quality;
+  const place = c.price < c.avc ? 'under' : c.price < c.atc ? 'between' : 'over', full = E.expected(s) > (E.buys(s) ? E.storage(s) : E.makes(s)) * 0.97, short = c.missed > 0.08;
+  // Demand that falls by the same share for each krona: what the next pair adds is the price less price / elasticity
+  // Customers need time to leave or come back, so over the years demand is more elastic than the first months show
+  const e = el?.clear ? el.e * LONG : null, mr = e ? c.price * (1 - 1 / e) : null, up = e ? c.avc + c.price / e : null, wage = c.use > 0.5 && !E.buys(s) ? E.labour(s) + r((C.line.rent + C.line.cost / C.line.life) / C.line.capacity) : 0, down = e ? up + wage : null;
+  // When most of the staff's time is used, more pairs for good take more people, and then their wages are a marginal cost as well
+  const gap = !e ? 0 : up > c.price ? up / c.price - 1 : Math.min(0, down / c.price - 1), mc = c.avc + (!e || up <= c.price ? wage : 0), best = e ? c.price * (1 + gap) : null, tired = h.fair < FAIR;
+  const x = { c, el, place, short, full, mr, mc, wage: mc > c.avc ? wage : 0, best, gap, avg, off, by: null };
+  const out = (act, by, move = 0) => { let to = Math.max(C.price.min, Math.min(E.topPrice(s), step(h.price * (1 + move)))); return { ...x, act: move && to === h.price ? 'keep' : act, by, to: move ? to : h.price, locked: E.locked(s) }; };
+  if (changed) return out('wait', 'changed');
+  if (place === 'under') return out('raise', 'under', Math.max(most, Math.min(0.25, c.avc * 1.05 / c.price - 1)));
+  if (short && full && !tired && off < 0.1 && !(gap < -2 * BAND)) return out('raise', 'short', Math.min(most, Math.max(0.04, c.missed / 2)));
+  if (c.months < 3) return out('wait', 'months');
+  if (c.q < 15) return out('few', 'few');
+  if (el && el.last.months < 3) return out('wait', 'months');
+  if (!el) return out('try', off > 0.1 || tired ? 'down' : 'up', (off > 0.1 || tired ? -1 : 1) * (0.06 + 0.02 * bold));
+  if (!el.clear) return out('unclear', 'unclear');
+  if (gap > BAND && tired) return out('keep', 'fair');
+  if (gap > BAND) return out('raise', el.e < 1 ? 'inelastic' : 'margin', Math.min(most, gap * 0.6));
+  if (gap < -BAND) return full || short ? out('keep', 'full') : out('lower', 'volume', -Math.min(most, -gap * 0.6));
+  return out('keep', 'best');
+}
+
+const pc = v => (v * 100).toFixed(0) + '%', e1 = v => v.toFixed(1);
+/** The advice in words: a title and the reason with its figures. */
+export function words(s, x) {
+  const c = x.c, wait = s.month && E.locked(s) ? ` The price list holds until ${E.monthName(s.held.until)}, so it has to wait until then.` : '', num = x.el?.clear ? `One more pair adds about ${kr(x.mr)} in sales and costs ${kr(x.mc)}.` : '', one = x.el?.n === 1 ? ' It is measured from one price change only, so I may be wrong.' : '';
+  const never = s.history.some(h => h.price !== c.list) ? 'It is long since we changed the price' : 'We have never changed the price';
+  const T = {
+    changed: ['The price has just changed', 'I want to see how customers react before I say anything about the next one.'],
+    months: ['Give the price time', `It takes three months at the same price before the orders say anything. We have ${c.months}.`],
+    few: ['Too few orders to judge the price', `We sell about ${E.fmt(c.q)} pairs a month. A single customer more or less changes the picture, so any elasticity would be a guess.`],
+    under: [`Raise the price to about ${kr(x.to)}`, `A pair brings in ${kr(c.price)} and costs ${kr(c.avc)} in goods and delivery. The price is under the average variable cost, so every pair we sell makes the loss larger. If the price can\u2019t go up, it is better not to sell.${wait}`],
+    short: [`Raise the price to about ${kr(x.to)}`, `We turned away ${pc(c.missed)} of the orders and there is no room for more pairs now. A higher price loses only customers we can\u2019t serve anyway.${wait}`],
+    up: [`Try ${kr(x.to)} for three months`, `${never}, so I don\u2019t know how sensitive customers are.${x.avg ? ` Similar shoes cost ${kr(x.avg)} on average.` : ''} A small change gives us a price elasticity to go by.${wait}`],
+    down: [`Try ${kr(x.to)} for three months`, `${never}, so I don\u2019t know how sensitive customers are. ${x.off > 0.1 ? `We are ${pc(x.off)} dearer than similar shoes` : 'Many already find us dear for our reputation'}, so I would try downwards. It gives us a price elasticity to go by.${wait}`],
+    unclear: ['The last price change says too little', 'Orders didn\u2019t follow the price, so something else mattered more. I would leave the price until it is time for a clear change.'],
+    inelastic: [`Raise the price to about ${kr(x.to)}`, `Demand is inelastic, about ${e1(x.el?.e || 0)}. We lose a smaller share of the orders than we gain on the price, and we have fewer pairs to pay for.${one}${wait}`],
+    margin: [`Raise the price to about ${kr(x.to)}`, `${num} The last pairs cost more than they bring, so we earn more by selling somewhat fewer at a higher price.${one}${wait}`],
+    volume: [`Lower the price to about ${kr(x.to)}`, `${num} So more pairs at a lower price add to the profit, and we have room for them: we use ${pc(Math.min(1, c.use))} of what we can handle.${one}${wait}`],
+    full: ['Keep the price until there is room', `${num} A lower price would pay off, but we can\u2019t handle more pairs now.`],
+    fair: ['Keep the price', `On paper a higher price would pay off. But customers already find the shoes dear for our reputation, and they remember it next time.`],
+    best: ['Keep the price', `${num} They are close to each other, and that is where the profit is largest.`],
+  }[x.by];
+  const long = x.place === 'between' && !['under', 'changed'].includes(x.by) ? ` At ${kr(c.price)} a pair pays its own cost and a part of the fixed costs, but not all of the ${kr(c.atc)} it costs in total. That can be right for some months, not for years.` : '';
+  return { title: T[0], why: T[1] + long };
+}
+/** Is the sales manager ready to act? A change that is waiting for the price list is not. */
+export const wants = (s, x = advice(s)) => x && ['raise', 'lower', 'try'].includes(x.act) && s.plan.price !== x.to ? x : null;

@@ -10,6 +10,7 @@ import * as Adv from './advice.js';
 import * as Cap from './capital.js';
 import * as I from './insights.js';
 import * as M from './rivals.js';
+import * as Price from './pricing.js';
 import * as Meet from './meeting.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', of = (k, id) => C[k].find(x => x.id === id);
@@ -29,6 +30,7 @@ export const KEYS = {
   loan: { name: 'Bank loan', get: s => s.b.loan + s.plan.loan, put: (s, v) => { s.plan.loan = v - s.b.loan; }, show: kr, edit: 'loan' },
   ads: { name: 'Ad spend', get: s => Ads.total(s.plan.ads), put: (s, v) => Ads.budget(s, v), show: kr, edit: 'channels' },
 };
+const WHY = { under: 'The price didn\u2019t even cover goods and delivery.', short: 'More people want the shoes than we can serve.', up: 'To find out how sensitive customers are to the price.', down: 'To find out how sensitive customers are to the price.', inelastic: 'We gain more on the price than we lose in orders.', margin: 'The last pairs cost more than they brought in.', volume: 'More pairs at a lower price add more than they cost.' };
 const bills = s => I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0);
 
 /** Lets every manager act. Returns what was done; s.orders keeps it for the next meeting. */
@@ -105,8 +107,11 @@ function act(s, only) {
     if (said('sales', 'room') || said('sales', 'lost') && s.retailers > E.retailerRoom(s.reps, true)) set('sales', 'reps', s.plan.reps + 1, 'So somebody visits the shops we have.', wage(Pay.rep(s)));
     else if (said('sales', 'team') && s.plan.reps > 1) set('sales', 'reps', s.plan.reps - 1, 'The team costs more than the shops bring in.');
     if (said('sales', 'late')) set('sales', 'terms', next('terms', s.strategy.terms, -1)?.id, 'We lose less if a shop closes.');
-    const near = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality), avg = near.length ? near.reduce((a, v) => a + M.shelf(v), 0) / near.length : 0, step = v => r(v / C.price.step) * C.price.step, dear = said('sales', 'price', 'dear'), cheap = said('sales', 'cheap');
-    if (dear || cheap) {
+    const near = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality), avg = near.length ? near.reduce((a, v) => a + M.shelf(v), 0) / near.length : 0, step = v => r(v / C.price.step) * C.price.step, view = Price.advice(s), own = Price.wants(s, view), rest = own || view?.el?.clear, dear = !rest && said('sales', 'price', 'dear'), cheap = !rest && said('sales', 'cheap');
+    if (own) {
+      if (own.locked) notes.push(['sales', `I would change the price, but the price list holds until ${E.monthName(s.held.until)}.`]);
+      else set('sales', 'price', own.to, WHY[own.by]);
+    } else if (dear || cheap) {
       if (E.locked(s)) notes.push(['sales', `I would change the price, but the price list holds until ${E.monthName(s.held.until)}.`]);
       else set('sales', 'price', step(dear ? Math.max(s.plan.price * 0.85, Math.min(s.plan.price * (0.93 - 0.04 * bold), avg ? avg * 1.08 : Infinity)) : Math.min(s.plan.price * (1.12 + 0.07 * bold), avg * 0.95)), dear ? 'We are too dear for the reputation we have.' : 'We are cheaper than the others and still sell out.');
     }
@@ -146,7 +151,7 @@ const share = h => h.want ? h.sold / h.want * 100 : null, pct = v => r(v) + '%';
 /** The figure each kind of change should have moved. up: more is better. */
 const PROOF = {
   production: x => x.some(y => y.key === 'workers' && y.to < y.from) ? { name: 'Idle time', of: h => -h.pl.idle, show: kr, up: false } : { name: 'Orders delivered', of: share, show: pct, up: true },
-  sales: x => x.some(y => ['service', 'delivery'].includes(y.key)) ? { name: 'Customer satisfaction', of: h => r(h.sat), show: String, up: true } : x.some(y => y.key === 'terms') ? { name: 'Owed by shops', of: h => h.b.receivables, show: kr, up: false } : { name: 'Pairs ordered by customers', of: h => h.want, show: E.fmt, up: true },
+  sales: x => x.some(y => y.key === 'price') ? { name: 'Left after goods and delivery', of: h => h.pl.revenue + h.pl.material + h.pl.shipping, show: kr, up: true } : x.some(y => ['service', 'delivery'].includes(y.key)) ? { name: 'Customer satisfaction', of: h => r(h.sat), show: String, up: true } : x.some(y => y.key === 'terms') ? { name: 'Owed by shops', of: h => h.b.receivables, show: kr, up: false } : { name: 'Pairs ordered by customers', of: h => h.want, show: E.fmt, up: true },
   marketing: x => x.some(y => y.key === 'ads') ? { name: 'Sales for each krona of ads', of: h => h.ads ? Ads.sum([h]).roas : null, show: v => v.toFixed(1) + '\u00a0kr', up: true } : { name: 'Pairs sold online', of: h => h.online, show: E.fmt, up: true },
   cfo: () => ({ name: 'In the bank', of: h => h.b.cash, show: kr, up: true }),
 };

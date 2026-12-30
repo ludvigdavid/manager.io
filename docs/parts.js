@@ -37,6 +37,21 @@ export const short = n => { const a = Math.abs(n), m = n < 0 ? '\u2212' : ''; re
 export const seg = (id, opts, now, label) => `<div class="seg" role="group" aria-label="${label}" style="--n:${opts.length};--i:${Math.max(0, opts.findIndex(o => o[0] === now))}">${opts.map(o => `<button data-a="seg" data-id="${id}" data-v="${o[0]}" aria-pressed="${o[0] === now}">${o[1]}</button>`).join('')}</div>`;
 
 /** Draws one series into el. Bars for amounts per month, a line for levels. onPick gets an index, or null when the finger leaves. */
+/** Cost curves over volume, with today's point on the first one. list: [{ name, of, c, dash }]. Reads out the volume under the finger. */
+export function curves(el, { list, from, to, at, top, label, onPick }) {
+  const W = el.clientWidth || 320, H = 190, right = 46, base = H - 22, n = 48, xs = [...Array(n + 1)].map((_, i) => from + (to - from) * i / n);
+  const x = q => 4 + (q - from) / (to - from) * (W - right - 8), y = v => 8 + (1 - Math.min(v, top) / top) * (base - 8);
+  const ends = list.map((l, i) => ({ i, y: y(l.of(to)) + 4 })).sort((a, b) => a.y - b.y); ends.forEach((e, i) => { if (i && e.y < ends[i - 1].y + 15) e.y = ends[i - 1].y + 15; });
+  for (let i = ends.length - 1, most = base; i >= 0; i--, most -= 15) ends[i].y = Math.min(ends[i].y, most);
+  const path = l => { let on = false; return xs.map(q => { const v = l.of(q); if (v > top) { on = false; return ''; } const p = `${on ? 'L' : 'M'}${x(q).toFixed(1)} ${y(v).toFixed(1)}`; on = true; return p; }).join(''); };
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}"><path d="M0 ${base}H${W - right}" stroke="var(--line)"/>${list.map(l => `<path d="${path(l)}" fill="none" stroke="var(--${l.c})" stroke-width="${l.dash ? 1.5 : 2.5}" ${l.dash ? 'stroke-dasharray="5 5"' : ''} stroke-linecap="round" stroke-linejoin="round"/>`).join('')}${ends.map(e => `<text x="${W - right + 6}" y="${e.y}">${list[e.i].name}</text>`).join('')}<path class="cross" stroke="var(--mute)" stroke-opacity=".5"/><circle class="here" r="5" fill="var(--${list[0].c})" stroke="var(--panel)" stroke-width="2"/><text x="4" y="${H - 3}">${short(from)}</text><text x="${W - right}" y="${H - 3}" text-anchor="end">${short(to)} pairs</text></svg>`;
+  el.tabIndex = 0; el.setAttribute('role', 'img'); el.setAttribute('aria-label', label); let cur = at;
+  const mark = q => { cur = q ?? at; const v = Math.min(list[0].of(cur), top); el.querySelector('.here').setAttribute('transform', `translate(${x(cur)} ${y(v)})`); el.querySelector('.cross').setAttribute('d', q === null ? '' : `M${x(cur)} 8V${base}`); onPick(q); };
+  const pick = e => mark(Math.max(from, Math.min(to, from + (e.clientX - el.getBoundingClientRect().left - 4) / (W - right - 8) * (to - from))));
+  el.onpointerdown = el.onpointermove = pick; el.onpointerleave = el.onpointercancel = el.onblur = () => mark(null);
+  el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); mark(Math.max(from, Math.min(to, cur + d * (to - from) / 24))); } };
+  mark(null);
+}
 export function chart(el, { type, data, label, onPick, axis = short, at: rest = data.length - 1 }) {
   const W = el.clientWidth || 320, H = 150, right = 44, base = H - 22;
   const ys = data.map(d => d.y); let lo = Math.min(0, ...ys), hi = Math.max(0, ...ys);

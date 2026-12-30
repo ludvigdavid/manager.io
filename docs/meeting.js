@@ -5,6 +5,7 @@ import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as Ads from './ads.js';
 import * as I from './insights.js';
+import * as Price from './pricing.js';
 import * as Adv from './advice.js';
 import * as Eco from './economics.js';
 import { voices } from './voices.js';
@@ -19,7 +20,7 @@ export const OWN = {
 };
 const owner = (s, id) => (OWN[id] || []).find(x => E.has(s, x)) || (E.has(s, 'cfo') ? 'cfo' : null);
 /** The same point from both sources is only made once. */
-const SAME = { missed: ['production-out'], idle: ['production-idle'], stock: ['production-pile', 'production-full'], price: ['sales-dear'], model: ['sales-old'], sat: ['sales-sat'], overdraft: ['cfo-over', 'cfo-cash', 'cfo-due'], climate: ['cfo-cycle'] };
+const SAME = { missed: ['production-out'], idle: ['production-idle'], stock: ['production-pile', 'production-full'], price: ['sales-dear', 'sales-price-lower'], model: ['sales-old'], sat: ['sales-sat'], overdraft: ['cfo-over', 'cfo-cash', 'cfo-due'], climate: ['cfo-cycle'] };
 export const same = (finding, voice) => (SAME[finding] || []).some(x => voice === x || voice.startsWith(x + '-'));
 
 /** One line on how the manager's own part went. There is always something to report. */
@@ -41,7 +42,7 @@ const STATE = {
 /** Things that went well and that only that manager would notice. */
 const WELL = {
   production(s, l) { const wages = l.reduce((a, h) => a + h.workers, 0) * Pay.worker(s), idle = -l.reduce((a, h) => a + h.pl.idle, 0); return wages && idle < wages * 0.05 ? [['Everyone had work to do', 'Almost none of the production wages went to idle time.']] : []; },
-  sales(s, l) { const before = s.history[s.history.length - l.length - 1]?.shops, won = before === undefined ? 0 : r(s.retailers - before); return won >= 2 ? [['More shops sell our shoes', `${won} more than ${l.length > 1 ? `${l.length} months ago` : 'the month before'}.`]] : []; },
+  sales(s, l) { const before = s.history[s.history.length - l.length - 1]?.shops, won = before === undefined ? 0 : r(s.retailers - before), p = Price.advice(s); return [...(won >= 2 ? [['More shops sell our shoes', `${won} more than ${l.length > 1 ? `${l.length} months ago` : 'the month before'}.`]] : []), ...(p?.by === 'best' ? [['The price is about right', Price.words(s, p).why]] : [])]; },
   marketing(s) { const b = Adv.adBudget(s); return b?.act === 'keep' ? [['The ad budget is about right', b.why]] : []; },
   cfo(s) { const bills = I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0), n = s.b.cash / Math.max(1, bills); return n >= 4 && E.due(s) < s.b.cash * 0.5 ? [['We have a good buffer', `The account covers ${n.toFixed(1)} months of fixed costs.`]] : []; },
 };
@@ -65,7 +66,7 @@ export function differ(s) {
   const add = (id, title, a, b, links) => out.push({ id, title, sides: [a, b].map(([who, text]) => ({ who, name: E.role(s, who).name, icon: E.role(s, who).icon, text })), links });
   const poor = ['over', 'due', 'cash', 'limit', 'cycle'].map(k => by('cfo-' + k)).find(Boolean), bills = I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0);
   const save = E.has(s, 'cfo') && (poor || s.b.cash < bills * 3) ? `${poor ? poor.title : 'The buffer is thin'}. The account covers ${(Math.max(0, s.b.cash) / Math.max(1, bills)).toFixed(1)} months of fixed costs, so I would rather wait.` : null;
-  const need = (v, what) => v ? `${v.title}. ${what}` : null, x = { out: by('production-out'), peak: by('production-peak'), pile: by('production-pile'), idle: by('production-idle'), room: by('sales-room'), old: by('sales-old'), dear: by('sales-dear'), late: by('sales-late'), thin: by('cfo-margin') };
+  const need = (v, what) => v ? `${v.title}. ${what}` : null, x = { out: by('production-out'), peak: by('production-peak'), pile: by('production-pile'), idle: by('production-idle'), room: by('sales-room'), old: by('sales-old'), dear: by('sales-price-lower') || by('sales-dear'), late: by('sales-late'), thin: by('cfo-margin') };
   const b = Adv.adBudget(s), more = b && b.to > Ads.total(s.plan.ads) && b.act === 'raise', big = Adv.growth(s), grow = [x.out, x.peak].find(v => v && ['place', 'workers', 'lines', 'buffer'].includes(v.link[1]));
 
   if (more && save) add('ads', 'More ads or a larger buffer', ['marketing', `${b.title}. ${b.why}`], ['cfo', save], ['channels', 'loan']);
