@@ -1,0 +1,28 @@
+// Salaries over the years. Each January the trade agrees on a raise, and so does the player. The prices of goods, rent and shoes follow, a little slower.
+// own: the company's salaries, trade: what others pay, prices: everything else. All are 1 when a company starts. Pure functions.
+import { COMPANY as C } from './company.js';
+
+const r = Math.round, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), ten = v => r(v / 100) * 100;
+export const start = (at = 1) => ({ own: 1, trade: 1, prices: 1, at, last: null });
+export const own = s => s?.pay?.own ?? 1, trade = s => s?.pay?.trade ?? 1, prices = s => s?.pay?.prices ?? 1;
+/** A monthly wage with the raises so far, in whole hundreds. */
+export const wage = (s, base) => own(s) === 1 ? base : ten(base * own(s));
+export const worker = s => wage(s, C.worker.wage), rep = s => wage(s, C.rep.wage);
+/** A cost that follows the general prices. */
+export const cost = (s, base) => prices(s) === 1 || !base ? base : base < 1000 ? r(base * prices(s)) : ten(base * prices(s));
+/** What the trade raises salaries by this January, in percent: around 3, more in good times. */
+export const agreed = s => clamp(r((3 + (s.eco?.level || 0) * 1.5) * 10) / 10, 1.5, 4.5);
+/** What the company raises them by: the trade's figure and the player's own choice on top. Never a cut. */
+export const raise = s => Math.max(0, r((agreed(s) + s.strategy.raise) * 10) / 10);
+/** How the pay compares with what others pay, in percent. A bonus counts for those who can get one. */
+export const gap = s => (own(s) / trade(s) - 1) * 100;
+/** How much people get done: a little more when they are well paid, less when they aren't. */
+export const effort = s => clamp(1 + gap(s) * (gap(s) < 0 ? 0.015 : 0.008), 0.7, 1.06);
+/** The chance in a month that someone leaves for a better paid job. */
+export const quits = s => clamp((-gap(s) - 2) * 0.025, 0, 0.25);
+/** The review itself, when January closes. */
+export function review(s) {
+  const t = agreed(s), mine = raise(s), up = r(t * 0.67 * 10) / 10;
+  s.pay = { ...s.pay, own: s.pay.own * (1 + mine / 100), trade: s.pay.trade * (1 + t / 100), prices: s.pay.prices * (1 + up / 100), last: { m: s.month, own: mine, trade: t, prices: up } };
+  return s.pay.last;
+}

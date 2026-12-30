@@ -1,4 +1,5 @@
 // Strategy: what the owner aims for, and the lasting choices that take the company there. Pure functions.
+import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import { fixedCosts } from './insights.js';
@@ -9,8 +10,10 @@ export const TARGETS = {
   normal: { solidity: 35, satisfaction: 65, delivered: 93 },
   hard: { solidity: 40, satisfaction: 70, delivered: 95 },
 };
-export const START = { delivery: 'standard', service: 'self', terms: '30', buffer: 10, dividend: 0 };
-export const choice = (s, k) => C[k].find(x => x.id === s.strategy[k]);
+export const START = { delivery: 'standard', service: 'self', terms: '30', buffer: 10, dividend: 0, raise: 0, bonus: 0, bonusAll: false };
+/** The options with what they cost today. People in customer service are paid like the others. */
+export const options = (s, k) => k === 'service' && Pay.own(s) !== 1 ? C[k].map(x => ({ ...x, cost: Pay.wage(s, x.cost) })) : k === 'delivery' && Pay.prices(s) !== 1 ? C[k].map(x => ({ ...x, cost: Pay.cost(s, x.cost) })) : C[k];
+export const choice = (s, k) => options(s, k).find(x => x.id === s.strategy[k]);
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 /** Where satisfaction is heading, and what adds to it or takes from it. */
@@ -21,6 +24,7 @@ export function satisfactionParts(s, fair, missedShare) {
     ['Customer service', choice(s, 'service').sat],
     ['Quality of the shoes', Math.round((E.quality(s).target - 38) / 42 * 14)],
     ['Price compared with what feels fair', Math.round(fair * 0.6)],
+    ...(Math.abs(Pay.effort(s) - 1) >= 0.01 && s.workers + s.reps + Object.values(s.managers || {}).filter(Boolean).length ? [['How your staff feel about their pay', Math.round((Pay.effort(s) - 1) * 100)]] : []),
     ['Orders not delivered', -Math.round(missedShare * 70)],
   ];
 }

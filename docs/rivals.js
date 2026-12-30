@@ -5,12 +5,13 @@ import * as E from './engine.js';
 import * as Y from './economy.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-const r = Math.round, ten = x => clamp(r(x / 10) * 10, 500, 1900);
+const r = Math.round, ten = (x, p = 1) => clamp(r(x / 10) * 10, 500, r(1900 * p));
 const info = Object.fromEntries(C.rivals.map(x => [x.id, x]));
 export const about = v => info[v.id];
 export const matter = v => C.qualities.find(q => q.id === v.quality);
 export const shelf = v => r(v.price * (v.sale ? 0.75 : 1));
-const pairCost = v => matter(v).material + E.labour();
+const lvl = v => v.p || 1; // prices and wages in the trade, 1 at the start
+const pairCost = v => r((matter(v).material + E.labour()) * lvl(v));
 const size = v => v.b.cash + v.b.inventory + v.b.equipment;
 export const solidity = v => size(v) > 0 ? clamp((size(v) - v.b.loan) / size(v) * 100, -99, 100) : -99;
 export const MAX_LOAN = 2000000;
@@ -40,7 +41,7 @@ const rate = (o, w) => (o + w) / NORMAL;
 /** The same rules as for the player: known brand, reputation, happy customers and price compared with what the shoe is worth. */
 export function own(v) {
   if (v.closed) return { online: 0, shops: 0 };
-  const q = matter(v), worth = q.ref * (0.86 + v.brand / 360), feel = (0.45 + v.brand / 95) * q.reach * v.fresh;
+  const q = matter(v), worth = q.ref * lvl(v) * (0.86 + v.brand / 360), feel = (0.45 + v.brand / 95) * q.reach * v.fresh;
   return {
     online: 760 * Math.pow(v.aware / 50, 0.9) * feel * (1 + (v.sat - 60) / 200) * Math.exp(-2.5 * (shelf(v) / worth - 1)),
     shops: v.shops * 26 * feel * (0.7 + v.aware / 170) * Math.exp(-2.1 * (v.price / worth - 1)),
@@ -75,6 +76,8 @@ const kr = n => E.fmt(n) + '\u00a0kr';
 /** Plays the month for every rival. you is the player's sales and price as they were this month. */
 export function play(m, s, you) {
   const month = you.month, season = C.season[month % 12] * you.mood * 0.92;
+  // The trade's new prices from February. Everyone raises theirs a little in the same month, whatever they do later
+  const level = s.pay?.prices || 1; for (const v of m.list) if (level > lvl(v) + 1e-9) { const up = level / lvl(v) - 1; v.p = level; if (!v.closed) { const was = v.price; v.price = ten(v.price * (1 + up), level); if (v.price > was) v.moves = [{ m: month, icon: 'tag', text: `Raised the price from ${E.fmt(was)} to ${kr(v.price)} as costs went up` }, ...v.moves].slice(0, 12); } }
   const strong = m.list.map(v => { const o = own(v); return { v, o, x: rate(o.online, o.shops) }; });
   for (const a of strong) {
     const others = strong.filter(b => b !== a);
@@ -95,14 +98,14 @@ function sell(m, v, o, mood, month) {
   // Forecast from the last three months, off by habit and by chance
   const x = info[v.id], past = v.wants.length ? v.wants.reduce((a, b) => a + b, 0) / v.wants.length : (o.online + o.shops) * 0.92;
   const guess = past * C.season[month % 12] * (1 + x.guess + (rnd(m) - 0.5) * 0.2);
-  const make = clamp(r(guess * 1.08 - v.units), 0, cap), staff = Math.ceil(Math.max(make, cap * 0.45) / C.worker.output) * C.worker.wage;
+  const make = clamp(r(guess * 1.08 - v.units), 0, cap), staff = Math.ceil(Math.max(make, cap * 0.45) / C.worker.output) * r(C.worker.wage * lvl(v));
   v.units += make; const worth = v.b.inventory + make * cost;
   const online = Math.min(want.online, v.units), shops = Math.min(want.shops, v.units - online), sold = online + shops, wanted = want.online + want.shops;
   const goods = v.units ? r(worth * sold / v.units) : 0; v.units -= sold; v.b.inventory = v.units ? worth - goods : 0;
   const used = v.units || sold ? worth - v.b.inventory : 0;
   const rev = online * shelf(v) + shops * r(v.price * C.wholesaleShare);
   const wear = Math.min(v.b.equipment, r(v.lines * C.line.cost / C.line.life));
-  const running = online * 65 + (staff - Math.min(staff, make * E.labour())) + v.lines * C.line.rent + C.overhead.rent + C.overhead.rivals + r(rev * x.office) + v.ads * 25000 + r(v.shops / C.rep.retailers * C.rep.wage) + x.care;
+  const running = r((online * 65 + C.overhead.rent + C.overhead.rivals + v.shops / C.rep.retailers * C.rep.wage + x.care) * lvl(v)) + (staff - Math.min(staff, r(make * E.labour() * lvl(v)))) + v.lines * C.line.rent + r(rev * x.office) + v.ads * 25000;
   const model = v.model ? r(C.model.cost / C.model.months) : 0;
   const interest = r(v.b.loan * 0.08 / 12) + (v.b.cash < 0 ? r(-v.b.cash * E.OVERDRAFT_RATE / 12) : 0);
   const pre = rev - used - running - model - wear - interest;
@@ -110,7 +113,7 @@ function sell(m, v, o, mood, month) {
   const tax = pre > 0 ? r(pre * E.TAX) : 0, net = pre - tax;
   v.b.equipment -= wear;
   v.b.cash += rev - make * cost - running - model - interest - tax;
-  const miss = wanted ? (wanted - sold) / wanted : 0, q = matter(v), value = q.ref * (0.86 + v.brand / 360), fair = clamp((value - shelf(v)) / value, -0.4, 0.3) * 30;
+  const miss = wanted ? (wanted - sold) / wanted : 0, q = matter(v), value = q.ref * lvl(v) * (0.86 + v.brand / 360), fair = clamp((value - shelf(v)) / value, -0.4, 0.3) * 30;
   v.sat = clamp(v.sat + (x.sat + fair * 0.6 - miss * 70 - v.sat) * 0.25, 0, 100);
   v.brand = clamp(v.brand + (q.target + fair + x.lift - v.brand) * 0.07 + (v.sat - 60) * 0.02 - (v.sale ? 1.6 : 0) - Math.min(2, miss * 4), 5, 96);
   v.aware = clamp((v.aware + v.ads * 7 * (1 - v.aware / 100)) * 0.88 + 3, 5, 96);
@@ -126,7 +129,7 @@ function decide(m, v, s, you, month) {
   const x = info[v.id], h = v.hist, now = h[h.length - 1], say = (icon, text) => { v.moves = [{ m: month, icon, text }, ...v.moves].slice(0, 12); };
   const avg = v.wants.reduce((a, b) => a + b, 0) / v.wants.length, last3 = h.slice(-3), margin = share(last3);
   const poor = v.b.cash < 150000, cap = v.lines * C.line.capacity;
-  const price = (p, why) => { p = ten(p); if (month < v.hold || Math.abs(p - v.price) < 20) return; say('tag', `${p < v.price ? 'Lowered' : 'Raised'} the price from ${E.fmt(v.price)} to ${kr(p)}${why}`); v.price = p; v.hold = month + C.price.months; };
+  const price = (p, why) => { p = ten(p, lvl(v)); if (month < v.hold || Math.abs(p - v.price) < 20) return; say('tag', `${p < v.price ? 'Lowered' : 'Raised'} the price from ${E.fmt(v.price)} to ${kr(p)}${why}`); v.price = p; v.hold = month + C.price.months; };
 
   if (v.model && --v.model === 0) {
     const flop = rnd(m) < x.flop; v.fresh = flop ? 0.94 : 1.12;
@@ -139,11 +142,11 @@ function decide(m, v, s, you, month) {
     const others = [...m.list.filter(b => b !== v && !b.closed).map(b => ({ price: shelf(b), quality: b.quality })), { price: you.price, quality: you.quality }];
     if (x.way === 'cheapest') { // follows the lowest price down, and forgets what a pair costs
       const low = Math.min(...others.map(b => b.price));
-      if (v.red > 3) price(v.price * 1.07, ' after months of losses'); else if (low * 0.97 < v.price) price(Math.max(low * 0.95, v.price * 0.9, 620), ' to stay the cheapest'); else if (margin > 6) price(v.price * 0.97, ' to win more customers');
+      if (v.red > 3) price(v.price * 1.07, ' after months of losses'); else if (low * 0.97 < v.price) price(Math.max(low * 0.95, v.price * 0.9, 620 * lvl(v)), ' to stay the cheapest'); else if (margin > 6) price(v.price * 0.97, ' to win more customers');
     } else if (x.way === 'proud') { // sees every good month as a reason to charge more, and is slow to back down
-      if (v.red > 4) price(v.price * 0.93, ' after a long period of losses'); else if (margin > 4 && v.price < 1640) price(v.price * 1.03, '');
+      if (v.red > 4) price(v.price * 0.93, ' after a long period of losses'); else if (margin > 4 && v.price < 1640 * lvl(v)) price(v.price * 1.03, '');
     } else if (x.way === 'trend') { // charges for news, then has to give way
-      price(v.fresh > 0.99 ? 1190 : v.fresh > 0.9 ? 1090 : 980, v.fresh > 0.99 ? ' for the new model' : ' as interest cooled');
+      price((v.fresh > 0.99 ? 1190 : v.fresh > 0.9 ? 1090 : 980) * lvl(v), v.fresh > 0.99 ? ' for the new model' : ' as interest cooled');
     } else { // copies the others with the same kind of shoe, half a step behind
       const near = others.filter(b => b.quality === v.quality); if (near.length) price(v.price + (near.reduce((a, b) => a + b.price, 0) / near.length - v.price) * 0.5, ' to follow the others');
     }

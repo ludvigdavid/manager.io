@@ -7,7 +7,7 @@
 //                               interest                                  = EBT, profit before tax
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
-import { strategic } from './strategy.js';
+import { strategic, choice } from './strategy.js';
 import { fixedCosts } from './insights.js';
 
 // How each budget line is planned: the year's sales, a share of sales, or an amount per month.
@@ -19,7 +19,7 @@ export const LINES = {
   lines: { name: 'Production lines', by: 'month', of: ['lineRent'] },
   ads: { name: 'Marketing', by: 'month', of: ['marketing'] },
   team: { name: 'Sales team and service', by: 'month', of: ['salesStaff', 'service'] },
-  office: { name: 'Office and premises', by: 'month', of: ['admin', 'rent'] },
+  office: { name: 'Office and premises', by: 'month', of: ['admin', 'bonus', 'rent'] },
   other: { name: 'Design and other', by: 'month', of: ['design', 'other'] },
   wear: { name: 'Depreciation and disposals', by: 'month', of: ['depreciation', 'disposal'] },
   interest: { name: 'Interest', by: 'month', of: ['interest'] },
@@ -90,11 +90,11 @@ export function newBudget(s, start = s.month) {
   const year = E.yearOf(s.month), old = s.budgets[year], from = old ? old.from : start, plan = {};
   const past = from % 12 === 0 && s.history.length >= from && from >= 12 ? add(s.history.slice(from - 12, from).map(h => actual(h.pl))) : null;
   const now = Object.fromEntries(fixedCosts(s)), get = (...k) => k.reduce((a, x) => a + (now[x] || 0), 0), price = E.shelfPrice(s);
-  const today = { staff: get('Production staff'), lines: get('Production lines, rent'), wear: get('Wear on equipment'), ads: get('Marketing'), team: get('Sales team', 'Customer service'), office: get('Office and bookkeeping', 'Managers', 'Premises'), other: 0, interest: get('Interest'), material: E.materialCost(s) / price * 100, delivery: C.delivery.find(x => x.id === s.strategy.delivery).cost / price * 100 };
+  const today = { staff: get('Production staff'), lines: get('Production lines, rent'), wear: get('Wear on equipment'), ads: get('Marketing'), team: get('Sales team', 'Customer service'), office: get('Office and bookkeeping', 'Managers', 'Premises'), other: 0, interest: get('Interest'), material: E.materialCost(s) / price * 100, delivery: choice(s, 'delivery').cost / price * 100 };
   const e = year === 1 && s.estimate; // the calculation the company was started with
   if (e) {
     const rev = e.online * s.plan.price + e.shops * r(s.plan.price * C.wholesaleShare), pct = v => r(v / rev * 10000) / 100;
-    Object.assign(plan, today, { sales: old?.plan.sales || rev * 12, material: pct((e.online + e.shops) * E.materialCost(s)), delivery: pct(e.online * C.delivery.find(x => x.id === s.strategy.delivery).cost) });
+    Object.assign(plan, today, { sales: old?.plan.sales || rev * 12, material: pct((e.online + e.shops) * E.materialCost(s)), delivery: pct(e.online * choice(s, 'delivery').cost) });
   } else for (const k of KEYS) {
     const by = LINES[k].by;
     plan[k] = by === 'year' ? (past ? r(past.sales / 10000) * 10000 : old?.plan.sales || 0) : by === 'share' ? r((past ? margin(-past[k], past.sales) : today[k]) * 2) / 2 : Math.max(0, r((past ? -past[k] / 12 : today[k]) / 1000)) * 1000;

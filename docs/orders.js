@@ -1,5 +1,7 @@
 // When the owner loses patience: each employed manager carries out what they suggested in the meeting, within their own area, and reports back at the next one.
 // They act on closed months like everyone else, so they can be wrong. Works on the state it is given; no page code.
+import * as S from './strategy.js';
+import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as Ads from './ads.js';
@@ -35,7 +37,7 @@ export function mad(s) {
   const keep = { ads: structuredClone(s.plan.ads), total: s.plan.adTotal, make: s.plan.make };
   const said = (who, ...ids) => list.some(x => x.id === who && (x.bad.some(b => ids.includes(b.id)) || x.heard.some(v => ids.some(k => v.id === `${who}-${k}` || v.id.startsWith(`${who}-${k}-`)))));
   // What is left when this month's bills are paid, with what the bank still lends. The CFO wants a month of fixed costs on top
-  const due = () => s.b.payables + (s.taxDue || 0), free = () => s.b.cash + s.plan.loan + Math.max(0, E.loanLimit(s) - s.b.loan - s.plan.loan) - due() - bills(s) - spent;
+  const due = () => E.due(s), free = () => s.b.cash + s.plan.loan + Math.max(0, E.loanLimit(s) - s.b.loan - s.plan.loan) - due() - bills(s) - spent;
   let spent = 0;
   const set = (who, key, to, why, cost = 0) => {
     const k = KEYS[key], from = k.get(s); if (to === undefined || to === from || done.some(x => x.key === key)) return;
@@ -68,15 +70,15 @@ export function mad(s) {
       if (E.buys(s)) notes.push(['production', `The storage holds ${E.fmt(most)} pairs, and next month may need more.`]);
       else {
         const one = E.output(s), full = lines => Math.ceil(Math.min(now, lines * C.line.capacity) / one), n = full(s.lines);
-        if (n > s.workers) set('production', 'workers', n, 'So the lines we have can be used fully.', wage((n - s.workers) * C.worker.wage));
-        else if (s.lines + s.plan.lines < 3 && now > s.lines * C.line.capacity * 1.1) { set('production', 'lines', s.lines + 1, 'The lines we have are full.', C.line.cost + C.line.rent); if (done.some(x => x.key === 'lines')) set('production', 'workers', full(s.lines + 1), 'Somebody has to run the new line.', wage((full(s.lines + 1) - s.workers) * C.worker.wage)); }
+        if (n > s.workers) set('production', 'workers', n, 'So the lines we have can be used fully.', wage((n - s.workers) * Pay.worker(s)));
+        else if (s.lines + s.plan.lines < Adv.MOST_LINES && now > s.lines * C.line.capacity * 1.1) { set('production', 'lines', s.lines + 1, 'The lines we have are full.', C.line.cost + C.line.rent); if (done.some(x => x.key === 'lines')) set('production', 'workers', full(s.lines + 1), 'Somebody has to run the new line.', wage((full(s.lines + 1) - s.workers) * Pay.worker(s))); }
       }
     } else if (out && s.strategy.buffer < 50) set('production', 'buffer', Math.min(50, s.strategy.buffer + 10), 'So we don\u2019t run out again.', r(now * 0.1) * E.materialCost(s));
     else if (idle && !out && !peak) set('production', 'workers', Math.max(1, Math.min(s.workers, Math.ceil(E.expected(s) * 1.1 / E.output(s)))), 'We are paid for hours we don\u2019t use.');
     else if (pile && s.strategy.buffer > 0) set('production', 'buffer', Math.max(0, s.strategy.buffer - 10), 'We have more than enough on the shelves.');
   }
   if (has('sales')) {
-    if (said('sales', 'room') || said('sales', 'lost') && s.retailers > E.retailerRoom(s.reps, true)) set('sales', 'reps', s.plan.reps + 1, 'So somebody visits the shops we have.', wage(C.rep.wage));
+    if (said('sales', 'room') || said('sales', 'lost') && s.retailers > E.retailerRoom(s.reps, true)) set('sales', 'reps', s.plan.reps + 1, 'So somebody visits the shops we have.', wage(Pay.rep(s)));
     else if (said('sales', 'team') && s.plan.reps > 1) set('sales', 'reps', s.plan.reps - 1, 'The team costs more than the shops bring in.');
     if (said('sales', 'late')) set('sales', 'terms', next('terms', s.strategy.terms, -1)?.id, 'We lose less if a shop closes.');
     const near = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality), avg = near.length ? near.reduce((a, v) => a + M.shelf(v), 0) / near.length : 0, step = v => r(v / C.price.step) * C.price.step, dear = said('sales', 'price', 'dear'), cheap = said('sales', 'cheap');
@@ -86,7 +88,7 @@ export function mad(s) {
     }
     if (said('sales', 'model', 'old') && !s.model) set('sales', 'model', true, `Ready in ${C.model.months} months.`, E.modelCost(s));
     if (said('sales', 'sat')) {
-      if (s.strategy.service === 'self' && s.plan.place !== 'home') set('sales', 'service', 'desk', 'Somebody has to answer the customers.', wage(of('service', 'desk').cost));
+      if (s.strategy.service === 'self' && s.plan.place !== 'home') set('sales', 'service', 'desk', 'Somebody has to answer the customers.', wage(S.options(s, 'service').find(x => x.id === 'desk').cost));
       else { const d = next('delivery', s.strategy.delivery); if (d) set('sales', 'delivery', d.id, 'Customers don\u2019t like to wait.', wage(h.online * (d.cost - of('delivery', s.strategy.delivery).cost))); }
     }
   }

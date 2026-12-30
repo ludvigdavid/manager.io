@@ -1,5 +1,6 @@
 // The monthly meeting: what each employed manager says about their own part, and where two of them want different things.
 // Built from the same findings and voices as the rest of the app, so nobody says one thing on Home and another here. Pure functions.
+import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as Ads from './ads.js';
@@ -39,10 +40,10 @@ const STATE = {
 };
 /** Things that went well and that only that manager would notice. */
 const WELL = {
-  production(s, l) { const wages = l.reduce((a, h) => a + h.workers, 0) * C.worker.wage, idle = -l.reduce((a, h) => a + h.pl.idle, 0); return wages && idle < wages * 0.05 ? [['Everyone had work to do', 'Almost none of the production wages went to idle time.']] : []; },
+  production(s, l) { const wages = l.reduce((a, h) => a + h.workers, 0) * Pay.worker(s), idle = -l.reduce((a, h) => a + h.pl.idle, 0); return wages && idle < wages * 0.05 ? [['Everyone had work to do', 'Almost none of the production wages went to idle time.']] : []; },
   sales(s, l) { const before = s.history[s.history.length - l.length - 1]?.shops, won = before === undefined ? 0 : r(s.retailers - before); return won >= 2 ? [['More shops sell our shoes', `${won} more than ${l.length > 1 ? `${l.length} months ago` : 'the month before'}.`]] : []; },
   marketing(s) { const b = Adv.adBudget(s); return b?.act === 'keep' ? [['The ad budget is about right', b.why]] : []; },
-  cfo(s) { const bills = I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0), n = s.b.cash / Math.max(1, bills); return n >= 4 && s.b.payables + s.taxDue < s.b.cash * 0.5 ? [['We have a good buffer', `The account covers ${n.toFixed(1)} months of fixed costs.`]] : []; },
+  cfo(s) { const bills = I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0), n = s.b.cash / Math.max(1, bills); return n >= 4 && E.due(s) < s.b.cash * 0.5 ? [['We have a good buffer', `The account covers ${n.toFixed(1)} months of fixed costs.`]] : []; },
 };
 
 /** The agenda, one point for each employed manager. n is how many closed months it covers. */
