@@ -181,7 +181,7 @@ export const has = (s, id) => !!s?.managers?.[id];
 /** Pairs each person makes in a month. */
 /** How far each krona of ads goes. A marketing manager gets more out of it. */
 export const adPower = s => (has(s, 'marketing') ? 1 + (manager('marketing').power - 1) * P.skill(s, 'marketing') : 1) / Pay.prices(s) / (s.wide || 1);
-export const output = s => r((C.worker.output + (has(s, 'production') ? manager('production').output * P.skill(s, 'production') : 0)) * Pay.effort(s));
+export const output = s => r((C.worker.output + (has(s, 'production') ? manager('production').output * P.skill(s, 'production') : 0)) * (s ? quality(s).speed : 1) * Pay.effort(s));
 /** The orders a manager counts on this month: last month's, moved to this month's usual season and to what the indicators say. In a company's first year it is the season of the trade. */
 export const expected = (s, m = s.month) => {
   const h = s.history[s.history.length - 1]; return h ? atHome(s, h, m) + Mk.expected(s, m) : 0;
@@ -203,7 +203,12 @@ export const managerCost = (s, on = s.managers) => C.managers.reduce((a, x) => a
 export const equity = s => s.b.capital + s.b.retained;
 export const labour = s => buys(s) ? 0 : r(Pay.worker(s) / output(s));
 /** What a pair costs before staff time: the material, or the supplier's price for a finished pair. */
-export const pairPrice = (s, q) => { const m = has(s, 'production') ? role(s, 'production') : {}; return r((buys(s) ? q.buy * (1 - (m.saving || 0) * P.skill(s, 'production')) : q.material * (1 - (m.waste || 0) * P.skill(s, 'production'))) * s.materials.factor * Y.goods(s) * Pay.prices(s)); };
+/** Large orders are cheaper per pair. The supplier looks at the pairs a month over the last half year, after the first six hundred. */
+export const volume = s => { const l = s.history.slice(-6); return l.length < 3 ? 0 : l.reduce((a, h) => a + h.made, 0) / l.length; };
+export const bulkCut = (s, q = quality(s), v = volume(s)) => q.bulk * (1 - Math.exp(-Math.max(0, v - C.volume.from) / C.volume.wide));
+/** Profit before tax as a share of sales over the last year, as in the yearly accounts everyone can read. */
+const earned = s => { const l = s.history.slice(-12), rev = l.reduce((a, h) => a + h.pl.revenue, 0); return rev ? l.reduce((a, h) => a + h.pl.pretax, 0) / rev * 100 : 0; };
+export const pairPrice = (s, q) => { const m = has(s, 'production') ? role(s, 'production') : {}; return r((buys(s) ? q.buy * (1 - (m.saving || 0) * P.skill(s, 'production')) : q.material * (1 - (m.waste || 0) * P.skill(s, 'production'))) * s.materials.factor * Y.goods(s) * Pay.prices(s) * (1 - bulkCut(s, q))); };
 export const materialCost = s => pairPrice(s, quality(s));
 export const unitCost = s => materialCost(s) + labour(s);
 export const shelfPrice = s => r(s.plan.price * (1 - promo(s).cut));
@@ -244,13 +249,17 @@ export function valuation(s) {
 }
 
 /** Demand for the coming month before any random variation. alone leaves out what the competitors take. */
+/** What customers go by. A new company has no reputation, and that is not the same as a bad one: at first they judge by the shoe, the price and the pictures. Within a little more than a year the opinions decide. */
+export const standing = s => (s.abroad ? s.brand : Math.max(s.brand, (26 + 0.36 * quality(s).target) * Math.min(1, Math.max(0, 1.25 - s.month / 14))));
+/** The first opinions weigh more than those that come when many have one already. */
+const learns = s => 0.07 + 0.09 * Math.max(0, 1 - s.month / 12);
 export function demand(s, alone = false) {
   const q = quality(s), p = promo(s), L = LEVELS[s.level];
   const others = alone ? 1 : M.pressure(s).factor, trend = s.market.factor * s.fresh, year = s.seasons || C.season, taste = s.taste?.[q.id] || 1, mood = year[s.month % 12] * trend * taste * Y.lift(s, q.id), strict = Y.strict(s);
   const month = mood * L.demand * (s.scale || 1) * q.reach * others, order = year[(s.month + 1) % 12] * trend * taste * Y.shopLift(s, q.id) * L.demand * (s.scale || 1) * q.reach * others; // shops order for the month after
-  const worth = q.ref * Pay.prices(s) * (s.dear || 1) * (0.86 + s.brand / 360);
+  const worth = q.ref * Pay.prices(s) * (s.dear || 1) * (0.86 + standing(s) / 360);
   const aware = clamp(s.awareness + Ads.lift(s.plan.ads, 'aware', adPower(s)) * (1 - s.awareness / 100), 0, 100);
-  const feel = 0.45 + s.brand / 95, dear = shelfPrice(s) / worth - 1;
+  const feel = 0.45 + standing(s) / 95, dear = shelfPrice(s) / worth - 1;
   // New customers have to know the brand. Those who come back care less about the price and about what others do
   const appeal = feel * month * p.lift * Math.exp(-2.5 * strict * dear), organic = r(760 * C.customers.fresh * C.ads.organic * Math.pow(aware / 50, 0.9) * appeal);
   // A click becomes an order more often when the price feels fair, people speak well of you and the season is right
@@ -502,11 +511,11 @@ export function step(old, { noise = true } = {}) {
   // 9. Market reactions
   const q = quality(s), p = promo(s);
   const fair = fairness(s, d);
-  s.brand = clamp(s.brand + (q.target + fair - s.brand) * 0.07 + Ads.lift(plan.ads, 'brand', adPower(s)) * (1 - s.brand / 110) + p.brand - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 5, 100);
+  s.brand = clamp(s.brand + (q.target + fair - s.brand) * learns(s) + Ads.lift(plan.ads, 'brand', adPower(s)) * (1 - s.brand / 110) + p.brand - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 0, 100);
   const parts = S.satisfactionParts(s, fair, missed / Math.max(1, sold + missed));
   s.sat = clamp(s.sat + (S.satisfactionPull(s, fair, missed / Math.max(1, sold + missed)) - s.sat) * 0.25, 0, 100);
-  if (bulk) { const short = 1 - bulkSold / bulk.units; if (short > 0) { if (bulk.whole) s.brand = clamp(s.brand - 4 * short, 5, 100); notes.push(`The department store got ${fmt(bulkSold)} of the ${fmt(bulk.units)} pairs it ordered`); } }
-  s.brand = clamp(s.brand + (s.sat - 60) * 0.02, 5, 100);
+  if (bulk) { const short = 1 - bulkSold / bulk.units; if (short > 0) { if (bulk.whole) s.brand = clamp(s.brand - 4 * short, 0, 100); notes.push(`The department store got ${fmt(bulkSold)} of the ${fmt(bulk.units)} pairs it ordered`); } }
+  s.brand = clamp(s.brand + (s.sat - 60) * 0.02, 0, 100);
   const crowd = K.pass(s.customers, { fresh: online - again, again, refused: wantAgain - again, sat: s.sat }), had = K.size(s.customers);
   s.customers = crowd.base;
   s.awareness = clamp(d.aware * 0.85, 5, 100);
@@ -524,7 +533,7 @@ export function step(old, { noise = true } = {}) {
   const share = made / Math.max(1, can);
   s.history.push({ ...(count ? { count } : {}), ...(taken ? { taken } : {}),
     m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made: made + lot, missed, units: s.units, use: share, can: can + lot, climate: r(Y.lift(old, plan.quality) * Math.exp(2.5 * (1 - Y.strict(old)) * (shelfPrice(old) / d.worth - 1)) * 1000) / 1000, shops: s.retailers,
-    place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
+    place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), stand: r(standing(s)), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
     fair: r(fair * 10) / 10, parts, promo: plan.promo, quality: plan.quality, fresh: was,
     ...(gone.length ? { abroad: gone } : {}), shelf: shelfPrice(old), ads: Ads.share(d.paid, d.fresh, online - again), adsWant: Ads.share(d.paid, d.fresh, want.online - wantAgain).reduce((a, x) => a + x.orders, 0),
   });
@@ -540,7 +549,7 @@ export function step(old, { noise = true } = {}) {
   }
   if (noise && s.month % 12 === 11) s.reviews.push(B.review(s, s.month));
   if (noise) {
-    M.play(s.rivals, s, { month: s.month, mood, pull, price: shelfPrice(old), quality: plan.quality, ads: Ads.total(plan.ads) });
+    M.play(s.rivals, s, { month: s.month, mood, pull, price: shelfPrice(old), quality: plan.quality, ads: Ads.total(plan.ads), want: online + wholesale + missed, margin: earned(s), served: S.choice(s, 'delivery').sat + St.serving(s).sat });
     const rev = s.rivals.list.map(v => { const x = v.hist[v.hist.length - 1]; return x?.m === s.month ? x.rev : 0; }), mine = pl.online + pl.wholesale;
     s.history[s.history.length - 1].market = { all: rev.reduce((a, x) => a + x, mine), rank: 1 + rev.filter(x => x > mine).length, factor: push.factor, parts: push.parts };
   }

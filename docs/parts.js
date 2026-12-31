@@ -17,6 +17,7 @@ const I = {
   percent: '<path d="M18 6 6 18"/><circle cx="7.500" cy="7.500" r="2.500"/><circle cx="16.500" cy="16.500" r="2.500"/>',
   store: '<path d="M4.500 10.500V20h15v-9.500M3.500 8 5.500 4h13l2 4c0 1.500-1.200 2.500-2.800 2.500S14.900 9.500 14.900 8c0 1.500-1.300 2.500-2.900 2.500S9.100 9.500 9.100 8c0 1.500-1.200 2.500-2.800 2.500S3.500 9.500 3.500 8zM10 20v-5h4v5"/>',
   bank: '<path d="M4 9.500 12 4l8 5.500zM6 10v7M10 10v7M14 10v7M18 10v7M4 20h16"/>',
+  copy: '<path d="M8.500 8.500h11v11h-11zM15.500 8.500v-4h-11v11h4"/>',
   star: '<path d="m12 4 2.400 5 5.500.700-4 3.800 1 5.500-4.900-2.700L7.100 19l1-5.500-4-3.800 5.500-.700z"/>',
   bag: '<path d="M5.500 8h13l1 12h-15zM9 10.500V7a3 3 0 0 1 6 0v3.500"/>',
   gauge: '<path d="M4.500 17.500a8.500 8.500 0 1 1 15 0M12 14l3.500-4.500"/><circle cx="12" cy="14.500" r="1.200"/>',
@@ -39,8 +40,8 @@ export const seg = (id, opts, now, label) => `<div class="seg" role="group" aria
 
 /** Draws one series into el. Bars for amounts per month, a line for levels. onPick gets an index, or null when the finger leaves. */
 /** Cost curves over volume, with today's point on the first one. list: [{ name, of, c, dash }]. Reads out the volume under the finger. */
-export function curves(el, { list, from, to, at, top, label, onPick }) {
-  const W = el.clientWidth || 320, H = 190, right = 46, base = H - 22, n = 48, xs = [...Array(n + 1)].map((_, i) => from + (to - from) * i / n);
+export function curves(el, { list, from, to, at, top, label, onPick, right = 46 }) {
+  const W = el.clientWidth || 320, H = 190, base = H - 22, n = 48, xs = [...Array(n + 1)].map((_, i) => from + (to - from) * i / n);
   const x = q => 4 + (q - from) / (to - from) * (W - right - 8), y = v => 8 + (1 - Math.min(v, top) / top) * (base - 8);
   const ends = list.map((l, i) => ({ i, y: y(l.of(to)) + 4 })).sort((a, b) => a.y - b.y); ends.forEach((e, i) => { if (i && e.y < ends[i - 1].y + 15) e.y = ends[i - 1].y + 15; });
   for (let i = ends.length - 1, most = base; i >= 0; i--, most -= 15) ends[i].y = Math.min(ends[i].y, most);

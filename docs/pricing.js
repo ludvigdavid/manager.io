@@ -39,17 +39,18 @@ export function elasticity(s) {
 }
 // What anyone in the trade knows about shoes: demand usually falls a bit more than twice as much as the price rises. It weighs about as much as one price change of 9%, so one odd month doesn't decide.
 const TRADE = 2.3, KNOWN = 0.008;
-const LONG = 1.2, FAIR = -2, BAND = 0.06; // how much more elastic demand is over the years, the price feel where customers have had enough, and a difference too small to act on
+const LONG = 1.25, COPIED = 1.5, FAIR = -2, BAND = 0.06; // how much more elastic demand is over the years, the price feel where customers have had enough, and a difference too small to act on
 const near = s => { const l = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality); return l.length ? sum(l, v => M.shelf(v)) / l.length : null; };
 
 /** What the sales manager thinks about the price. act: none, few, wait, unclear, try, keep, raise, lower. to is the price they would set. Null until something is sold. */
+const copied = s => s.rivals.list.some(v => v.copy && !v.closed && v.copy.quality === s.plan.quality); // there is a shoe like ours to choose instead
 export function advice(s) {
   const c = costs(s), h = s.history[s.history.length - 1]; if (!c) return null;
   const el = elasticity(s), bold = P.style(s, 'sales'), most = 0.08 + 0.04 * bold, avg = near(s), off = avg ? h.price / avg - 1 : 0, changed = s.plan.price !== h.price || s.plan.quality !== h.quality;
   const place = c.price < c.avc ? 'under' : c.price < c.atc ? 'between' : 'over', full = E.expected(s) > (E.buys(s) ? E.storage(s) : E.makes(s)) * 0.97, short = c.missed > 0.08;
   // Demand that falls by the same share for each krona: what the next pair adds is the price less price / elasticity
   // Customers need time to leave or come back, so over the years demand is more elastic than the first months show
-  const e = el?.clear ? el.e * LONG : null, mr = e ? c.price * (1 - 1 / e) : null, up = e ? c.avc + c.price / e : null, wage = c.use > 0.5 && !E.buys(s) ? E.labour(s) + r((C.line.rent + C.line.cost / C.line.life) / C.line.capacity) : 0, down = e ? up + wage : null;
+  const e = el?.clear ? el.e * (copied(s) ? COPIED : LONG) : null, mr = e ? c.price * (1 - 1 / e) : null, up = e ? c.avc + c.price / e : null, wage = c.use > 0.5 && !E.buys(s) ? E.labour(s) + r((C.line.rent + C.line.cost / C.line.life) / C.line.capacity) : 0, down = e ? up + wage : null;
   // When most of the staff's time is used, more pairs for good take more people, and then their wages are a marginal cost as well
   const gap = !e ? 0 : up > c.price ? up / c.price - 1 : Math.min(0, down / c.price - 1), mc = c.avc + (!e || up <= c.price ? wage : 0), best = e ? c.price * (1 + gap) : null, tired = h.fair < FAIR;
   const x = { c, el, place, short, full, mr, mc, wage: mc > c.avc ? wage : 0, best, gap, avg, off, by: null };
@@ -60,7 +61,10 @@ export function advice(s) {
   if (c.months < 3) return out('wait', 'months');
   if (c.q < 15) return out('few', 'few');
   if (el && el.last.months < 3) return out('wait', 'months');
-  if (!el) return out('try', off > 0.25 || h.fair < 2 * FAIR && off > 0 ? 'down' : 'up', (off > 0.25 || h.fair < 2 * FAIR && off > 0 ? -1 : 1) * (0.06 + 0.02 * bold));
+  if (!el && (off > 0.25 || h.fair < 2 * FAIR && off > 0)) { // competitors follow a lower price, so trying downwards seldom pays for itself
+    const cut = 0.06 + 0.02 * bold, left = (c.price - c.avc - wage) / c.price; return { ...out('keep', 'usual'), need: left > cut ? cut / (left - cut) : null, cut };
+  }
+  if (!el) return out('try', 'up', 0.06 + 0.02 * bold);
   if (!el.clear) return out('unclear', 'unclear');
   if (gap > BAND && tired) return out('keep', 'fair');
   if (gap > BAND) return out('raise', el.e < 1 ? 'inelastic' : 'margin', Math.min(most, gap * 0.6));
@@ -80,12 +84,12 @@ export function words(s, x) {
     under: [`Raise the price to about ${kr(x.to)}`, `A pair brings in ${kr(c.price)} and costs ${kr(c.avc)} in goods and delivery. The price is under the average variable cost, so every pair we sell makes the loss larger. If the price can\u2019t go up, it is better not to sell.${wait}`],
     short: [`Raise the price to about ${kr(x.to)}`, `We turned away ${pc(c.missed)} of the orders and there is no room for more pairs now. A higher price loses only customers we can\u2019t serve anyway.${wait}`],
     up: [`Try ${kr(x.to)} for three months`, `${never}, so I don\u2019t know how sensitive customers are.${x.avg ? ` Similar shoes cost ${kr(x.avg)} on average.` : ''} A small change gives us a price elasticity to go by.${wait}`],
-    down: [`Try ${kr(x.to)} for three months`, `${never}, so I don\u2019t know how sensitive customers are. ${x.off > 0.1 ? `We are ${pc(x.off)} dearer than similar shoes` : 'Many already find us dear for our reputation'}, so I would try downwards. It gives us a price elasticity to go by.${wait}`],
     unclear: ['The last price change says too little', 'Orders didn\u2019t follow the price, so something else mattered more. I would leave the price until it is time for a clear change.'],
     inelastic: [`Raise the price to about ${kr(x.to)}`, `Demand is inelastic, about ${e1(x.el?.e || 0)}. We lose a smaller share of the orders than we gain on the price, and we have fewer pairs to pay for.${one}${wait}`],
     margin: [`Raise the price to about ${kr(x.to)}`, `${num} The last pairs cost more than they bring, so we earn more by selling somewhat fewer at a higher price.${one}${wait}`],
     volume: [`Lower the price to about ${kr(x.to)}`, `${num} So more pairs at a lower price add to the profit, and we have room for them: we use ${pc(Math.min(1, c.use))} of what we can handle.${one}${wait}`],
     full: ['Keep the price until there is room', `${num} A lower price would pay off, but we can\u2019t handle more pairs now.`],
+    usual: ['Keep the price', `We are ${pc(x.off)} dearer than similar shoes. ${x.need ? `But with ${pc(x.cut)} off we would have to sell ${pc(x.need)} more pairs to earn the same, and the competitors would soon follow us down.` : 'But at a lower price a pair would leave next to nothing.'}`],
     fair: ['Keep the price', `On paper a higher price would pay off. But customers already find the shoes dear for our reputation, and they remember it next time.`],
     best: ['Keep the price', `${num} They are close to each other, and that is where the profit is largest.`],
   }[x.by];

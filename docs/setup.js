@@ -36,7 +36,7 @@ export function apply(s, setup = {}) {
   s.vision = v?.id || null; s.setup = { position: pos.id, sales: way.id, money: money.id };
   const go = setup.start, shops = way.id !== 'online'; // go: the player's own first budget
   Object.assign(s.plan, { quality: pos.quality, price: pos.price, ads: Ads.fromList(way.channels), workers, reps: way.reps });
-  Object.assign(s, { workers, reps: way.reps, retailers: way.retailers, awareness: way.awareness, brand: pos.brand });
+  Object.assign(s, { workers, reps: way.reps, retailers: way.retailers, awareness: way.awareness, brand: 0 });
   s.strategy = { ...S.START, delivery: pos.delivery, terms: way.terms, ...(v?.strategy || {}) };
   const b = s.b; b.loan = money.loan; b.cash += money.cash;
   b.capital = b.cash + b.equipment - b.loan;
@@ -53,7 +53,7 @@ export function apply(s, setup = {}) {
 function fromHome(s, setup, pos, v) {
   s.vision = v?.id || null; s.setup = { place: 'home', position: pos.id, sales: 'online', money: 'own', ...(setup.start && { start: structuredClone(setup.start) }) };
   s.place = 'home'; Object.assign(s.plan, { place: 'home', quality: pos.quality, price: setup.start?.price ?? pos.price, ads: { own: 1 }, workers: 0, reps: 0 });
-  Object.assign(s, { workers: 0, reps: 0, retailers: 0, lines: 0, lineAssets: [], awareness: C.home.awareness, brand: pos.brand + C.home.brand });
+  Object.assign(s, { workers: 0, reps: 0, retailers: 0, lines: 0, lineAssets: [], awareness: C.home.awareness, brand: 0 });
   s.strategy = { ...S.START, delivery: pos.delivery, ...(v?.strategy || {}), service: 'self' };
   Object.assign(s.b, { cash: C.home.cash[s.level], equipment: 0, loan: 0 }); s.b.capital = s.b.cash;
 }
@@ -65,6 +65,9 @@ export function calc(s, online, shops) {
   return { online, shops, pairs, fixed, material, ship, full, cover, lowest: pairs ? Math.ceil(cover / full) : null };
 }
 /** What one average month gives at a price, and how many pairs it takes to cover the costs with the same mix. */
+/** The price a pair needs. kind margin: v percent of sales is left as profit before tax. kind unit: each pair contributes v kronor on average after its variable costs.
+    Null when no price is enough. Shops pay their share of the price, so it is spread over both kinds of sale. */
+export function priceFor(x, kind, v) { if (!x.pairs) return null; const variable = x.cover - x.fixed, need = kind === 'unit' ? variable + v * x.pairs : v < 100 ? x.cover / (1 - v / 100) : null; return need === null ? null : Math.ceil(need / x.full - 1e-9); }
 export function at(x, price) {
   const revenue = x.online * price + x.shops * Math.round(price * C.wholesaleShare), left = x.pairs ? (revenue - x.pairs * x.material - x.online * x.ship) / x.pairs : 0;
   return { revenue, left, profit: Math.round(left * x.pairs - x.fixed), even: left > 0 ? Math.ceil(x.fixed / left - 1e-9) : null };

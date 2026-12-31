@@ -9,9 +9,9 @@ export const COMPANY = {
   price: { min: 300, max: 2500, step: 10, start: 990, months: 6 },
   wholesaleShare: 0.65, // what a retailer pays, as a share of the online price
   qualities: [
-    { id: 'basic', name: 'Basic', note: 'Synthetic upper, simple sole', material: 150, buy: 390, ref: 790, target: 38, reach: 1.6 },
-    { id: 'standard', name: 'Standard', note: 'Leather mix, cushioned sole', material: 245, buy: 520, ref: 1000, target: 56, reach: 1 },
-    { id: 'premium', name: 'Premium', note: 'Full leather, made to be resoled', material: 370, buy: 700, ref: 1340, target: 80, reach: 0.5 },
+    { id: 'basic', name: 'Basic', note: 'Synthetic upper, simple sole', material: 150, buy: 390, ref: 790, target: 38, reach: 1.6, speed: 1.25, bulk: 0.25 },
+    { id: 'standard', name: 'Standard', note: 'Leather mix, cushioned sole', material: 245, buy: 520, ref: 1000, target: 56, reach: 1, speed: 1, bulk: 0.2 },
+    { id: 'premium', name: 'Premium', note: 'Full leather, made to be resoled', material: 370, buy: 700, ref: 1340, target: 80, reach: 0.5, speed: 0.85, bulk: 0.08 },
   ],
   // small: only for a company without its own production, when the owner does most of it
   channels: [
@@ -59,6 +59,8 @@ export const COMPANY = {
   move: { store: 20000, depot: 60000 }, // to a warehouse, once
   collection: 30000, // a new model picked from the supplier's collection, instead of model.cost
   home: { cash: { easy: 80000, normal: 40000, hard: 25000 }, awareness: 3, brand: -7 }, // the start from home
+  // Pairs a month from which the supplier gives a discount, and how fast it grows. How large it can be (bulk) and how fast a pair is made (speed) depend on the shoe
+  volume: { from: 600, wide: 3000 },
   line: { cost: 450000, capacity: 800, seats: 4, rent: 15000, life: 60 },
   hall: { lines: 10, rent: 40000, admin: 25000, once: 250000, most: 6 }, // a factory has room for ten lines. The next ones take another building
   worker: { wage: 40000, output: 250, name: 'production staff' },

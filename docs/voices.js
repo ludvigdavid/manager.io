@@ -18,6 +18,7 @@ import * as Cash from './cash.js';
 import { why as ranOut } from './planning.js';
 import * as Mk from './markets.js';
 import * as De from './deals.js';
+import * as W from './watch.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pairs = n => `${E.fmt(n)} pairs`, name = m => E.monthName(m);
 
@@ -42,7 +43,7 @@ const SAY = {
     else if (s.retailers > room * 1.08 && s.retailers >= 3) add('sales', 'room', s.retailers / Math.max(1, room), 'The team can\u2019t look after all the shops', `We have ${r(s.retailers)} shops and time for about ${room}. Without a visit they stop ordering.`, ['edit', 'reps']);
     if (s.b.receivables > 50000 && (y.id === 'weak' || y.id === 'falling' && s.eco.hist[s.eco.hist.length - 1].fails > 12) && s.strategy.terms !== 'now') add('sales', 'late', y.id === 'weak' ? 0.6 : 0.3, 'I worry about the shops\u2019 ability to pay', `Shops owe us ${kr(s.b.receivables)}, and ${s.eco.hist[s.eco.hist.length - 1].fails} of 1,000 shops in the country closed last month. Shorter payment terms mean fewer orders but less to lose.`, ['edit', 'terms']);
     const near = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality), avg = near.length ? near.reduce((a, v) => a + M.shelf(v), 0) / near.length : 0, off = avg ? E.shelfPrice(s) / avg - 1 : 0;
-    const pr = Price.advice(s), set = !E.locked(s) && Price.wants(s, pr), known = pr?.el?.clear; // the manager's own sums come before a look at the competitors
+    const pr = Price.advice(s), set = !E.locked(s) && Price.wants(s, pr), known = pr?.el?.clear || pr?.by === 'usual'; // the manager's own sums come before a look at the competitors
     if (set && (set.act !== 'try' || s.history.length >= 6)) { const w = Price.words(s, set); add('sales', `price-${set.act}`, set.by === 'under' ? 1 : set.by === 'short' ? 0.5 : set.act === 'try' ? 0.25 : 0.3 + Math.min(0.4, Math.abs(set.gap)), w.title, w.why, ['detail', 'pricing']); }
     else if (!known && off > 0.2 && h.fair < 0) add('sales', 'dear', off, `We are ${r(off * 100)}% dearer than the others`, `Similar shoes cost ${kr(avg)} on average, and ours ${kr(E.shelfPrice(s))}. Our reputation doesn\u2019t carry that difference.`, ['edit', 'price']);
     else if (!known && off < -0.2 && h.missed > h.want * 0.05) add('sales', 'cheap', -off, `We are ${r(-off * 100)}% cheaper than the others`, `Similar shoes cost ${kr(avg)} on average, and ours ${kr(E.shelfPrice(s))}, and we still can\u2019t deliver all the orders. Demand is higher than supply.`, ['edit', 'price']);
@@ -50,6 +51,7 @@ const SAY = {
     if (s.sat < s.want.satisfaction - 10) add('sales', 'sat', (s.want.satisfaction - s.sat) / 40, 'Too many customers are unhappy', `Satisfaction is ${r(s.sat)}, and your target is ${s.want.satisfaction}. ${s.strategy.service === 'self' ? 'Nobody answers their questions.' : 'They leave without saying so.'}`, s.strategy.service === 'self' ? ['edit', 'service'] : ['edit', 'delivery']);
   },
   marketing(s, add) {
+    { const x = W.voice(s); if (x) add('marketing', x.id, x.level, x.title, x.text, ['watch', x.answer || '']); }
     for (const mk of Mk.open(s)) { const a = Mk.adView(s, mk); if (a) add('abroad', `far-${mk.id}-${a.act}`, a.act === 'lower' ? 0.45 : 0.35, a.title, a.why, ['country', mk.id]); }
     const b = Adv.adBudget(s), view = ['detail', 'adtips']; if (b && b.to !== Ads.total(s.plan.ads) && Math.abs(b.to - b.was) >= 5000) add('marketing', 'budget-' + b.act, { stop: 1, empty: 0.7 }[b.act] || 0.4, b.title, b.why, view);
     for (const x of Ads.advice(s, kr, name)) if (['cpc', 'dear', 'promo', 'known'].includes(x.id)) add('marketing', x.id, 0.3, x.t, x.sub, x.id === 'promo' ? ['edit', 'promo'] : view);

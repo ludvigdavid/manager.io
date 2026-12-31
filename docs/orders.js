@@ -12,6 +12,7 @@ import * as Adv from './advice.js';
 import * as Cap from './capital.js';
 import * as I from './insights.js';
 import * as M from './rivals.js';
+import * as W from './watch.js';
 import * as Ceo from './ceo.js';
 import * as Price from './pricing.js';
 import * as Meet from './meeting.js';
@@ -163,7 +164,7 @@ function act(s, only, under = null, no = {}) {
     if (said('sales', 'room') || said('sales', 'lost') && s.retailers > E.retailerRoom(s.reps, true)) set('sales', 'reps', s.plan.reps + 1, 'So somebody visits the shops we have.', wage(Pay.rep(s)));
     else if (said('sales', 'team') && s.plan.reps > 1) set('sales', 'reps', s.plan.reps - 1, 'The team costs more than the shops bring in.');
     if (said('sales', 'late')) { if (s.strategy.terms === '60') set('sales', 'terms', '30', 'We lose less if a shop closes.'); else notes.push(['sales', 'I worry about the shops, but without credit they would buy a lot less. I keep the terms.']); }
-    const near = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality), avg = near.length ? near.reduce((a, v) => a + M.shelf(v), 0) / near.length : 0, step = v => r(v / C.price.step) * C.price.step, view = Price.advice(s), own = Price.wants(s, view), rest = own || view?.el?.clear, dear = !rest && said('sales', 'price', 'dear'), cheap = !rest && said('sales', 'cheap');
+    const near = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality), avg = near.length ? near.reduce((a, v) => a + M.shelf(v), 0) / near.length : 0, step = v => r(v / C.price.step) * C.price.step, view = Price.advice(s), own = Price.wants(s, view), rest = own || view?.el?.clear || view?.by === 'usual', dear = !rest && said('sales', 'price', 'dear'), cheap = !rest && said('sales', 'cheap');
     if (own) {
       if (own.locked) notes.push(['sales', `I would change the price, but the price list holds until ${E.monthName(s.held.until)}.`]);
       else set('sales', 'price', own.to, WHY[own.by]);
@@ -180,6 +181,7 @@ function act(s, only, under = null, no = {}) {
     }
   }
   if (has('marketing')) {
+    { const x = W.voice(s); if (x?.answer === 'model' && !s.model && !said('sales', 'model', 'old')) set('marketing', 'model', true, `${x.title}. Ready in ${C.model.months} months.`, E.modelCost(s)); else if (x?.answer === 'service') set('marketing', 'service', 'desk', `${x.title}, and it answers its customers.`, wage(S.options(s, 'service').find(y => y.id === 'desk').cost)); }
     const b = Adv.adBudget(s), was = Ads.total(s.plan.ads);
     if (b && b.act !== 'none' && b.to !== was) set('marketing', 'ads', b.to, b.to > was ? 'The ads pay for themselves, so there is more to win.' : 'The last kronor gave too little back.', b.to > was ? wage(b.to - was) : 0);
     for (const mk of Mk.open(s)) { const a = Mk.adView(s, mk); if (a && s.plan.exit !== mk.id) set('marketing', 'ads_' + mk.id, a.to, a.why, a.to > a.from ? wage(a.to - a.from) : 0); }

@@ -71,13 +71,42 @@ const GROWN = 1.15;
 const PUSH = 0.34;
 const squeeze = (sum, normal) => clamp(1 - PUSH * (sum / normal - 1), 0.75, 1.2);
 
+/* ---------- Copying ---------- */
+/* A company that earns well and is seen by many gets imitators. Its yearly accounts are public, so the others see both sales and margin. heat (0 to 1) is how tempting it
+   looks, and it follows a year or so after. A rival with money then brings out a pair of its own like the player's, a little cheaper, and gets better at it month by month.
+   A new model makes the copies look old, a strong reputation protects, and another kind of shoe leaves them behind. Thin margins tempt nobody. */
+const KEEN = { midtown: 1, neon: 0.8, holm: 0.45, pocket: 0.6 }, keen = v => KEEN[info[v.id].like || v.id] || 0.6;
+// Cheap shoes are hard to live on for somebody who can't make as many, so a copy of a premium shoe takes the most
+const POWER = { basic: 0.1, standard: 0.09, premium: 0.155 }, WORST = 0.42;
+const kind = q => C.qualities.find(x => x.id === q);
+/** The share of the player's orders that one rival's copy takes. */
+export const taken = (s, v) => { const c = v.copy; if (!c || v.closed) return 0; return c.k * POWER[c.quality] * (0.6 + v.brand / 140) * (c.quality === s.plan.quality ? 1 : 0.35) * clamp(Math.exp(-2 * (c.price / Math.max(1, s.plan.price) - 0.93)), 0.4, 1.5) * clamp(2.35 - 1.5 * s.fresh, 0.5, 1.15) * clamp(1.45 - s.brand / 150, 0.75, 1.3); };
+/** How many offer quick delivery and a service desk like the player's. What was special becomes what customers expect. */
+export const matched = s => (s.rivals ? s.rivals.list.filter(v => v.serves && !v.closed).length : 0);
+function tempt(m, s, you) {
+  const h = m.heat ||= { quality: you.quality, v: 0 }; if (h.quality !== you.quality) { h.quality = you.quality; h.v *= 0.3; }
+  h.v += (clamp((you.pull - 0.9) / 3.2, 0, 1) * clamp(((you.margin ?? 8) - 3) / 17, 0, 1) - h.v) * 0.07;
+}
+function imitate(m, v, s, you, month, say) {
+  const h = m.heat, k = keen(v), q = kind(you.quality), c = v.copy, floor = (q.buy + 65) * lvl(v) * dear(v) * 1.12;
+  if (c) {
+    const alive = h.v > 0.12 && c.quality === you.quality; c.k = clamp(c.k + (alive ? 0.07 : -0.12), 0, 1); c.left = alive ? 0 : c.left + 1;
+    if (c.k <= 0) { say('x', 'Stopped selling its copy of your shoe'); v.copy = null; v.rest = month + 8; return; }
+    if (alive && month >= c.hold) { const p = r(Math.max(floor, you.price * (0.95 - 0.05 * k)) / 10) * 10; if (Math.abs(p - c.price) >= 20) { say('tag', `${p < c.price ? 'Lowered' : 'Raised'} the price of its copy of your shoe from ${E.fmt(c.price)} to ${kr(p)}`); c.price = p; } c.hold = month + C.price.months; }
+  } else if (h.v > 0.62 - 0.4 * k && v.b.cash > 600000 && month >= (v.rest || 0) && rnd(m) < 0.16 * k + 0.02) {
+    const price = r(Math.max(floor, you.price * (0.95 - 0.05 * k)) / 10) * 10; v.b.cash -= 250000;
+    v.copy = { quality: you.quality, price, k: 0.12, m: month, hold: month + C.price.months, left: 0 }; say('copy', `Brought out a ${q.name.toLowerCase()} shoe much like yours for ${kr(price)}`);
+  }
+  if (!v.serves && you.served >= 24 && h.v > 0.75 - 0.35 * k && v.b.cash > 700000 && rnd(m) < 0.09) { v.serves = true; say('truck', 'Offers quick delivery and a service desk, like you'); }
+}
 /** The rivals' effect on the player's demand, and how much each one adds (negative) or gives (positive), in percent. */
 export function pressure(s) {
   if (!s.rivals) return { factor: 1, parts: [] };
   const q = s.plan.quality, rows = s.rivals.list.map(v => { const w = overlap(q, v.quality), o = own(v); return { id: v.id, now: w * rate(o.online, o.shops), base: overlap(q, info[v.id].quality) * usualPull(v) * GROWN }; });
   const normal = rows.reduce((a, x) => a + x.base, 0), factor = squeeze(rows.reduce((a, x) => a + x.now, 0), normal);
+  const copies = s.rivals.list.map(v => taken(s, v)), sum = copies.reduce((a, x) => a + x, 0), lost = Math.min(WORST, sum);
   const raw = rows.map(x => -(x.now - x.base) / normal * PUSH * 100), all = raw.reduce((a, x) => a + x, 0), scale = Math.abs(all) > 0.01 ? (factor - 1) * 100 / all : 1;
-  return { factor, parts: rows.map((x, i) => ({ id: x.id, effect: raw[i] * clamp(scale, 0, 1) })) };
+  return { factor: factor * (1 - lost), parts: rows.map((x, i) => ({ id: x.id, effect: raw[i] * clamp(scale, 0, 1) - (sum ? copies[i] / sum * lost * factor * 100 : 0), copy: sum ? copies[i] / sum * lost * factor * 100 : 0 })) };
 }
 /** The player's strength as the rivals feel it. */
 const playerPull = s => { const d = E.demand(s, true); const q = s.plan.quality, year = s.seasons || C.season; return (d.online / year[s.month % 12] / Y.lift(s, q) + d.wholesale / year[(s.month + 1) % 12] / Y.shopLift(s, q)) / (s.market.factor * E.LEVELS[s.level].demand * NORMAL); };
@@ -89,6 +118,7 @@ export function play(m, s, you) {
   const month = you.month, year = s.seasons || C.season, season = year[month % 12] * you.mood * 0.92;
   // The trade's new prices from February. Everyone raises theirs a little in the same month, whatever they do later
   const level = s.pay?.prices || 1; for (const v of m.list) if (level > lvl(v) + 1e-9) { const up = level / lvl(v) - 1; v.p = level; if (!v.closed) { const was = v.price; v.price = ten(v.price * (1 + up), level); if (v.price > was) v.moves = [{ m: month, icon: 'tag', text: `Raised the price from ${E.fmt(was)} to ${kr(v.price)} as costs went up` }, ...v.moves].slice(0, 12); } }
+  tempt(m, s, you);
   const strong = m.list.map(v => { const o = own(v); return { v, o, x: rate(o.online, o.shops) }; });
   for (const a of strong) {
     const others = strong.filter(b => b !== a);
@@ -98,12 +128,12 @@ export function play(m, s, you) {
   }
   for (const { v, o, k } of strong) {
     if (v.closed) { if (v.bought === undefined) reopen(v, month); continue; }
-    sell(m, v, o, season * k * Y.lift(s, v.quality), month, year);
+    sell(m, v, o, season * k * Y.lift(s, v.quality), month, year, r((you.want || 0) * taken(s, v) * 0.7));
     decide(m, v, s, you, month);
   }
 }
 
-function sell(m, v, o, mood, month, year) {
+function sell(m, v, o, mood, month, year, copied = 0) {
   const shake = () => 0.92 + rnd(m) * 0.16, want = { online: r(o.online * mood * shake()), shops: r(o.shops * mood * shake()) }; // the cycle and the season are in the mood
   const cost = pairCost(v), cap = v.lines * C.line.capacity;
   // Forecast from the last three months, off by habit and by chance
@@ -114,9 +144,11 @@ function sell(m, v, o, mood, month, year) {
   const online = Math.min(want.online, v.units), shops = Math.min(want.shops, v.units - online), sold = online + shops, wanted = want.online + want.shops;
   const goods = v.units ? r(worth * sold / v.units) : 0; v.units -= sold; v.b.inventory = v.units ? worth - goods : 0;
   const used = v.units || sold ? worth - v.b.inventory : 0;
-  const rev = online * shelf(v) + shops * r(v.price * C.wholesaleShare);
+  // The copies are bought finished from a supplier, pair by pair
+  const extra = v.copy ? r(copied * (v.copy.price - (kind(v.copy.quality).buy + 65) * lvl(v))) : 0, more = v.copy ? copied * v.copy.price : 0;
+  const rev = online * shelf(v) + shops * r(v.price * C.wholesaleShare) + more;
   const wear = Math.min(v.b.equipment, r(v.lines * C.line.cost / C.line.life));
-  const running = r((online * 65 + C.overhead.rent + C.overhead.rivals + v.shops / C.rep.retailers * C.rep.wage + x.care) * lvl(v)) + (staff - Math.min(staff, r(make * E.labour() * lvl(v)))) + v.lines * C.line.rent + r(rev * x.office) + v.ads * 25000;
+  const running = r((online * 65 + C.overhead.rent + C.overhead.rivals + v.shops / C.rep.retailers * C.rep.wage + x.care) * lvl(v)) + (staff - Math.min(staff, r(make * E.labour() * lvl(v)))) + v.lines * C.line.rent + r(rev * x.office) + v.ads * 25000 + (v.serves ? r(38000 * lvl(v)) + online * 30 : 0) + (more - extra);
   const model = v.model ? r(C.model.cost / C.model.months) : 0;
   const interest = r(v.b.loan * 0.08 / 12) + (v.b.cash < 0 ? r(-v.b.cash * E.OVERDRAFT_RATE / 12) : 0);
   const pre = rev - used - running - model - wear - interest;
@@ -132,7 +164,7 @@ function sell(m, v, o, mood, month, year) {
   v.fresh = Math.max(0.6, v.fresh - 0.012);
   v.wants = [...v.wants, wanted / year[month % 12]].slice(-3);
   v.red = net < 0 ? v.red + 1 : 0;
-  v.hist = [...v.hist, { m: month, sold, made: make, want: wanted, rev, pre, net, price: shelf(v), brand: r(v.brand), sat: r(v.sat), cash: v.b.cash }].slice(-KEEP);
+  v.hist = [...v.hist, { m: month, sold: sold + copied, made: make, want: wanted, rev, pre, net, price: shelf(v), brand: r(v.brand), sat: r(v.sat), cash: v.b.cash }].slice(-KEEP);
 }
 
 /** What the company does for next month. It only sees what everyone can see: prices, campaigns and its own numbers. */
@@ -171,6 +203,7 @@ function decide(m, v, s, you, month) {
     const loan = x.borrows && v.b.loan + 400000 <= MAX_LOAN ? 400000 : 0;
     if (v.b.cash + loan > C.line.cost * x.safe) { v.b.loan += loan; v.b.cash += loan - C.line.cost; v.b.equipment += C.line.cost; v.lines++; say('factory', loan ? 'Borrowed for another production line' : 'Bought another production line'); }
   }
+  imitate(m, v, s, you, month, say);
   // Marketing
   const before = v.ads;
   if (poor) v.ads = Math.max(0, v.ads - 1); else if (x.follows && month % 3 === 1) v.ads = clamp(v.ads + (you.ads / 25000 > v.ads ? 1 : 0), 0, 4); else if (v.ads < x.ads && margin > 0) v.ads++;

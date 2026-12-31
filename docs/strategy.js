@@ -3,6 +3,7 @@ import * as Pay from './pay.js';
 import { serving } from './staff.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as M from './rivals.js';
 import * as Mk from './markets.js';
 import { fixedCosts } from './insights.js';
 
@@ -27,6 +28,7 @@ export function satisfactionParts(s, fair, missedShare) {
     ['Quality of the shoes', Math.round((E.quality(s).target - 38) / 42 * 14)],
     ['Price compared with what feels fair', Math.round(fair * 0.6)],
     ...(Math.abs(Pay.effort(s) - 1) >= 0.01 && s.workers + s.reps + Object.values(s.managers || {}).filter(Boolean).length ? [['How your staff feel about their pay', Math.round((Pay.effort(s) - 1) * 100)]] : []),
+    ...(M.matched(s) ? [['What competitors offer now too', -Math.min(16, M.matched(s) * 4)]] : []),
     ['Orders not delivered', -Math.round(missedShare * 70)],
   ];
 }

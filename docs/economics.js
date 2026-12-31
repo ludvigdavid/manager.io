@@ -18,7 +18,7 @@ const spent = h => -h.pl.marketing;
 function reach(h, a) {
   const by = (k, share) => share * (a[k] > 0 && h[k] !== undefined ? h[k] / a[k] : 1), all = Math.max(1, a.online + a.wholesale), back = a.again || 0, click = Math.min(a.online - back, (a.ads || []).reduce((n, x) => n + (x.orders || 0), 0)), ads = [h, a].map(y => (y.ads || []).reduce((n, x) => n + (x.clicks || 0), 0));
   const part = by('aware', (a.online - back - click) / all) + by('base', back / all) + by('shops', a.wholesale / all) + click / all * (ads[1] ? ads[0] / ads[1] : 1);
-  return Math.max(0.1, part) * (43 + h.brand) / (43 + a.brand);
+  return Math.max(0.1, part) * (43 + (h.stand ?? h.brand)) / (43 + (a.stand ?? a.brand));
 }
 /** Months in a row with the same price and quality. Months with a promotion are left out, since they have another price. */
 export function prices(s) {

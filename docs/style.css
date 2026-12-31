@@ -199,3 +199,5 @@ input[type=text]{width:100%;min-height:52px;border:0;border-radius:16px;backgrou
 .list.icons .row .t{min-width:min-content}
 .row:disabled:not([aria-checked=true]){cursor:default}.row:disabled:not([aria-checked=true])>:first-child{opacity:.4}.row:disabled:not([aria-checked=true])>.t{color:var(--mute)}
 [data-go]{display:contents}
+
+.row.part{padding-left:32px}.row.part .t,.row.part .a{color:var(--mute);font-weight:400}#q-sum .a small,.wt .a small{display:block;font-size:13px;font-weight:400;color:var(--mute);text-align:right}

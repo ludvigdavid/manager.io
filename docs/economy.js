@@ -46,12 +46,12 @@ export function pass(e, month) {
 /* ---------- What it does ---------- */
 const lvl = s => s.eco?.level || 0;
 // In bad times people choose cheaper shoes: premium loses most, and basic wins a few of those customers
-const HIT = { basic: -0.04, standard: 0.14, premium: 0.22 };
+const HIT = { basic: -0.1, standard: 0.15, premium: 0.32 };
 export const lift = (s, quality) => 1 + HIT[quality] * lvl(s);
 /** Shops buy for what they think they will sell, so they swing more. */
 export const shopLift = (s, quality) => 1 + (HIT[quality] + 0.06) * lvl(s);
 /** How much more the price matters than usual. */
-export const strict = s => 1 - 0.2 * lvl(s);
+export const strict = s => 1 - 0.3 * lvl(s);
 /** What used machines fetch: more when others want to grow. */
 export const used = s => 1 + 0.15 * lvl(s);
 const cost = e => 1 + 0.05 * e.slow;
