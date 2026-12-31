@@ -15,7 +15,7 @@ const LINK = { result: ['Income statement', 'toreports', 'pl'], cash: ['Cash flo
 /** An average month of some closed months, at home: what a pair brings in, what it costs, and the costs that stay the same. */
 function month(l) {
   const of = k => mean(l, h => Mk.home(h.pl)[k] || 0), sold = mean(l, h => h.sold), rev = of('revenue'), direct = -of('material') - of('shipping'), pre = mean(l, h => h.pl.pretax - (h.pl.odd || 0));
-  return { sold, rev, direct, pre, ads: -of('marketing'), work: -of('idle') - of('making'), once: -mean(l, h => (h.pl.other || 0) + (h.pl.disposal || 0) + (h.pl.impairment || 0) + (h.pl.design || 0) - (h.pl.odd || 0)), staff: -of('salesStaff') - of('service') - of('admin') - of('bonus'), each: sold ? rev / sold : 0, cost: sold ? direct / sold : 0, left: sold ? (rev - direct) / sold : 0, abroad: mean(l, h => sum(h.abroad || [], x => x.left)) };
+  return { sold, rev, direct, pre, ads: -of('marketing'), work: -of('idle') - of('making'), once: -mean(l, h => (h.pl.other || 0) + (h.pl.disposal || 0) + (h.pl.impairment || 0) + (h.pl.shares || 0) + (h.pl.design || 0) - (h.pl.odd || 0)), staff: -of('salesStaff') - of('service') - of('admin') - of('bonus'), each: sold ? rev / sold : 0, cost: sold ? direct / sold : 0, left: sold ? (rev - direct) / sold : 0, abroad: mean(l, h => sum(h.abroad || [], x => x.left)) };
 }
 const season = h => Y.seasonOf(h.m, h.want ? Math.min(1, h.wholesale / Math.max(1, h.sold)) : 0), calm = l => mean(l, h => h.want / season(h)); // orders as in a month with an ordinary season
 const spent = h => sum(h.ads || [], x => x.spend);

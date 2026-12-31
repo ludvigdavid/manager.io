@@ -127,7 +127,7 @@ function notice(m, s, you) {
   else if (w.at === null) w.was = p;
 }
 function answer(m, v, month, say) {
-  const w = m.war; if (!w || v.closed) return;
+  const w = m.war; if (!w || v.closed || v.ruled) return;
   if (w.at !== null && !w.done[v.id] && month > w.at && overlap(v.quality, w.quality) >= 0.5) {
     const x = info[v.id], slow = x.way === 'proud' ? 0.4 : 1; if (rnd(m) > ANSWER[w.quality] * slow) return;
     w.done[v.id] = month; const near = overlap(v.quality, w.quality), to = ten(Math.max(v.price * (1 - (1 - w.low / w.was) * (near === 1 ? 0.85 : 0.45)), Math.min(v.price, floorOf(v))), lvl(v));
@@ -137,6 +137,7 @@ function answer(m, v, month, say) {
 }
 function imitate(m, v, s, you, month, say) {
   const h = m.heat, k = keen(v), q = kind(you.quality), c = v.copy, floor = (q.buy + 65) * lvl(v) * dear(v) * 1.12;
+  if (v.ruled) { if (c) { say('x', 'Stopped selling its copy of your shoe'); v.copy = null; } return; } // the owner decides
   if (c) {
     const alive = h.v > 0.12 && c.quality === you.quality; c.k = clamp(c.k + (alive ? 0.07 : -0.12), 0, 1); c.left = alive ? 0 : c.left + 1;
     if (c.k <= 0) { say('x', 'Stopped selling its copy of your shoe'); v.copy = null; v.rest = month + 8; return; }
@@ -189,9 +190,11 @@ export function play(m, s, you) {
   grow(m, month, s);
   for (const { v, o } of strong) {
     if (v.closed) { if (v.bought === undefined && v.entered === undefined) reopen(m, v, month); continue; }
+    const start = worthOf(v), had = { ...v.acc }; if (v.due && month >= v.due.m) { v.b.cash -= v.due.n; book(v, { other: v.due.n }); delete v.due; } if (v.hot) { v.hot = r(v.hot * C.shares.cool * 1000) / 1000; if (v.hot < 0.01) delete v.hot; }
     v.was = Ch.each(k => r(o.sum[k] * 10) / 10); const got = { online: Ch.total(Ch.times(o.on, all)), shops: Ch.total(Ch.times(o.sh, all)) };
     sell(m, v, got, season * Y.lift(s, v.quality), month, year, r((you.want || 0) * taken(s, v) * 0.7));
     decide(m, v, s, you, month);
+    { const div = v.paid?.m === month ? v.paid.n : 0, net = worthOf(v) - start + div, pl = Object.fromEntries(SUM.map(k => [k, v.acc[k] - (had[k] || 0)])); pl.other += pl.rev - SUM.slice(1).reduce((a, k) => a + pl[k], 0) - net; v.last = { m: month, net, div, pl }; } // the owners' month, to the krona
     if (month % 12 === 11 && !v.closed && v.acc) { file(v, Math.floor(month / 12) + 1); v.acc = null; }
   }
 }
@@ -287,7 +290,8 @@ function decide(m, v, s, you, month) {
     else if (v.lines > 1) { const left = r(v.b.equipment / v.lines); v.lines--; v.b.equipment -= left; v.b.cash += left; say('factory', 'Sold a production line to get cash'); }
     else if (v.b.cash < -300000) { v.closed = 1; v.sale = 0; v.model = 0; say('x', 'Closed down when the money ran out'); }
   } else if (v.b.cash > 900000 && v.b.loan) { const back = Math.min(v.b.loan, 200000); v.b.loan -= back; v.b.cash -= back; }
-  else if (v.b.cash > 2500000) { v.b.cash -= 1000000; say('coins', `Paid ${kr(1000000)} in dividend to its owners`); }
+  else if (v.pays && v.b.cash > C.shares.pays + 200000) { const n = v.b.cash - C.shares.pays; v.b.cash -= n; v.paid = { m: month, n }; say('coins', `Paid ${kr(n)} in dividend to its owners`); }
+  else if (v.b.cash > 2500000) { v.b.cash -= 1000000; v.paid = { m: month, n: 1000000 }; say('coins', `Paid ${kr(1000000)} in dividend to its owners`); }
 }
 /* ---------- How a market grows up ---------- */
 /* Good profits draw new companies, and long losses drive some away. So the supply follows the profits, and prices move towards the level where an ordinary company only just gets a fair return.

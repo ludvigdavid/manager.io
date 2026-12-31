@@ -149,9 +149,11 @@ export const COMPANY = {
     { id: 'midtown', icon: 'store', name: 'Midtown Shoes', idea: 'Safe middle', plan: 'Sells ordinary shoes in many shops and copies what works for others.', habit: 'Always reacts late, so it follows price changes and trends when they are nearly over.', quality: 'standard', price: 960, way: 'follow', every: 3, at: 2, guess: 0, renew: 0.84, flop: 0.1, saleAt: 0.9, ads: 1, splash: 0, most: 4, safe: 1.6, borrows: false, follows: true, office: 0.05, care: 38000, sat: 62, lift: 0,
       brand: 54, aware: 44, shops: 28, lines: 2, loan: 400000, cash: 800000, units: 420, fresh: 0.94 },
   ],
-  // Buying a competitor. years: how many years of profit a company is paid for. extra: what the owners want on top, by how much they like their company. least: the lowest price.
+  // Buying a competitor. years: a company is paid for with so many times its EBITDA, more when it grows (growth: how much the last year's growth counts, tops: at most). extra: what the owners want on top, by how much they like their company. sad: when they have lost money for months. ours: the years the CFO counts with. least: the lowest price.
   // keep and shops: share of customers and shops that stay, for the same kind of shoe, the next one and a very different one. clearing: what stock and lines nobody needs bring in. most: share of the market the competition authority allows. All figures are invented.
-  deals: { years: 4.5, extra: { holm: 1.35, neon: 1.1, midtown: 1.2, other: 1.2 }, least: 200000, joining: 0.03, share: 0.3, dearer: 0.25, keep: [0.42, 0.24, 0.1], shops: [0.7, 0.5, 0.3], clearing: 0.6, pairs: 700, upset: 6, most: 70 },
+  deals: { years: 10, growth: 0.8, tops: 15, sad: 0.7, ours: 8, extra: { holm: 1.5, neon: 1, midtown: 1.15, other: 1.05 }, least: 200000, joining: 0.03, dearer: 0.1, keep: [0.42, 0.24, 0.1], shops: [0.7, 0.5, 0.3], clearing: 0.6, pairs: 700, upset: 6, most: 70 },
+  // Shares. minor: what they are priced at against the whole company, since a small part decides nothing. spread: what buying and selling costs, push: how much a large part moves the price at once, notice and hot: how much and at most the price stays up after you have bought, cool: how fast it goes back. pays: what a subsidiary keeps when it pays out the rest.
+  shares: { minor: 0.8, spread: 0.01, push: 0.1, notice: 0.4, hot: 0.4, cool: 0.9, pays: 600000 },
   // Those who enter when somebody has been bought. They play like one of the others
   newcomers: [
     { id: 'lyra', like: 'neon', name: 'Lyra', idea: 'New and loud', plan: 'Started by people who left the company you bought. Sells online first and spends on being seen.', price: 1040, brand: 46, aware: 26, shops: 5, lines: 1, most: 3, loan: 400000, cash: 1100000, units: 260 },

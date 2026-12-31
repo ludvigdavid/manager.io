@@ -10,8 +10,8 @@ const adsOf = h => -h.pl.marketing, space = h => -(h.pl.rent + h.pl.lineRent + h
 
 /** Where the money went from the best month to the end, as a statement that adds up. */
 function road(l, from) {
-  const after = l.slice(from + 1), a = l[from].b, b = l[l.length - 1].b, cf = k => sum(after, h => h.cf[k] || 0), wear = -sum(after, h => h.pl.depreciation + (h.pl.impairment || 0) + (h.pl.disposal || 0)), result = sum(after, h => h.pl.net) + wear;
-  const rows = [[result < 0 ? 'Losses, before wear on equipment' : 'Profits, before wear on equipment', result], ['Shoes in stock', a.inventory - b.inventory], ['Production lines and equipment', cf('equipment')], ['Companies bought', cf('deals')], ['Loans, taken less repaid', cf('loan')], ['Dividends to you', cf('dividend')]].filter(x => Math.abs(x[1]) >= 500);
+  const after = l.slice(from + 1), a = l[from].b, b = l[l.length - 1].b, cf = k => sum(after, h => h.cf[k] || 0), wear = -sum(after, h => h.pl.depreciation + (h.pl.impairment || 0) + (h.pl.disposal || 0) + (h.pl.shares || 0)), result = sum(after, h => h.pl.net) + wear;
+  const rows = [[result < 0 ? 'Losses, before wear on equipment' : 'Profits, before wear on equipment', result], ['Shoes in stock', a.inventory - b.inventory], ['Production lines and equipment', cf('equipment')], ['Companies and shares bought', cf('deals') + cf('shares')], ['Loans, taken less repaid', cf('loan')], ['Dividends to you', cf('dividend')]].filter(x => Math.abs(x[1]) >= 500);
   const rest = b.cash - a.cash - sum(rows, x => x[1]); if (Math.abs(rest) >= 500) rows.push(['Unpaid invoices, bills and tax', rest]);
   return { from: l[from], months: after.length, start: a.cash, end: b.cash, rows };
 }

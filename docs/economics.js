@@ -59,7 +59,7 @@ export function costs(s) {
 
 /** Returns over the last twelve closed months, counted up to a full year. */
 export function returns(s) {
-  const list = s.history.slice(-12), eq = E.equity(s), b = s.b, assets = Math.max(0, b.cash) + b.receivables + b.inventory + b.equipment + b.goodwill, capital = eq + b.loan + Math.max(0, -b.cash);
+  const list = s.history.slice(-12), eq = E.equity(s), b = s.b, assets = Math.max(0, b.cash) + b.receivables + b.inventory + b.equipment + b.goodwill + (b.shares || 0), capital = eq + b.loan + Math.max(0, -b.cash);
   const work = b.receivables + b.inventory - b.payables;
   if (!list.length) return { roe: null, roce: null, work, turn: null };
   const of = k => sum(list, h => h.pl[k]) * 12 / list.length, rev = of('revenue'), net = of('net'), stock = mean(list, h => (h.open.inventory + h.b.inventory) / 2);

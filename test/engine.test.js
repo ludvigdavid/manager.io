@@ -17,6 +17,7 @@ test('orders and missed orders are kept apart for online and shops, also in mont
   for (const seed of [4, 11]) { let s = grown(seed, 6); s.plan.reps = 3; let both = 0; for (let i = 0; i < 10; i++) { s.plan.make = Math.round(En.expected(s) * (i % 2 ? 0.6 : 1.2)); En.cleanPlan(s); s = step(s); const h = s.history.at(-1), x = Shp.split(h); assert.equal(x.web.want + x.shops.want, h.want - (h.bulk || 0)); assert.equal(x.web.missed + x.shops.missed, h.missed); assert(x.web.want - x.web.missed === h.online && x.shops.missed <= x.shops.want); if (x.shops.missed && x.web.missed) both++; const { web, ...old } = h, y = Shp.split(old); if (y.known) assert.deepEqual([y.web, y.shops], [x.web, x.shops]); assert(web >= 0); } }
 });
 import * as Post from '../docs/mail.js';
+import * as Sa from '../docs/shares.js';
 test('the analyst explains the month from the books, costs a wage and repeats nothing', () => {
   let s = newGame({ seed: 134, level: 'hard', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 3e6; s.b.capital += 3e6; const letters = [], told = {}; let without = null;
   for (let i = 0; i < 30; i++) {
@@ -993,4 +994,24 @@ test('the pairs follow the new shoe at once, and the managers plan the whole cha
 test('managers with free rein see to their own areas, and the change is followed up', () => {
   const s = grown(4); s.people.rein = { sales: 300000 }; const x = Chg.plan(s, 'premium'), c = structuredClone(s); c.plan.quality = 'premium'; const done = Chg.apply(c, x, true); assert.deepEqual(done.map(y => y.key), ['price']); assert.equal(c.plan.workers, s.plan.workers);
   let z = c, said = 0; for (let i = 0; i < 8; i++) { z.plan.make = En.followed(z); z = step(z); const f = Chg.follow(z), v = Voice.voices(z).find(y => /-shift-/.test(y.id)); if (f) { said++; assert(v, String(i) + Voice.voices(z).map(y => y.id)); assert(!/NaN|undefined/.test(v.title + v.text)); assert(['shoe', 'edit'].includes(v.link[0])); } else assert(!v); } assert.equal(said, 3); const older = grown(4); older.plan.quality = 'premium'; const y = step(older); delete y.shift; const f = Chg.follow(y); assert(f.plain && f.n === 1); assert(Voice.voices(y).some(v => /-shift-/.test(v.id) && !/Infinity|NaN/.test(v.text)));
+});
+test('shares in a competitor: bought and sold in steps, booked by how much is owned, and the group adds up', () => {
+  let trades = 0, controlled = 0, kinds = new Set();
+  for (let g = 0; g < 4; g++) { let s = newGame({ seed: g * 77 + 5, level: 'normal', setup: { place: 'factory', position: ['value', 'premium', 'low'][g % 3], sales: 'both' } }); s.b.cash += 6e7; s.b.capital += 6e7;
+    for (let i = 0; i < 40 && !s.over; i++) { s.plan.workers = 3; s.plan.make = Math.max(0, Math.round(En.expected(s) * 1.1 - s.units)) || 300;
+      if (i > 6 && i % 4 === g) { const l = s.rivals.list.filter(v => !v.closed), v = l[(i * 7 + g) % l.length]; s.plan.stake = { id: v.id, to: [15, 30, 60, 100, 0, 40, 5][(i + g) % 7] }; }
+      if (i > 25 && i % 9 === 3) { const v = s.rivals.list.find(x => De.held(s, x.id) > 50); if (v) { s.plan.buy = v.id; delete s.plan.stake; } }
+      for (const v of s.rivals.list) if (v.ruled && g % 2) v.pays = 1;
+      En.cleanPlan(s); const p = s.plan.stake, eq = En.equity(s), cash = s.b.cash, cost = Sa.planned(s); if (p) trades++; s = step(s); const h = s.history.at(-1); if (p && !s.deals.some(d => d.m === h.m)) assert.equal(h.cf.deals, -cost);
+      assert(balances(s.b)); assert.equal(s.b.shares, Object.values(s.shares).reduce((a, x) => a + x.book, 0)); for (const x of Sa.list(s)) kinds.add(x.kind); assert.equal(bridge(h).reduce((a, x) => a + x[1], 0), s.b.cash - cash); assert.equal(En.equity(s) - eq, h.pl.net);
+      const q = Sa.grouped(s.history).at(-1); assert.equal(R.valueOf(q, 'assets'), R.valueOf(q, 'debts')); assert.equal(q.pl.mine, h.pl.net); assert.equal(R.valueOf(q, 'change'), q.b.cash - q.open.cash); if (h.group) controlled++; } }
+  assert(trades > 12 && controlled > 5 && kinds.size === 3, [trades, controlled, [...kinds]].join());
+});
+test('a share price follows what the company earns, control costs more, and owners who notice want more', () => {
+  let s = newGame({ seed: 82, level: 'normal', setup: { place: 'factory', position: 'premium', sales: 'both' } }); s.b.cash += 6e7; s.b.capital += 6e7; for (let i = 0; i < 12; i++) { s.plan.make = 300; s.plan.workers = 3; s = step(s); }
+  const v = s.rivals.list.filter(x => !x.closed).sort((a, b) => De.value(b).ebitda - De.value(a).ebitda)[0], x = De.value(v); assert.equal(x.worth, Math.round(Math.max(x.own, x.ebitda * x.times + x.net))); assert(x.times >= Co.deals.years * 0.7 && x.times <= Co.deals.years * 1.4);
+  assert(Sa.price(s, v, 60) / 60 > Sa.price(s, v, 10) / 10); s.plan.stake = { id: v.id, to: 19 }; En.cleanPlan(s); const before = Sa.market(v) / De.value(v).worth; s = step(s); const w = De.find(s, v.id); assert.equal(De.held(s, v.id), 19); assert(Sa.market(w) / De.value(w).worth > before);
+  assert(-Sa.price(s, w, 0) < Sa.market(w) * 0.19); assert.equal(Rs.level(s, v.id) < 2, true); s.shares[v.id].own = 60; assert.equal(Rs.level(s, v.id), 4); // whoever decides sees the books
+  const poor = structuredClone(s); poor.shares = {}; poor.b.cash = 1000; poor.plan.stake = { id: v.id, to: 30 }; En.cleanPlan(poor); assert.equal(poor.plan.stake, undefined);
+  const old = JSON.parse(JSON.stringify(newGame({ seed: 4 }))); old.v = 20; delete old.shares; delete old.b.shares; const up = En.upgrade(old); assert.deepEqual(up.shares, {}); assert.equal(up.b.shares, 0); step(up);
 });

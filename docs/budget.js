@@ -22,7 +22,7 @@ export const LINES = {
   team: { name: 'Sales team and service', by: 'month', of: ['salesStaff', 'service'] },
   office: { name: 'Office and premises', by: 'month', of: ['admin', 'bonus', 'rent', 'officeAbroad'] },
   other: { name: 'Design and other', by: 'month', of: ['design', 'other'] },
-  wear: { name: 'Depreciation and disposals', by: 'month', of: ['depreciation', 'disposal', 'impairment'] },
+  wear: { name: 'Depreciation and disposals', by: 'month', of: ['depreciation', 'disposal', 'impairment', 'shares'] },
   interest: { name: 'Interest', by: 'month', of: ['interest'] },
 };
 export const LEVELS = [

@@ -27,7 +27,8 @@ export function chance(s, id, key, every = 3) { let h = 2166136261; for (const c
 /* ---------- How much is known ---------- */
 const mem = (s, id) => s.know?.[id] || {};
 /** 0 to 100. The advisor in Learning follows the trade for you, enough for estimates. */
-export const points = (s, id) => Math.max(mem(s, id).p || 0, help(s) === 'learn' ? R.levels[1] + 10 : 0);
+export const points = (s, id) => Math.max(mem(s, id).p || 0, (own => (own > 50 ? 95 : own >= 20 ? R.levels[2] : 0))(s.shares?.[id]?.own || 0), help(s) === 'learn' ? R.levels[1] + 10 : 0);
+/** Whoever sits on the board knows more, and whoever decides knows nearly everything (see points). */
 export const level = (s, id) => { const p = points(s, id); return R.levels.filter(x => p >= x).length; };
 /** Those a monitoring budget is divided between: every competitor in the countries you sell in. */
 export const followed = s => [s.rivals, ...(s.markets || []).map(mk => mk.rivals)].flatMap(m => m.list).filter(v => !v.closed);

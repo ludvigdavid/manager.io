@@ -1,5 +1,6 @@
 // The CFO on money that isn't needed: how much it is, and what it could do instead. From closed months and today's costs. Pure functions.
 import * as De from './deals.js';
+import * as Sa from './shares.js';
 import * as P from './people.js';
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
@@ -20,7 +21,7 @@ export const bills = s => I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear o
 /** What has to stay in the account: what falls due, a few months of fixed costs, and more when the coming months are usually quiet or times look worse. */
 export function buffer(s) {
   const mood = Y.read(s).id, quiet = [0, 1, 2].filter(i => Y.season(s.month + i) < 0.9).length > 1, months = { cautious: 5, balanced: 3, bold: 2 }[P.kindOf(s, 'cfo')] + (mood === 'falling' || mood === 'weak' ? 1 : 0) + (quiet ? 1 : 0), fixed = bills(s), due = s.b.payables + (s.taxDue || s.b.taxDebt || 0) + (s.b.bonusDebt || 0);
-  const chosen = E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0) + (s.plan.model ? E.modelCost(s) : 0) + (s.plan.payout || 0) + Math.max(0, -s.plan.loan) + De.planned(s) + (s.plan.enter ? Mk.entry(s, s.plan.enter) : 0);
+  const chosen = E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0) + (s.plan.model ? E.modelCost(s) : 0) + (s.plan.payout || 0) + Math.max(0, -s.plan.loan) + De.planned(s) + Math.max(0, Sa.planned(s)) + (s.plan.enter ? Mk.entry(s, s.plan.enter) : 0);
   return { months, fixed, due, chosen, keep: due + chosen + months * fixed, why: [mood === 'falling' || mood === 'weak' ? 'times look worse' : '', quiet ? 'the coming months are usually quiet' : ''].filter(Boolean).join(' and ') };
 }
 /** Uses for it, the best first. back: what a krona gives a year. need: what the owner's own money should earn. Null without a CFO. */

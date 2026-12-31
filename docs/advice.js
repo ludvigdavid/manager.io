@@ -9,6 +9,7 @@ import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as Mk from './markets.js';
 import * as De from './deals.js';
+import * as Sa from './shares.js';
 import * as Ads from './ads.js';
 import * as Eco from './economics.js';
 import { fixedCosts } from './insights.js';
@@ -147,7 +148,7 @@ export function cover(s) {
   const now = Math.max(0, E.expected(s) - s.units - E.makes(s)), next = Math.max(0, E.expected(s, s.month + 1) - E.makes(s)), got = Mk.all(h), id = C.suppliers[0].id, g = E.gains(s, id), n = Math.min(Math.max(now, next), E.worthwhile(s, id));
   return n > Math.max(10, h.want * 0.05) && (now > 0 || got.missed > got.want * 0.03 || next > now) ? { to: id, n: r(n), g } : null;
 }
-export const booked = s => E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0) + De.planned(s) + Rs.ordered(s);
+export const booked = s => E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0) + De.planned(s) + Math.max(0, Sa.planned(s)) + Rs.ordered(s);
 const heads = n => n > 1 ? `${n} people` : 'one person', step3 = x => x.once + 3 * x.month;
 /** What premises, lines and people cost a month together. */
 const running = t => t.workers * Pay.worker(t) + (E.buys(t) ? 0 : t.lines * (C.line.rent + C.line.cost / C.line.life)) + E.placeOf(t).rent + E.officeCost(t);

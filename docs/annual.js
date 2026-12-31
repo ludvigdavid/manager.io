@@ -39,7 +39,7 @@ export const theirs = v => (v.books || []).map(k => ({ y: k.y, months: k.n, ...w
 export function yours(s, y) {
   const l = s.history.filter(h => E.yearOf(h.m) === y); if (l.length < 12) return null; const p = k => l.reduce((a, h) => a + (h.pl[k] || 0), 0), b = l[11].b, sum = (...k) => k.reduce((a, x) => a + p(x), 0);
   const rev = sum('online', 'wholesale', 'abroad'), goods = sum('material', 'goodsAbroad', 'making'), staff = sum('idle', 'salesStaff', 'service', 'bonus'), wear = sum('depreciation', 'impairment'), interest = p('interest'), tax = p('tax'), net = p('net') || rev + goods + staff + wear + interest + tax + sum('shipping', 'export', 'lineRent', 'marketing', 'adsAbroad', 'rent', 'admin', 'officeAbroad', 'design', 'other', 'disposal');
-  return { y, months: 12, ...whole({ rev, goods, other: net - rev - goods - staff - wear - interest - tax, staff, wear, interest, tax }, { gear: b.equipment + (b.goodwill || 0), stock: b.inventory, owed: b.receivables, cash: b.cash, cap: b.capital, loan: b.loan, bills: b.payables + b.taxDebt + (b.bonusDebt || 0) }) };
+  return { y, months: 12, ...whole({ rev, goods, other: net - rev - goods - staff - wear - interest - tax, staff, wear, interest, tax }, { gear: b.equipment + (b.goodwill || 0) + (b.shares || 0), stock: b.inventory, owed: b.receivables, cash: b.cash, cap: b.capital, loan: b.loan, bills: b.payables + b.taxDebt + (b.bonusDebt || 0) }) };
 }
 /** Shares that a reader works out from a report. Only offered in Learning; otherwise the player does it. */
 export const LEARN = [
