@@ -1,1 +1,1 @@
-{"version": "0.72.1", "news": "Shares in a competitor that owes more than it owns now have a price, and buying them no longer breaks your books."}
+{"version": "0.72.2", "news": "Companies whose books broke when shares were bought in an indebted competitor are repaired when you open them."}

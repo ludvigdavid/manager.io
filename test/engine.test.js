@@ -1044,3 +1044,10 @@ test('shares in a competitor that owes more than it owns cost something, and the
   const v = s.rivals.list.find(x => !x.closed); v.b.cash -= De.value(v).worth + 5e5; assert(De.value(v).worth < 0); let was = 0; for (let to = 1; to <= 100; to++) { const p = Sa.price(s, v, to); assert(p >= was); was = p; } assert(Sa.price(s, v, 10) > 0);
   for (const to of [10, 30, 0]) { s.plan.stake = { id: v.id, to }; En.cleanPlan(s); if (De.find(s, v.id)?.closed || !s.plan.stake) break; const cash = s.b.cash; s = step(s); assert(balances(s.b)); assert(Object.values(s.b).every(Number.isFinite)); assert.equal(bridge(s.history.at(-1)).reduce((a, x) => a + x[1], 0), s.b.cash - cash); if (to === 10) assert.match(s.history.at(-1).notes.join(), /Bought 10%/); assert((s.shares[v.id]?.book ?? 0) >= 0); }
 });
+test('a company that lost its books in 0.72.0 gets them back, and a sound one is left alone', () => {
+  let s = newGame({ seed: 82, level: 'normal', setup: { place: 'factory', position: 'premium', sales: 'both' } }); s.b.cash += 6e7; s.b.capital += 6e7; for (let i = 0; i < 15; i++) { s.plan.make = 300; s.plan.workers = 3; if (i === 13) { s.plan.stake = { id: 'midtown', to: 10 }; En.cleanPlan(s); } s = step(s); }
+  const sound = JSON.stringify(En.upgrade(structuredClone(s))); assert.equal(JSON.stringify(En.upgrade(JSON.parse(sound))), sound); const h = s.history.at(-1), kept = s.b.retained; assert(s.shares.midtown.book > 0);
+  s.b.shares = s.b.retained = h.b.shares = h.b.retained = h.pl.shares = h.value = s.shares.midtown.book = s.shares.midtown.paid = s.ytd = s.plan.loan = null; s = En.upgrade(JSON.parse(JSON.stringify(s)));
+  assert(balances(s.b) && balances(s.history.at(-1).b)); assert(Math.abs(s.b.retained - kept) < Math.abs(s.shares.midtown.book) * 0.2); assert.equal(s.ytd, JSON.parse(sound).ytd); assert.equal(s.history.at(-1).pl.net, PL.reduce((a, k) => a + s.history.at(-1).pl[k], 0));
+  for (let i = 0; i < 3; i++) { s = step(s); assert(balances(s.b) && Object.values(s.b).every(Number.isFinite)); }
+});
