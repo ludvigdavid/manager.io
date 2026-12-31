@@ -838,3 +838,12 @@ test('marginal revenue meets marginal cost where the profit really is close to i
   assert(good / n > 0.85, `${good} of ${n}`);
   for (const [seed, place, help] of [[3, 'factory', 'normal'], [4, 'home', 'real'], [8, 'factory', 'learn']]) { let s = newGame({ seed, level: 'easy', setup: { place } }); s.help = help; for (let i = 0; i < 14 && !s.over; i++) { bots.careful(s); const x = JSON.stringify([Mg.next(s), Mg.steps(s)]); assert(!/NaN|undefined/.test(x), x); for (const y of Object.values(Mg.next(s))) assert(y.gain[0] <= y.gain[1] && y.cost > 0, JSON.stringify(y)); if (i === 5) s.plan.price += 150; if (i === 3) Dm.order(s, 'quick'); s = step(s); } }
 });
+
+test('a demand report tells the whole market apart from the player\'s own demand', () => {
+  let inside = 0, n = 0; for (const place of ['home', 'factory']) for (let i = 1; i <= 12; i++) {
+    let s = newGame({ seed: i * 19, level: 'normal', name: 'w' + i, setup: { place } }); for (let j = 0; j < i % 4; j++) { bots.careful(s); s = step(s); } const before = JSON.stringify(s), x = Dm.make(s, 'survey'), t = Dm.whole(s).first; assert.equal(JSON.stringify(s), before); assert.deepEqual(Dm.make(s, 'survey').market, x.market);
+    for (const v of ['first', 'known']) for (const [a, b] of Object.values(x.market[v])) assert(a >= 0 && a < b); const own = x.by[s.plan.quality].find(p => p.price === s.plan.price).first.all; assert(x.market.first.all[0] > own[0], 'larger than one company');
+    const [a, b] = Dm.part(x.market.first.all, own); assert(a < b && b <= 100); n++; if (t.all >= x.market.first.all[0] && t.all <= x.market.first.all[1]) inside++; assert(Math.abs(Object.entries(t).reduce((q, [k, v]) => q + (k === 'all' ? -v : v), 0)) < 1e-6);
+  }
+  assert(inside / n > 0.7, `${inside} of ${n}`);
+});

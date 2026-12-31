@@ -46,7 +46,7 @@ import * as Guide from './guide.js';
 import * as Further from './further.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.60.1';
+export const VERSION = '0.61.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -1066,15 +1066,20 @@ function demandOrder(first) {
   return `${first ? '' : '<h3>Order a new report</h3>'}<section class="pan list" style="--in:54px" role="radiogroup" aria-label="Reports">${Dm.KINDS.map(k => { const x = C.demand.kinds[k], had = Dm.done(s, k), c = Dm.cost(s, k); return `<button class="row" role="radio" aria-checked="${k === ui.dmkind}" data-a="dmkind" data-id="${k}" ${had ? 'disabled' : ''}>${ck()}<span class="t">${x.name}<small>${had ? 'Done this month' : x.note}</small></span><span class="v">${c ? kr(c) : 'Free'}</span></button>`; }).join('')}</section>
     <button class="${first ? 'pri' : 'sec'}" data-a="dmorder">${n ? `Order for ${kr(n)}` : 'Order for free'}</button><p class="mut sm wnote">You get it at once, and pay when you close ${E.monthName(s.month)}.</p>`;
 }
+/* The market as a whole, and how much of it that would be the player's own. */
+function marketPart(x, view, q, p, near) {
+  const m = x.market?.[view]; if (!m) return ''; const own = p[view].all, part = Dm.part(m.all, own), pc = n => String(n), help = helped(), most = part[1];
+  return `<h3>The whole market, pairs a month</h3><section class="pan list">${wline('All sneakers', pairsIn(m.all), 'Sold by all companies together')}${m[q] ? wline(`${C.qualities.find(y => y.id === q).name} sneakers`, pairsIn(m[q]), q === s.plan.quality ? 'The kind you sell' : 'One of the three kinds') : ''}${wline('Your part', `${pc(part[0])}\u2013${pc(part[1])}%`, `Of all sneakers, at ${kr(p.price)}`, 'sum')}</section>${help === 'real' ? '' : `<p class="mut sm" style="padding-inline:16px">${most < 15 ? 'Most people buy from somebody else, so you grow by winning customers from the others.' : most < 40 ? 'You would be one of the larger companies. You can still win customers from the others.' : 'You would have a large part of the market already, so it gets harder to grow here.'}</p>`}`;
+}
 function demandSheet() {
   const l = Dm.reports(s), x = l[ui.dm] || l.at(-1); if (!x) { open(`${toolTop('demand')}${say('People who buy shoes are asked what they would pay for yours. The report says how many pairs a month they would order at different prices, who they are and how it changes over the year.')}${demandOrder(true)}`); sheet.demand = true; return; }
   const qs = Object.keys(x.by), q = qs.includes(ui.dmq) ? ui.dmq : qs.includes(s.plan.quality) ? s.plan.quality : qs[0], view = ui.dmview || 'first', rows = x.by[q], top = Math.max(...rows.map(p => p[view].all[1])), near = rows.reduce((a, b) => (Math.abs(b.price - x.price) < Math.abs(a.price - x.price) ? b : a)), p = rows.find(y => y.price === ui.dmp) || near, name = id => C.qualities.find(y => y.id === id).name;
   const aim = helped() === 'learn' && q === s.plan.quality && G.meet(asPlanned());
   open(`${toolTop('demand')}<p class="mut sm" style="padding-inline:16px">${C.demand.kinds[x.kind].name}, ${E.monthName(x.m)} ${E.calendar(x.m)}${lands().length ? '. Sweden only' : ''}</p>
     ${qs.length > 1 ? seg('dmq', qs.map(k => [k, name(k)]), q, 'Material') : ''}${seg('dmview', Dm.PERIODS, view, 'View')}
-    <h3>Pairs a month at each price</h3><section class="pan list dm">${rows.map(y => { const [a, b] = y[view].all; return `<button class="row" aria-pressed="${y === p}" data-a="dmprice" data-id="${y.price}"><span class="dp">${kr(y.price)}</span><span class="db" aria-hidden="true"><i style="left:${a / top * 100}%;width:${Math.max(2, (b - a) / top * 100)}%"></i></span><span class="v">${pairsIn(y[view].all)}</span></button>`; }).join('')}</section>
+    ${marketPart(x, view, q, p, near)}<h3>Only from you, pairs a month</h3><section class="pan list dm">${rows.map(y => { const [a, b] = y[view].all; return `<button class="row" aria-pressed="${y === p}" data-a="dmprice" data-id="${y.price}"><span class="dp">${kr(y.price)}</span><span class="db" aria-hidden="true"><i style="left:${a / top * 100}%;width:${Math.max(2, (b - a) / top * 100)}%"></i></span><span class="v">${pairsIn(y[view].all)}</span></button>`; }).join('')}</section>
     <p class="mut sm" style="padding-inline:16px">${view === 'first' ? `Each month from ${E.monthName(x.m)} to ${E.monthName(x.m + 2)}, on average.` : `An ordinary month, if ${C.demand.known} of 100 knew the brand and liked it. Getting there takes time and ads.`} Tap a price to see who would buy.${aim ? ` By the estimate, most money is left somewhere between ${kr(aim.price[0])} and ${kr(aim.price[1])}.` : ''}</p>
-    <h3>Who would buy at ${kr(p.price)}</h3><section class="pan list">${Dm.WHO.filter(([k]) => k !== 'shops' || p[view].shops[1]).map(([k, t, note]) => `<div class="row"><span class="t">${t}<small>${note}</small></span><span class="a">${pairsIn(p[view][k])}</span></div>`).join('')}</section>
+    <h3>Who would buy from you at ${kr(p.price)}</h3><section class="pan list">${Dm.WHO.filter(([k]) => k !== 'shops' || p[view].shops[1]).map(([k, t, note]) => `<div class="row"><span class="t">${t}<small>${note}</small></span><span class="a">${pairsIn(p[view][k])}</span></div>`).join('')}</section>
     <h3>Demand over the year</h3><section class="pan"><div class="chart" id="dm-c"></div></section><p class="mut sm" id="dm-t" style="padding-inline:16px"></p>
     ${x.model ? `<h3>A new model</h3><section class="pan list"><div class="row"><span class="t">Change in orders<small>When people have seen it, if they like it</small></span><span class="a">${x.model.map(n => `${n > 0 ? '+' : ''}${n}`.replace('-', '\u2212')).join(' to ')}%</span></div></section>` : ''}
     <h3>How it was counted</h3><section class="pan list"><div class="row"><span class="t">Ads a month</span><span class="a">${kr(x.ads)}</span></div><div class="row"><span class="t">Sales team</span><span class="a">${x.reps || 'None'}</span></div></section><p class="mut sm" style="padding-inline:16px">With enough pairs in stock, and nothing unexpected. It can be wrong, also outside the range.</p>

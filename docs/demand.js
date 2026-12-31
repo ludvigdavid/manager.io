@@ -23,14 +23,14 @@ export function prices(s, quality) {
   const ref = C.qualities.find(q => q.id === quality).ref * Pay.prices(s) * (s.dear || 1), l = R.steps.map(x => clamp(r(ref * x / 50) * 50, C.price.min, E.topPrice(s))), own = s.plan.price;
   if (quality !== s.plan.quality) return l; const i = l.findIndex(p => Math.abs(p / own - 1) < 0.05); if (i < 0) l.push(own); else l[i] = own; return l.sort((a, b) => a - b);
 }
-/** Three months with this price and shoe, with today's ads and sales team, no luck and enough pairs in stock. known: as if many already knew the brand and thought what the shoe deserves. */
-function play(s, price, quality, known = false) {
+/** Three months with this price and shoe, with today's ads and sales team, no luck and enough pairs in stock. seen: looks at the other companies too, which only move in a real month. known: as if many already knew the brand and thought what the shoe deserves. */
+function play(s, price, quality, known = false, seen = null) {
   let t = structuredClone({ ...s, history: s.history.slice(-12), reviews: [], budgets: {} }), out = []; Object.assign(t.plan, { price, quality, promo: 'none', follow: false, adsBy: false, make: 0, loan: 0, payout: 0, lines: 0, model: false, buy: null, enter: null, exit: null }); delete t.plan.study;
   t.offer = t.news = null; t.accepted = false; t.grace = 0;
   for (let i = 0; i < 3; i++) {
     const add = (k, n) => { t.b[k] += n; t.b.capital += n; }; add('inventory', (MANY - t.units) * E.materialCost(t)); t.units = MANY; add('cash', 1e8 - t.b.cash); t.under = 0; t.over = false;
     if (known) { t.awareness = Math.max(R.known, s.awareness); t.brand = Math.max(s.brand, C.qualities.find(q => q.id === quality).target); }
-    const d = E.demand(t), draw = Pc.drawn(price, quality), mix = Pc.crowd(t).mix, part = known ? (s.seasons || C.season)[t.month % 12] : 1; t = E.step(t, { noise: false }); const h = t.history.at(-1), again = d.online ? d.again / d.online : 0, online = h.want - h.wholesale;
+    const d = E.demand(t), draw = Pc.drawn(price, quality), mix = Pc.crowd(t).mix, part = known ? (s.seasons || C.season)[t.month % 12] : 1; t = E.step(t, { noise: !!seen }); const h = t.history.at(-1); seen?.(t, h); const again = d.online ? d.again / d.online : 0, online = h.want - h.wholesale;
     out.push(Object.fromEntries([['shops', h.wholesale], ...Object.keys(draw).map(k => [k, online * ((1 - again) * draw[k] + again * mix[k])])].map(([k, v]) => [k, v / part])));
   }
   return mean(out);
@@ -38,6 +38,20 @@ function play(s, price, quality, known = false) {
 const mean = l => Object.fromEntries(Object.keys(l[0]).map(k => [k, l.reduce((a, x) => a + x[k], 0) / l.length])), total = x => Object.values(x).reduce((a, b) => a + b, 0);
 /** Rounded so that the figure looks as uncertain as it is. */
 export function range(n, half) { const w = n * half, step = w * 2 < 12 ? 1 : w * 2 < 40 ? 5 : w * 2 < 150 ? 10 : 50, lo = Math.max(0, Math.floor((n - w) / step) * step); return [lo, Math.max(lo + (n >= 0.5 ? 1 : 0), Math.ceil((n + w) / step) * step)]; }
+
+/** What customers buy from everybody together, in pairs a month: all kinds of shoes, and each kind. first is the next three months, known an ordinary month. The player's own part is in it. */
+export function whole(s) {
+  const out = { first: {}, known: {} }, add = (k, n, part) => { out.first[k] = (out.first[k] || 0) + n / 3; out.known[k] = (out.known[k] || 0) + n / part / 3; };
+  play(s, s.plan.price, s.plan.quality, false, (t, h) => { const part = (s.seasons || C.season)[h.m % 12], one = (q, n) => { add('all', n, part); add(q, n, part); }; one(s.plan.quality, h.want); for (const v of t.rivals.list) if (!v.closed && v.hist.at(-1)?.m === h.m) one(v.quality, v.hist.at(-1).want); });
+  return out;
+}
+const broad = (n, w) => { const d = n * w * 2, k = 10 ** Math.floor(Math.log10(Math.max(10, d))), step = d / k < 4 ? k / 2 : k, lo = Math.floor((n - d / 2) / step) * step; return [Math.max(0, lo), Math.max(lo + step, Math.ceil((n + d / 2) / step) * step)]; };
+function market(s, kind) {
+  const w = R.kinds[kind].wide * R.market, miss = help(s) === 'real' ? R.real : R.miss, x = whole(s), f = k => 1 / (1 + w * slip(chance(s, kind, 'market' + k)) * miss);
+  return Object.fromEntries(Object.entries(x).map(([view, m]) => [view, Object.fromEntries(Object.entries(m).map(([k, n]) => [k, broad(n * f(k), w)]))]));
+}
+/** Your part of the market in percent, as a range: the pairs people would order from you against the middle of what they buy in all. */
+export const part = (all, own) => { const n = (all[0] + all[1]) / 2, l = own.map(q => q / n * 100), f = l[1] < 10 ? 1 : 0, k = 10 ** f; return [Math.floor(l[0] * k) / k, Math.max(Math.floor(l[0] * k) + 1, Math.min(100 * k, Math.ceil(l[1] * k))) / k]; };
 
 /** What a report of this kind says today. */
 export function make(s, kind) {
@@ -49,7 +63,7 @@ export function make(s, kind) {
     by[q] = prices(s, q).map((price, i, l) => { const f = 1 / (1 + X.wide * clamp(off + tilt * (i / (l.length - 1) * 2 - 1), -1.4, 1.4)), tell = (m, w) => ({ ...Object.fromEntries(Object.entries(m).map(([k, v]) => [k, range(v * f, w)])), all: range(total(m) * f, w) });
       return { price, first: tell(play(s, price, q), X.wide), known: tell(play(s, price, q, true), X.wide * R.later) }; });
   }
-  const out = { m: s.month, kind, price: s.plan.price, quality: s.plan.quality, ads: Ads.total(s.plan.ads), reps: s.plan.reps, by, season: season.map(x => r(x / top * 20) * 5) };
+  const out = { m: s.month, kind, price: s.plan.price, quality: s.plan.quality, ads: Ads.total(s.plan.ads), reps: s.plan.reps, by, market: market(s, kind), season: season.map(x => r(x / top * 20) * 5) };
   if (X.model && s.history.length) { const up = C.model.usual / s.fresh - 1, w = C.model.spread + X.wide, at = up + (chance(s, kind, 'model') * 2 - 1) * X.wide; out.model = [r((at - w) * 20) * 5, r((at + w) * 20) * 5]; }
   return out;
 }
