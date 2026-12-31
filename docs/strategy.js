@@ -2,6 +2,7 @@
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Mk from './markets.js';
 import { fixedCosts } from './insights.js';
 
 // Targets in %, except satisfaction which is points out of 100. 0 means no target.
@@ -34,7 +35,7 @@ export const satisfactionPull = (s, fair, missedShare) => clamp(satisfactionPart
 export const dividend = (s, profit = s.lastYear) => Math.max(0, Math.floor(Math.min(Math.max(0, profit) * s.strategy.dividend / 100, s.b.retained, s.b.cash)));
 /** What can be paid out at any time: profits kept from earlier years. This year's profit has to wait for January. */
 export const free = s => { const from = s.month - s.month % 12, net = s.history.slice(from).reduce((a, h) => a + h.pl.net, 0); return Math.max(0, Math.min(s.b.retained, s.b.retained - net)); };
-export const delivered = list => { const want = list.reduce((a, h) => a + h.want, 0); return want ? list.reduce((a, h) => a + h.sold, 0) / want * 100 : 100; };
+export const delivered = list => { const want = list.reduce((a, h) => a + Mk.all(h).want, 0); return want ? list.reduce((a, h) => a + Mk.all(h).sold, 0) / want * 100 : 100; };
 
 /** The strategic targets measured over the months from..to. Solidity and satisfaction are read at the end. */
 export function strategic(s, from, to) {
@@ -48,8 +49,8 @@ export function strategic(s, from, to) {
 
 /** Risk and return from the last three closed months. Each part scores 0 (safe) to 2 (risky). A new company has no safety margin yet. */
 export function risk(s) {
-  const list = s.history.slice(-3), sum = k => list.reduce((a, h) => a + h.pl[k], 0) / list.length;
-  const sales = sum('revenue'), left = sales + sum('material') + sum('shipping'), fixed = left - sum('pretax') + sum('disposal');
+  const list = s.history.slice(-3), sum = k => list.reduce((a, h) => a + (h.pl[k] || 0), 0) / list.length;
+  const sales = sum('revenue'), left = sales + sum('material') + sum('shipping') + sum('goodsAbroad') + sum('export'), fixed = left - sum('pretax') + sum('disposal');
   const bills = Math.max(1, list.length ? fixed + sum('depreciation') : fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0));
   const solid = E.solidity(s.b), months = Math.max(0, s.b.cash) / bills, safety = !list.length ? null : left > 0 ? (sum('pretax') - sum('disposal')) / left * 100 : -100;
   const score = (v, bad, ok) => v === null ? null : v < bad ? 2 : v < ok ? 1 : 0, parts = { solid: score(solid, 25, 45), months: score(months, 1, 2.5), safety: score(safety, 0, 10) };

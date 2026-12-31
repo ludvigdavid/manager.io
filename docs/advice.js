@@ -3,6 +3,7 @@ import * as P from './people.js';
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Mk from './markets.js';
 import * as Ads from './ads.js';
 import * as Eco from './economics.js';
 import { fixedCosts } from './insights.js';
@@ -18,8 +19,8 @@ const after = (s, u, pay = 0) => r(s.b.cash + u.income - E.due(s) - bills(s) - p
 function usual(s) {
   const l = s.history.slice(-3); if (!l.length) return null;
   // Each month is compared with its usual season. want is an average month, and now is this one
-  const shops = h => h.sold ? h.wholesale / h.sold : 0, want = mean(l, h => (h.sold + h.missed - (h.bulk || 0)) / Y.seasonOf(h.m, shops(h))), at = Y.seasonOf(s.month, shops(l[l.length - 1]));
-  const c = Eco.costs(s); return { income: mean(l, h => h.cf.fromCustomers / Y.season(h.m)) * Y.season(s.month), want, now: want * at, missed: mean(l, h => h.missed), left: c.unit ?? s.plan.price - E.materialCost(s) };
+  const shops = h => h.sold ? h.wholesale / h.sold : 0, want = mean(l, h => (Mk.all(h).want - (h.bulk || 0)) / Y.seasonOf(h.m, shops(h))), at = Y.seasonOf(s.month, shops(l[l.length - 1]));
+  const c = Eco.costs(s); return { income: mean(l, h => h.cf.fromCustomers / Y.season(h.m)) * Y.season(s.month), want, now: want * at, missed: mean(l, h => Mk.all(h).missed), left: c.unit ?? s.plan.price - E.materialCost(s) };
 }
 
 /** The one answer to "can we pay for it": what is left at the end of the month with the usual sales, after the bills, the price and three months of the new costs. Used by everyone who asks. */

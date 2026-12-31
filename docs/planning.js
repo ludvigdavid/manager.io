@@ -4,6 +4,7 @@ import * as E from './engine.js';
 import * as Ads from './ads.js';
 import * as Price from './pricing.js';
 import * as Y from './economy.js';
+import { all } from './markets.js';
 
 const r = Math.round, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const TRADE = 2.3; // how much orders usually move with the price in the trade, until the player's own changes say something else
@@ -29,12 +30,12 @@ export function order(s) {
   return { want, extra, need, top, short, limit, kept: short && want ? r((top / want - 1) * 100) : extra };
 }
 /** Kept with the closed month: what the manager counted on, so that it can be told afterwards. */
-export const note = s => { const h = s.history[s.history.length - 1]; if (!h || !s.plan.follow || !E.has(s, 'production')) return null; const o = order(s); return { want: r(o.want), extra: o.extra, limit: o.limit, top: o.top, was: r(h.want - (h.bulk || 0)), due: r(h.want ? E.expected(s) / shifts(s).all : 0) }; };
+export const note = s => { const h = s.history[s.history.length - 1]; if (!h || !s.plan.follow || !E.has(s, 'production')) return null; const o = order(s); return { want: r(o.want), extra: o.extra, limit: o.limit, top: o.top }; };
 /** Why the stock ran out in a closed month although there was a safety stock. Null when nobody but the player set the number. */
 export function why(h) {
-  const c = h.count; if (!c || h.missed <= 0) return null;
+  const c = h.count, got = all(h); if (!c || got.missed <= 0) return null;
   if (c.limit) return { id: c.limit, text: `The safety stock didn\u2019t fit. ${E.fmt(r(c.want * (1 + c.extra / 100)))} pairs were needed with ${c.extra}% extra, and ${{ storage: 'there was only storage for', staff: 'the staff could only bring it to', lines: 'the lines could only bring it to' }[c.limit]} ${E.fmt(c.top)}.` };
-  if (h.bulk && h.want - h.bulk <= c.want * (1 + c.extra / 100)) return { id: 'bulk', text: `The large order took ${E.fmt(h.bulk)} pairs that the safety stock was meant for.` };
-  const over = c.want ? r((h.want - (h.bulk || 0)) / c.want * 100 - 100) : 0;
+  if (h.bulk && got.want - h.bulk <= c.want * (1 + c.extra / 100)) return { id: 'bulk', text: `The large order took ${E.fmt(h.bulk)} pairs that the safety stock was meant for.` };
+  const over = c.want ? r((got.want - (h.bulk || 0)) / c.want * 100 - 100) : 0;
   return { id: 'more', text: `Orders came in ${over}% above the ${E.fmt(c.want)} that were expected, and the safety stock covers ${c.extra}%.${c.extra ? '' : ' With no safety stock, every month above the expected one runs out.'}` };
 }

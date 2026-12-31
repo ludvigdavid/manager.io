@@ -8,6 +8,7 @@ import * as E from './engine.js';
 import * as B from './budget.js';
 import * as M from './rivals.js';
 import { why as ranOut } from './planning.js';
+import * as Mk from './markets.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pct = v => E.dec(v) + '%', pairs = n => `${E.fmt(n)} pairs`;
 
@@ -17,7 +18,7 @@ export function fixedCosts(s) {
   return [
     ['Production staff', s.workers * Pay.worker(s)], ['Production lines, rent', s.lines * C.line.rent], ['Sales team', s.reps * Pay.rep(s)], ['Customer service', service], ['Marketing', ads],
     ['Managers', E.managerCost(s)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', E.placeOf(s).rent], ['New model', s.model || s.plan.model ? r(E.modelCost(s) / C.model.months) : 0],
-    ['Interest', r(s.b.loan * E.rate(s) / 12)], ['Wear on equipment', s.lineAssets.reduce((a, x) => a + Math.min(x.left, x.monthly), 0)],
+    ['Offices and ads abroad', Mk.fixed(s)], ['Interest', r(s.b.loan * E.rate(s) / 12)], ['Wear on equipment', s.lineAssets.reduce((a, x) => a + Math.min(x.left, x.monthly), 0)],
   ].filter(x => x[1]);
 }
 
@@ -25,14 +26,14 @@ export function fixedCosts(s) {
 export function findings(s, n = 1) {
   const list = s.history.slice(-n); if (!list.length) return [];
   const h = list[list.length - 1], at = s.history.length - list.length, prev = s.history[at - 1], out = [], many = list.length > 1, each = many ? ' a month' : '';
-  const sum = k => list.reduce((a, x) => a + x.pl[k], 0), tot = k => list.reduce((a, x) => a + x[k], 0), per = v => r(v / list.length);
+  const sum = k => list.reduce((a, x) => a + Mk.home(x.pl)[k], 0), whole = list.reduce((a, x) => a + x.pl.pretax - (x.pl.disposal || 0), 0), tot = k => list.reduce((a, x) => a + x[k], 0), per = v => r(v / list.length);
   const add = (id, weight, title, text, figures, links) => out.push({ id, weight, title, text, figures, links });
   const rev = sum('revenue'), sold = tot('sold'), direct = -sum('material') - sum('shipping'), pre = sum('pretax') - sum('disposal'), fixed = rev - direct - pre, left = sold ? (rev - direct) / sold : 0, wanted = tot('want'), missed = tot('missed');
 
   if (h.b.cash < 0) add('overdraft', 1e9, 'You are living on the overdraft', `The account is ${kr(-h.b.cash)} below zero. It costs ${E.OVERDRAFT_RATE * 100}% a year, and at ${kr(E.overdraft(s))} the bank says stop. A company fails when it can't pay, even if it makes a profit.`, [['Cash', kr(h.b.cash)], ['Owed by shops', kr(h.b.receivables)], ['Tied up in stock', kr(h.b.inventory)], ['Bills to pay', kr(h.b.payables)]], ['loan', 'terms', 'make']);
 
-  if (pre < 0 && sold && left <= 0) add('pair', -pre * 2, 'You lose money on every pair', `A pair brought in ${kr(rev / sold)} on average, but the variable costs, material and delivery, were ${kr(direct / sold)}. The contribution is negative, so selling more makes the loss bigger.`, [['Sales per pair', kr(rev / sold)], ['Variable costs per pair', kr(direct / sold)], ['Contribution per pair', kr(left)]], ['price', 'quality', 'delivery', 'promo']);
-  else if (pre < 0) add('breakeven', -pre * 1.5, sold ? 'Sales don\u2019t cover the fixed costs' : 'You had no shoes to sell', sold ? `Each pair contributed ${kr(left)} after its variable costs, material and delivery. The fixed costs were ${kr(per(fixed))}${each}, so it took ${pairs(Math.ceil(fixed / left / list.length))}${each} to break even. You sold ${E.fmt(per(sold))}. More pairs, a higher contribution per pair or lower fixed costs closes the gap.` : `The fixed costs of ${kr(per(fixed))}${each} are there also when nothing is sold. ${pairs(wanted)} were ordered, but the shelves were empty.`, [['Contribution per pair', kr(left)], ['Fixed costs' + each, kr(per(fixed))], ['Break-even', sold ? pairs(Math.ceil(fixed / left / list.length)) : '\u2013'], ['Sold' + each, pairs(per(sold))]], ['price', 'channels', 'workers', 'reps']);
+  if (pre < 0 && whole < 0 && sold && left <= 0) add('pair', -pre * 2, 'You lose money on every pair', `A pair brought in ${kr(rev / sold)} on average, but the variable costs, material and delivery, were ${kr(direct / sold)}. The contribution is negative, so selling more makes the loss bigger.`, [['Sales per pair', kr(rev / sold)], ['Variable costs per pair', kr(direct / sold)], ['Contribution per pair', kr(left)]], ['price', 'quality', 'delivery', 'promo']);
+  else if (pre < 0 && whole < 0) add('breakeven', -pre * 1.5, sold ? 'Sales don\u2019t cover the fixed costs' : 'You had no shoes to sell', sold ? `Each pair contributed ${kr(left)} after its variable costs, material and delivery. The fixed costs were ${kr(per(fixed))}${each}, so it took ${pairs(Math.ceil(fixed / left / list.length))}${each} to break even. You sold ${E.fmt(per(sold))}. More pairs, a higher contribution per pair or lower fixed costs closes the gap.` : `The fixed costs of ${kr(per(fixed))}${each} are there also when nothing is sold. ${pairs(wanted)} were ordered, but the shelves were empty.`, [['Contribution per pair', kr(left)], ['Fixed costs' + each, kr(per(fixed))], ['Break-even', sold ? pairs(Math.ceil(fixed / left / list.length)) : '\u2013'], ['Sold' + each, pairs(per(sold))]], ['price', 'channels', 'workers', 'reps']);
 
   const wages = tot('workers') * Pay.worker(s), idle = -sum('idle');
   if (wages && idle > wages * 0.2) add('idle', idle, 'You pay for work that isn\u2019t done', `The production staff could make ${pairs(per(list.reduce((a, x) => a + x.workers * (x.output || C.worker.output), 0)))}${each}, and made ${E.fmt(per(tot('made')))}. Wages are the same either way, so ${kr(idle)} went to idle time.`, [['Room with this staff' + each, pairs(per(list.reduce((a, x) => a + x.workers * (x.output || C.worker.output), 0)))], ['Made' + each, pairs(per(tot('made')))], ['Idle time', kr(idle)]], ['make', 'workers']);
@@ -43,7 +44,7 @@ export function findings(s, n = 1) {
     const why = count ? count.text : h.place && h.place !== 'factory' ? `${s.plan.follow && E.has(s, 'production') ? 'Your purchasing manager' : 'You'} ordered ${E.fmt(h.made)} from the supplier in ${E.monthName(h.m)}, and there was room for ${E.fmt(h.can ?? E.placeOf(h).room)}.` : h.can < cap * 0.95 ? `The storage was the limit in ${E.monthName(h.m)}: there was room for ${pairs(h.can)} more.` : h.made < cap * 0.95 ? `In ${E.monthName(h.m)} ${s.plan.follow && E.has(s, 'production') ? 'your production manager had' : 'you made'} ${E.fmt(h.made)}${s.plan.follow && E.has(s, 'production') ? ' made' : ''}, with staff and lines for ${E.fmt(cap)}.` : staff < room ? `The staff was the limit in ${E.monthName(h.m)}: ${h.workers} people make ${pairs(staff)}, while the lines have room for ${E.fmt(room)}.` : `The lines were the limit in ${E.monthName(h.m)}: ${pairs(room)} at most.`;
     add('missed', Math.max(0, missed * left) + 5000, 'Demand was higher than supply', `${pairs(wanted)} were ordered and ${E.fmt(sold)} delivered. ${left > 0 ? `Each pair contributes ${kr(left)}, so the opportunity cost of the empty shelves was about ${kr(r(missed * left / 1000) * 1000)}. ` : ''}${why}${list.every(x => x.missed > x.want * 0.15) && h.fair > 2 ? ' The price was also low compared with what customers were ready to pay.' : ''}`, [['Ordered', pairs(wanted)], ['Delivered', pairs(sold)], ['Excess demand', pairs(missed)], ['Contribution per pair', kr(left)], ...(left > 0 ? [['Lost contribution', kr(missed * left)]] : [])], ['make', 'workers', 'lines', 'price']);
   }
-  const usual = wanted / list.length;
+  const usual = list.reduce((a, x) => a + Mk.all(x).want, 0) / list.length;
   if (h.units > usual && h.units > 150) add('stock', h.b.inventory * 0.3, 'Supply is higher than demand', `${pairs(h.units)} were left in stock, as much as ${usual ? `${(h.units / usual).toFixed(1)} months of orders` : 'you could sell in months'}. ${kr(h.b.inventory)} has been spent on shoes that nobody has paid for yet, and that money can\u2019t work anywhere else.`, [['In stock', pairs(h.units)], ['Orders' + each, pairs(per(wanted))], ['Value of the stock', kr(h.b.inventory)]], ['make', 'promo', 'channels']);
 
   if (h.fair <= -4) { const near = s.rivals.list.filter(v => !v.closed && v.quality === h.quality).map(v => [M.about(v).name, kr(M.shelf(v))]); add('price', rev * 0.12, 'The price is high for what you offer', `A customer weighs the price against material and reputation. ${kr(h.price)} is more than most expect for a ${C.qualities.find(q => q.id === h.quality).name.toLowerCase()} shoe from a brand with a reputation of ${h.brand}. At that price demand is lower, and so is satisfaction.`, [['Your price', kr(h.price)], ['Your reputation', h.brand], ...near], ['price', 'quality', 'promo']); }
@@ -61,6 +62,11 @@ export function findings(s, n = 1) {
   const hit = list.filter(x => x.market?.factor), f = hit.length ? hit.reduce((a, x) => a + x.market.factor, 0) / hit.length : 1;
   if (f < 0.955) { const who = M.pushed(hit).sort((a, b) => a.effect - b.effect).filter(x => x.effect < -0.3).slice(0, 3); add('rivals', rev * (1 - f) * 0.6, 'Competitors took customers from you', `They took about ${r((1 - f) * 100)}% of the orders you would have had in a normal market${who[0] ? `, ${who[0].name} most of all` : ''}. Customers compare price, quality, reputation and how new the model is.`, who.map(x => [x.name, pct(x.effect)]), ['price', 'quality', 'channels', 'model']); }
 
+  for (const mk of Mk.open(s)) {
+    const x = Mk.info(mk.id), l = Mk.past(s, mk.id).slice(-n), left = l.reduce((a, y) => a + y.left, 0), of = k => l.reduce((a, y) => a + y[k], 0); if (!l.length || left >= 0 || Mk.past(s, mk.id).length < 4) continue;
+    const goods = of('goods') + of('sent') + of('duty') + of('back') + of('agent'), per2 = of('sold') ? (of('rev') - goods) / of('sold') : 0;
+    add('far-' + mk.id, -left * 1.2, `${x.name} doesn\u2019t carry its own costs`, `${pairs(of('sold'))} sold there left ${kr(of('rev') - goods)} after goods, freight, customs and returns. The office and the ads cost ${kr(of('office') + of('adCost'))}. ${per2 <= 0 ? 'Every pair is sold at a loss, so more sales don\u2019t help.' : `It takes ${pairs(Math.ceil((of('office') + of('adCost')) / per2 / l.length))} a month to cover that. A new brand needs time to become known, and ${l[l.length - 1].aware} of 100 people there know yours.`}`, [['Sales', kr(of('rev'))], ['Goods', kr(-of('goods'))], ['Freight, customs, returns', kr(-(of('sent') + of('duty') + of('back')))], ...(of('agent') ? [['The agent', kr(-of('agent'))]] : []), ['Ads', kr(-of('adCost'))], ['Office', kr(-of('office'))], ['Left', kr(left)]], ['market_' + mk.id]);
+  }
   const climate = list.reduce((a, x) => a + (x.climate || 1), 0) / list.length;
   if (climate < 0.94) add('climate', rev * (1 - climate) * 0.7, 'Households hold on to their money', `Times are harder than usual. People buy fewer shoes and compare prices more, which cost you about ${r((1 - climate) * 100)}% of the orders online. It hits premium shoes most and basic ones least, and nobody knows how long it lasts.`, [...(s.eco?.hist || []).slice(-3).map(x => [`Household confidence, ${E.monthName(x.m + 120)}`, x.mood]), ['Orders' + each, pairs(per(wanted))]], ['make', 'price', 'quality', 'loan']);
   if (h.fresh < 0.87 && !s.model) add('model', rev * (1 - h.fresh) * 0.4, 'The model is getting old', `Interest in it is about ${r((1 - h.fresh) * 100)}% lower than when a model is new. With the same price and marketing you get fewer orders each month.`, [['Interest compared with new', pct(h.fresh * 100)], ['Orders' + each, pairs(per(wanted))]], ['model', 'price']);
@@ -99,7 +105,7 @@ export function works(s, n = 1) {
   const x = B.add(list.map(h => B.actual(h.pl))), h = list[list.length - 1], out = [], got = id => B.margin(x[id], x.sales), prev = s.history[s.history.length - list.length - 1];
   if (x.sales && got('l3') >= s.want.l3) out.push(['Profitable enough', `The EBT margin was ${pct(got('l3'))}. You require ${s.want.l3}%.`, 'l3']);
   else if (x.sales && got('l1') >= s.want.l1) out.push(['A good margin on each pair', `The gross margin was ${pct(got('l1'))}. You require ${s.want.l1}%, so price and material fit together.`, 'l1']);
-  const m = h.market, p = prev?.market, share = y => y.pl.revenue / y.market.all * 100;
+  const m = h.market, p = prev?.market, share = y => (y.pl.revenue - (y.pl.abroad || 0)) / y.market.all * 100;
   if (m?.all && p?.all && share(h) > share(prev) + 0.5) out.push(['You are taking market share', `${pct(share(h))} of the sales in the market, up from ${pct(share(prev))}.`, 'share']);
   const want = list.reduce((a, y) => a + y.want, 0), missed = list.reduce((a, y) => a + y.missed, 0);
   if (want && missed <= want * 0.02) out.push(['Customers got their shoes', `${pct((want - missed) / want * 100)} of the orders were delivered.`, 'delivered']);

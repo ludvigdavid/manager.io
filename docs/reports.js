@@ -7,6 +7,11 @@ import { LEVELS } from './budget.js';
 export const TEXT = {
   online: ['Online sales', 'Pairs sold directly to customers, at the price after any promotion. The money arrives the same month.'],
   wholesale: ['Sales to retailers', `Shops pay ${Math.round(C.wholesaleShare * 100)}% of your price, and they pay after the time you chose in Strategy. Large one-off orders are included here.`],
+  abroad: ['Sales abroad', 'Sales in the other countries, turned into kronor at the exchange rate of the month.'],
+  goodsAbroad: ['Goods sold abroad', 'What the pairs that were sold abroad cost to make or buy.'],
+  export: ['Freight, customs and returns abroad', 'Freight and customs for every pair, the pairs that are sent back, and what an agent keeps.'],
+  adsAbroad: ['Marketing abroad', 'The ads in the other countries.'],
+  officeAbroad: ['Offices abroad', 'Office, customer service and bookkeeping in each country, and what it costs to open or close one.'],
   revenue: ['Revenue', 'Everything you invoiced this month. It is not the same as money received.'],
   material: ['Material and goods', 'What the pairs that were sold cost to buy: the material, or the supplier\u2019s price for finished pairs. Pairs still in stock are not a cost yet, and it makes no difference when the invoice is paid.'],
   gross: ['Gross profit', 'Level 1. Sales minus the cost of goods. It depends on your price, what a pair costs and how much goes to shops at the lower price.'],
@@ -68,7 +73,7 @@ export const TEXT = {
   change: ['Change in cash', 'All three parts together.'],
   open: ['Cash at the start', 'The same figure as at the end of the month before.'], close: ['Cash at the end', 'The same figure as in the balance sheet, where an overdraft is shown as a debt.'],
 };
-export const PLRows = [['online', 'wholesale', 'revenue', 'material', 'gross'], ['making', 'idle', 'shipping', 'lineRent', 'contribution'], ['marketing', 'salesStaff', 'service', 'rent', 'admin', 'bonus', 'design', 'other', 'ebitda', 'depreciation', 'disposal', 'ebit', 'interest', 'pretax'], ['tax', 'net']];
+export const PLRows = [['online', 'wholesale', 'abroad', 'revenue', 'material', 'goodsAbroad', 'gross'], ['making', 'idle', 'shipping', 'export', 'lineRent', 'contribution'], ['marketing', 'adsAbroad', 'salesStaff', 'service', 'rent', 'admin', 'officeAbroad', 'bonus', 'design', 'other', 'ebitda', 'depreciation', 'disposal', 'ebit', 'interest', 'pretax'], ['tax', 'net']];
 export const PLNames = [...LEVELS.map((l, i) => `${i + 1}. ${l.name}`), 'Tax and result'];
 export const PLSums = new Set(['revenue', 'gross', 'contribution', 'ebitda', 'ebit', 'pretax', 'net', 'fixedAssets', 'currentAssets', 'assets', 'equity', 'longDebts', 'shortDebts', 'debts', 'before', 'operating', 'investing', 'financing', 'change', 'close']);
 /** The bottom lines, with the heavier rule. */

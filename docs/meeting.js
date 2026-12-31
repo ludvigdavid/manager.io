@@ -3,6 +3,7 @@
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Mk from './markets.js';
 import * as Ads from './ads.js';
 import * as I from './insights.js';
 import * as Price from './pricing.js';
@@ -26,12 +27,12 @@ export const same = (finding, voice) => (SAME[finding] || []).some(x => voice ==
 /** One line on how the manager's own part went. There is always something to report. */
 const STATE = {
   production(s, l) {
-    const n = k => l.reduce((a, h) => a + h[k], 0), want = n('want');
+    const n = k => l.reduce((a, h) => a + (k === 'made' ? h.made : Mk.all(h)[k]), 0), want = n('want');
     return `We ${E.buys(s) ? 'got' : 'made'} ${pairs(n('made'))}${want ? ` and delivered ${E.fmt(n('sold'))} of the ${E.fmt(want)} that were ordered` : ''}. ${s.units ? `${E.fmt(s.units)} are` : 'None are'} left in stock.`;
   },
   sales(s, l) {
     const online = l.reduce((a, h) => a + h.online, 0), shops = l.reduce((a, h) => a + h.sold, 0) - online;
-    return `${pairs(online)} went to customers online${shops ? ` and ${E.fmt(shops)} to shops` : ''}. ${r(s.retailers) ? `${r(s.retailers)} ${r(s.retailers) === 1 ? 'shop sells' : 'shops sell'} our shoes now.` : 'No shop sells our shoes yet.'}`;
+    return `${pairs(online)} went to customers online${shops ? ` and ${E.fmt(shops)} to shops` : ''}. ${r(s.retailers) ? `${r(s.retailers)} ${r(s.retailers) === 1 ? 'shop sells' : 'shops sell'} our shoes now.` : 'No shop sells our shoes yet.'}${(m => m.length > 1 ? ` ${m.slice(1).map(x => `${x.name} bought ${E.fmt(x.sold)}`).join(', ')}.` : '')(Mk.byMarket(l))}`;
   },
   marketing(s, l) {
     const t = Ads.sum(l.filter(h => h.ads)), known = r(l[l.length - 1].aware);

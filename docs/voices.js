@@ -15,6 +15,7 @@ import * as Price from './pricing.js';
 import * as Prop from './proposal.js';
 import * as Cash from './cash.js';
 import { why as ranOut } from './planning.js';
+import * as Mk from './markets.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pairs = n => `${E.fmt(n)} pairs`, name = m => E.monthName(m);
 
@@ -30,6 +31,8 @@ const SAY = {
     if (next > now * 1.08 && next > most * 1.05 && !['grow', 'costly', 'season'].includes(g?.kind)) add('production', 'peak-' + (s.month + 1) % 12, next / most, `${name(s.month + 1)} is usually busier than we can handle`, `I count on about ${E.fmt(r(next / 10) * 10)} orders then, and ${E.buys(s) ? 'there is storage for' : 'we can make'} ${E.fmt(most)}. ${s.plan.follow ? 'I build stock early, as far as it goes.' : 'Some pairs have to be ready before that.'}`, E.buys(s) ? ['edit', 'place'] : ['edit', 'make']);
   },
   sales(s, add) {
+    { const o = Mk.outlook(s, Cash.advice(s)?.spare ?? Adv.afford(s)); if (o) add(Mk.list(s).length ? 'abroad' : 'sales', 'outlook', 0.45, o.title, o.why, ['markets', o.id]); }
+    for (const mk of Mk.open(s)) { const p = Mk.priceView(s, mk); if (p) add('abroad', `far-${mk.id}-${p.act}`, 0.4, p.title, p.why, ['country', mk.id]); }
     const h = s.history[s.history.length - 1], old = s.history[s.history.length - 4], room = E.retailerRoom(s.reps, true), y = Y.read(s);
     if (old?.shops >= 5 && s.retailers < old.shops * 0.85) add('sales', 'lost', 1 - s.retailers / old.shops, `We have lost ${r(old.shops - s.retailers)} shops in three months`, `${r(s.retailers)} sell our shoes now. ${s.retailers > room ? 'The team is too small to look after them.' : h.missed > h.want * 0.05 ? 'They leave when we can\u2019t deliver.' : 'Fewer of them do well right now.'}`, s.retailers > room ? ['edit', 'reps'] : ['edit', 'make']);
     else if (s.retailers > room * 1.08 && s.retailers >= 3) add('sales', 'room', s.retailers / Math.max(1, room), 'The team can\u2019t look after all the shops', `We have ${r(s.retailers)} shops and time for about ${room}. Without a visit they stop ordering.`, ['edit', 'reps']);
@@ -43,10 +46,12 @@ const SAY = {
     if (s.sat < s.want.satisfaction - 10) add('sales', 'sat', (s.want.satisfaction - s.sat) / 40, 'Too many customers are unhappy', `Satisfaction is ${r(s.sat)}, and your target is ${s.want.satisfaction}. ${s.strategy.service === 'self' ? 'Nobody answers their questions.' : 'They leave without saying so.'}`, s.strategy.service === 'self' ? ['edit', 'service'] : ['edit', 'delivery']);
   },
   marketing(s, add) {
+    for (const mk of Mk.open(s)) { const a = Mk.adView(s, mk); if (a) add('abroad', `far-${mk.id}-${a.act}`, a.act === 'lower' ? 0.45 : 0.35, a.title, a.why, ['country', mk.id]); }
     const b = Adv.adBudget(s), view = ['detail', 'adtips']; if (b && b.to !== Ads.total(s.plan.ads) && Math.abs(b.to - b.was) >= 5000) add('marketing', 'budget-' + b.act, { stop: 1, empty: 0.7 }[b.act] || 0.4, b.title, b.why, view);
     for (const x of Ads.advice(s, kr, name)) if (['cpc', 'dear', 'promo', 'known'].includes(x.id)) add('marketing', x.id, 0.3, x.t, x.sub, x.id === 'promo' ? ['edit', 'promo'] : view);
   },
   cfo(s, add) {
+    for (const mk of Mk.open(s)) { const x = Mk.losing(s, mk); if (x) add('abroad', `far-${mk.id}-loss`, 0.6, `${Mk.info(mk.id).name} costs more than it gives`, `It took ${kr(-x.left)} more than it brought in over the last six months, and it isn\u2019t getting better. Leaving costs ${kr(Mk.closing(s, mk.id))}.`, ['country', mk.id]); }
     const ask = Prop.invite(s); if (ask) add('money', `budget-${ask.why}-${E.yearOf(s.month)}`, 0.7, ask.title, ask.text, ['proposal', '']);
     const h = s.history[s.history.length - 1], bills = I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0), due = E.due(s), top = E.overdraft(s), y = Y.read(s), limit = E.loanLimit(s);
     if (s.b.cash < -top * 0.4) add('money', 'over', -s.b.cash / top, 'We are close to the end of the overdraft', `The account is ${kr(-s.b.cash)} below zero, and the bank stops at ${kr(top)}. Then the company is bankrupt.`, ['edit', 'loan']);

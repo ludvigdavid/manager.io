@@ -2,6 +2,7 @@
 // It is a cost month by month as the year goes, and is paid in January. Pure functions, except settle() which works on the state it is given.
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Mk from './markets.js';
 import * as B from './budget.js';
 import * as Ads from './ads.js';
 import * as Pay from './pay.js';
@@ -25,7 +26,7 @@ function parts(s, id, list) {
   if (id === 'staff') ebt();
   if (id === 'cfo' || id === 'ceo') { ebt(); if (s.want.solidity) out.push(point('Solidity', E.solidity(list[list.length - 1].b), s.want.solidity - 12, s.want.solidity, pct, `Target ${pct(s.want.solidity)}`)); }
   if (id === 'production') {
-    const want = sum(list, h => h.want), sold = sum(list, h => h.sold); if (want) out.push(point('Orders delivered', sold / want * 100, 86, 98, pct, 'Full bonus at 98%'));
+    const want = sum(list, h => Mk.all(h).want), sold = sum(list, h => Mk.all(h).sold); if (want) out.push(point('Orders delivered', sold / want * 100, 86, 98, pct, 'Full bonus at 98%'));
     if (sold) out.push(point('Stock, in months of sales', sum(list, h => h.units) / sold, 1, 0.3, v => v.toFixed(1), 'Full bonus at 0.3'));
   }
   if (id === 'sales' || id === 'ceo') {

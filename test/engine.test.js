@@ -455,3 +455,19 @@ test('the safety stock is what the owner set, the pairs follow the plans, and ru
       if (i === 24) { s.workers = s.plan.workers = 2; } s.b.cash = Math.max(s.b.cash, 1e6); s = step(s); const h = s.history.at(-1), w = Pn.why(h); if (i > 4 && i < 24 && h.missed) out[b]++; if (w) { assert(!/NaN|undefined/.test(w.text), w.text); if (w.id === 'staff') limits++; if (w.id === 'more') more++; } } }
   assert(out[0] > out[10] && out[10] > out[20], JSON.stringify(out)); assert(limits && more);
 });
+import * as Mk from '../docs/markets.js';
+test('other countries: the books balance, the figures add up, stock is shared, and one can leave', () => {
+  let shared = 0, left = 0, seen = new Set();
+  for (let k = 0; k < 4; k++) { const id = Co.markets[k].id; let s = newGame({ seed: k * 41 + 9, level: 'easy', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 9e7; s.b.capital += 9e7; s.lines = 5; s.workers = s.plan.workers = 14; s.plan.ads = { social: 40000 }; s.plan.make = 1500;
+    s.plan.enter = id; s = step(s); assert.equal(Mk.list(s).length, 1); assert.equal(s.plan.enter, null); assert(s.history[0].pl.officeAbroad < 0); s.plan.managers = { ...team }; s.plan.enter = id; En.cleanPlan(s); assert.equal(s.plan.enter, null);
+    for (let i = 0; i < 26; i++) { const mk = Mk.get(s, id); if (mk && !mk.wait) { mk.agent = true; if (!mk.ads) mk.ads = Mk.firstAds(id); } if (i === 2) s.plan.follow = true; if (i > 10 && i < 14) { s.plan.follow = false; s.plan.make = 100; } if (i === 14) s.plan.follow = true; if (i === 22) s.plan.exit = id;
+      for (const v of Voice.voices(s)) assert(!/NaN|undefined|Infinity/.test(v.title + v.text), v.text);
+      Ord.rein(s); s = step(s); const h = s.history.at(-1), a = h.abroad || []; assert(balances(s.b), id); assert(s.b.inventory >= 0 && s.units >= 0 && s.stockLabour <= s.b.inventory);
+      if (!a.length) continue; const x = a[0]; assert.equal(x.rev, h.pl.abroad); assert.equal(x.left, x.rev - x.goods - x.sent - x.duty - x.back - x.agent - x.adCost - x.office);
+      assert.equal(Mk.home(h.pl).revenue, h.pl.online + h.pl.wholesale); assert(x.sold <= x.want); if (h.missed && x.missed) { shared++; assert(Math.abs(h.sold / h.want - x.sold / x.want) < 0.06, `${h.sold / h.want} ${x.sold / x.want}`); }
+      if (Mk.get(s, id)) { const t = M.table(Mk.view(s, Mk.get(s, id))); assert(Math.abs(t.reduce((n, y) => n + y.share, 0) - 100) < 1e-6); } const m = Mk.byMarket([h]); assert.equal(m.reduce((n, y) => n + y.rev, 0), h.pl.revenue); assert.equal(Eco.balance(h).demand, h.want + x.want); seen.add(id); }
+    assert.equal(Mk.list(s).length, 0); left += s.left.length; assert(!s.history.at(-1).abroad, JSON.stringify([s.left, s.month, s.history.at(-1).abroad]));
+  }
+  assert.equal(seen.size, 4); assert(shared); assert.equal(left, 4);
+  const s = newGame({ seed: 3 }); s.v = 17; delete s.markets; delete s.world; const u = En.upgrade(s); assert(u.world.de && Array.isArray(u.markets)); u.b.cash = 1000; u.plan.enter = 'us'; En.cleanPlan(u); assert.equal(u.plan.enter, null);
+});

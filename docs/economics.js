@@ -1,12 +1,13 @@
 // Economic figures measured in closed months: supply and demand, price elasticity, costs, returns. Nothing here looks ahead. Pure functions.
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Mk from './markets.js';
 
 const sum = (list, f) => list.reduce((a, x) => a + f(x), 0), mean = (list, f) => sum(list, f) / list.length;
 /** One month in the market for your shoes, in pairs. Supply is everything that could be sold: what was in stock and what came in. */
 export function balance(h) {
-  const supply = h.units + h.sold, demand = h.sold + h.missed;
-  return { m: h.m, demand, supply, missed: h.missed, left: h.units, state: h.missed > demand * 0.02 ? 'short' : h.units > demand && h.units > 20 ? 'over' : 'even' };
+  const { sold, missed } = Mk.all(h), supply = h.units + sold, demand = sold + missed;
+  return { m: h.m, demand, supply, missed, left: h.units, state: missed > demand * 0.02 ? 'short' : h.units > demand && h.units > 20 ? 'over' : 'even' };
 }
 
 const year = C.season.reduce((a, x) => a + x, 0) / 12;
@@ -44,7 +45,8 @@ export function elasticities(s) {
 
 /** Costs from the last three closed months. Variable costs follow each pair: shoes and delivery. The rest is there whatever is sold. */
 export function costs(s) {
-  const part = list => {
+  const part = months => {
+    const list = months.map(h => ({ sold: h.sold, pl: Mk.home(h.pl) }));
     const sold = sum(list, h => h.sold), rev = sum(list, h => h.pl.revenue), variable = -sum(list, h => h.pl.material + h.pl.shipping), ebit = sum(list, h => h.pl.ebit - h.pl.disposal), left = rev - variable, n = list.length || 1;
     return { sold, rev, variable, ebit, left, fixed: left - ebit, margin: rev ? left / rev * 100 : null, unit: sold ? left / sold : null, unitVariable: sold ? variable / sold : null, unitFixed: sold ? (left - ebit) / sold : null, average: sold ? (rev - ebit) / sold : null, perMonth: (left - ebit) / n };
   };

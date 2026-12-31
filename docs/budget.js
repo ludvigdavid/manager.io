@@ -7,19 +7,20 @@
 //                               interest                                  = EBT, profit before tax
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Mk from './markets.js';
 import { strategic, choice } from './strategy.js';
 import { fixedCosts } from './insights.js';
 
 // How each budget line is planned: the year's sales, a share of sales, or an amount per month.
 export const LINES = {
-  sales: { name: 'Sales', by: 'year', of: ['online', 'wholesale'] },
-  material: { name: 'Material and goods', by: 'share', of: ['material'] },
+  sales: { name: 'Sales', by: 'year', of: ['online', 'wholesale', 'abroad'] },
+  material: { name: 'Material and goods', by: 'share', of: ['material', 'goodsAbroad'] },
   staff: { name: 'Production staff', by: 'month', of: ['making', 'idle'] },
-  delivery: { name: 'Deliveries and returns', by: 'share', of: ['shipping'] },
+  delivery: { name: 'Deliveries and returns', by: 'share', of: ['shipping', 'export'] },
   lines: { name: 'Production lines', by: 'month', of: ['lineRent'] },
-  ads: { name: 'Marketing', by: 'month', of: ['marketing'] },
+  ads: { name: 'Marketing', by: 'month', of: ['marketing', 'adsAbroad'] },
   team: { name: 'Sales team and service', by: 'month', of: ['salesStaff', 'service'] },
-  office: { name: 'Office and premises', by: 'month', of: ['admin', 'bonus', 'rent'] },
+  office: { name: 'Office and premises', by: 'month', of: ['admin', 'bonus', 'rent', 'officeAbroad'] },
   other: { name: 'Design and other', by: 'month', of: ['design', 'other'] },
   wear: { name: 'Depreciation and disposals', by: 'month', of: ['depreciation', 'disposal'] },
   interest: { name: 'Interest', by: 'month', of: ['interest'] },
@@ -49,7 +50,7 @@ function results(x) {
 }
 /** One month's or several months' income statement in budget lines. */
 export function actual(pl) {
-  const x = Object.fromEntries(KEYS.map(k => [k, LINES[k].of.reduce((a, acc) => a + pl[acc], 0)]));
+  const x = Object.fromEntries(KEYS.map(k => [k, LINES[k].of.reduce((a, acc) => a + (pl[acc] || 0), 0)]));
   x.tax = pl.tax;
   return results(x);
 }

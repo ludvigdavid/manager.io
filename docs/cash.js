@@ -3,6 +3,7 @@ import * as P from './people.js';
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Mk from './markets.js';
 import * as Adv from './advice.js';
 import * as Ads from './ads.js';
 import * as Cap from './capital.js';
@@ -24,7 +25,7 @@ export function advice(s) {
   if (!E.has(s, 'cfo') || !s.history.length) return null;
   const k = buffer(s), spare = down(s.b.cash - k.keep), cap = E.equity(s) > 0 ? Cap.at(s, s.b.loan) : null, need = cap ? cap.owner : 0.2, h = s.history.slice(-3), last = h[h.length - 1], uses = [];
   const add = (id, cost, back, title, text, link, soft = false) => { if (cost > 0) uses.push({ id, cost: r(cost), back, title, text, link, soft, state: soft ? 'soft' : back === null ? 'open' : back >= need ? 'good' : 'low' }); };
-  const u = Adv.normal(s), g = Adv.growth(s), full = last.missed > last.want * 0.05;
+  const u = Adv.normal(s), g = Adv.growth(s), full = Mk.all(last).missed > Mk.all(last).want * 0.05;
   if (g?.kind === 'grow') { const cost = g.next.once + 3 * g.next.month; add('grow', cost, g.gain * 12 / cost, g.title, `${g.why}`, ['detail', 'grow']); }
   const b = Adv.adBudget(s), ads = Ads.total(s.plan.ads); if (b?.act === 'raise' && b.to > ads) add('ads', (b.to - ads) * 3, (b.last - 1) * 4, b.title, `The last krona of ads gives about ${b.last.toFixed(2)} kr back. The more you spend, the less the next krona gives, so go one step at a time.`, ['detail', 'adtips']);
   if (s.fresh < 0.95 && !s.model && !s.plan.model && !full) { const cost = E.modelCost(s), month = u.want * Math.max(0, u.left) * (1.06 - s.fresh) * 0.5; add('model', cost, month * 12 / cost - 1, 'Start on a new model', `Interest is ${r(s.fresh * 100)}% of what it was when the model was new. A new one costs ${kr(cost)}, and more interest would leave about ${kr(r(month / 1000) * 1000)} a month. The next model can also do worse than the last.`, ['edit', 'model']); }
@@ -34,6 +35,7 @@ export function advice(s) {
   hire('marketing', ads * (C.managers.find(x => x.id === 'marketing').power - 1) * (full ? 0 : 1), 'The ads reach further for the same money.');
   if (s.b.loan + s.plan.loan > 0) { const rate = cap ? cap.after : E.rate(s); add('loan', Math.min(Math.max(spare, 0), s.b.loan + s.plan.loan), rate, 'Pay off the loan', `It saves ${(E.rate(s) * 100).toFixed(1)}% a year in interest${rate < E.rate(s) - 0.0001 ? `, ${(rate * 100).toFixed(1)}% after tax` : ''}. That is safe, but ${rate < need ? 'less than your own money should earn' : 'worth it only while the loan is this dear'}.`, ['edit', 'loan']); }
   if (last.sat < s.want.satisfaction) add('sat', s.strategy.service === 'self' && s.plan.place !== 'home' ? S.options(s, 'service')[1].cost * 3 : 0, null, 'Better customer service', `Satisfaction is ${r(last.sat)}, and your target is ${s.want.satisfaction}. Happier customers come back more often, but I can\u2019t put a figure on it.`, ['edit', 'service'], true);
+  { const o = Mk.outlook(s, spare); if (o) add('abroad', o.need, null, o.title, o.why, ['markets', o.id], true); }
   uses.sort((x, y) => (y.back ?? 0) - (x.back ?? 0));
   let left = Math.max(0, spare); for (const x of uses) if (x.state === 'good' || x.soft) { x.fits = x.cost <= left; if (x.fits && !x.soft) left -= x.cost; }
   const out = down(Math.min(left, S.free(s) - (s.plan.payout || 0))), list = s.history.slice(-12), net = list.reduce((a, x) => a + x.pl.net, 0) * 12 / list.length, own = E.equity(s);

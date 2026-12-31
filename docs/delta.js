@@ -1,3 +1,4 @@
+import { all } from './markets.js';
 // How a figure changed. A percentage where it means something, otherwise the difference itself. Pure functions.
 const PCT = { minimumFractionDigits: 0 };
 const nf = n => Math.abs(Math.round(n)).toLocaleString('sv-SE', PCT).replace(/\s/g, '\u00a0');
@@ -20,7 +21,7 @@ export const FIGURES = [
   { id: 'ebitda', name: 'EBITDA', of: h => h.pl.ebitda },
   { id: 'net', name: 'Net profit', of: h => h.pl.net },
   { id: 'margin', name: 'EBT margin', of: h => h.pl.revenue ? h.pl.pretax / h.pl.revenue * 100 : null, unit: 'points' },
-  { id: 'want', name: 'Pairs ordered', of: h => h.want, unit: 'pairs' },
-  { id: 'sold', name: 'Pairs sold', of: h => h.sold, unit: 'pairs' },
+  { id: 'want', name: 'Pairs ordered', of: h => all(h).want, unit: 'pairs' },
+  { id: 'sold', name: 'Pairs sold', of: h => all(h).sold, unit: 'pairs' },
   { id: 'cash', name: 'Cash', of: h => h.b.cash },
 ];

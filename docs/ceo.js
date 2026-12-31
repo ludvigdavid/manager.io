@@ -3,6 +3,7 @@
 import * as P from './people.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Mk from './markets.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
 import * as I from './insights.js';
@@ -26,9 +27,9 @@ export function behind(s) {
   return out.sort((a, b) => b.size - a.size);
 }
 
-const BASE = { loan: 100, dividend: 95, grow: 72, workers: 60, price: 62, follow: 58, model: 54, ads: 48, reps: 45, buffer: 40, lines: 40, delivery: 35, service: 35, promo: 34, terms: 25 };
+const BASE = { exit: 70, loan: 100, dividend: 95, grow: 72, workers: 60, price: 62, follow: 58, model: 54, ads: 48, reps: 45, buffer: 40, lines: 40, delivery: 35, service: 35, promo: 34, terms: 25 };
 // Which targets a change helps, up and down
-const HELPS = { grow: ['growth', 'delivered'], priceUp: ['l3', 'l1'], priceDown: ['growth'], adsUp: ['growth'], adsDown: ['l3'], workersUp: ['growth', 'delivered'], workersDown: ['l3'], repsUp: ['growth'], repsDown: ['l3'], model: ['growth', 'l3'], bufferUp: ['delivered'], bufferDown: ['l3', 'solidity'], follow: ['delivered'], service: ['satisfaction'], delivery: ['satisfaction'], loanDown: ['solidity'], linesDown: ['l3', 'solidity'], promo: ['solidity'], dividend: ['solidity'] };
+const HELPS = { exit: ['l3', 'solidity'], grow: ['growth', 'delivered'], priceUp: ['l3', 'l1'], priceDown: ['growth'], adsUp: ['growth'], adsDown: ['l3'], workersUp: ['growth', 'delivered'], workersDown: ['l3'], repsUp: ['growth'], repsDown: ['l3'], model: ['growth', 'l3'], bufferUp: ['delivered'], bufferDown: ['l3', 'solidity'], follow: ['delivered'], service: ['satisfaction'], delivery: ['satisfaction'], loanDown: ['solidity'], linesDown: ['l3', 'solidity'], promo: ['solidity'], dividend: ['solidity'] };
 
 /** The changes that belong together: a larger place, its lines and the people for them are one decision. A loan that only pays for the others is none. */
 export function bundle(done) {
@@ -44,8 +45,8 @@ export function bundle(done) {
 export function judge(s, done, { limit = Infinity, focus = Infinity } = {}) {
   const kind = P.kindOf(s, 'ceo'), miss = behind(s), gap = id => miss.find(x => x.id === id), fixed = bills(s), tight = E.solidity(s.b) < s.want.solidity * { cautious: 1, balanced: 0.6, bold: 0 }[kind], loan = !tight ? Math.max(0, E.loanLimit(s) - s.b.loan - s.plan.loan) : 0, low = s.history[s.history.length - 1];
   const list = bundle(done).map(g => {
-    const { x } = g, dir = typeof x.to === 'number' && typeof x.from === 'number' ? (x.to > x.from ? 'Up' : 'Down') : '', helps = HELPS[g.id + dir] || HELPS[g.id] || [], aim = miss.find(y => helps.includes(y.id));
-    return { ...g, dir, aim, score: BASE[g.id] + (aim ? 12 + 14 * Math.min(1, aim.size) : 0) };
+    const { x } = g, dir = typeof x.to === 'number' && typeof x.from === 'number' ? (x.to > x.from ? 'Up' : 'Down') : '', base = g.id.split('_')[0], helps = HELPS[base + dir] || HELPS[base] || [], aim = miss.find(y => helps.includes(y.id));
+    return { ...g, dir, aim, score: BASE[base] + (aim ? 12 + 14 * Math.min(1, aim.size) : 0) };
   }).sort((a, b) => b.score - a.score);
   let left = Adv.afford(s) + s.plan.loan, used = 0, n = 0;
   for (const g of list) {
@@ -65,7 +66,8 @@ export function judge(s, done, { limit = Infinity, focus = Infinity } = {}) {
 const show = (k, v) => ({ price: kr, ads: kr, loan: kr })[k]?.(v) ?? v;
 /** What a decision is called. */
 export function name(s, g) {
-  const { from, to, key } = g.x, up = g.dir === 'Up', n = Math.abs(to - from);
+  const { from, to, key } = g.x, up = g.dir === 'Up', n = Math.abs(to - from), [kind, id] = g.id.split('_'), land = id && C.markets.find(x => x.id === id);
+  if (land) return kind === 'exit' ? `Leave ${land.in}` : `${up ? 'Raise' : 'Lower'} the ${kind === 'ads' ? 'ads' : 'price'} in ${land.in} to ${kind === 'ads' ? kr(to) : Mk.money(id, to)}`;
   return {
     grow: () => key === 'place' ? to === 'factory' ? 'Start making the shoes ourselves' : `Move to a ${of('places', to).name.toLowerCase()}` : `Buy ${n > 1 ? `${n} production lines` : 'another production line'}`,
     lines: () => 'Sell a production line', workers: () => up ? `Hire ${n > 1 ? `${n} people` : 'one person'} in production` : `${n > 1 ? `${n} people` : 'One person'} fewer in production`,

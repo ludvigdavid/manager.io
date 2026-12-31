@@ -5,6 +5,8 @@ import * as S from './strategy.js';
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Mk from './markets.js';
+import * as Pn from './planning.js';
 import * as Ads from './ads.js';
 import * as Adv from './advice.js';
 import * as Cap from './capital.js';
@@ -31,6 +33,12 @@ export const KEYS = {
   loan: { name: 'Bank loan', get: s => s.b.loan + s.plan.loan, put: (s, v) => { s.plan.loan = v - s.b.loan; }, show: kr, edit: 'loan' },
   ads: { name: 'Ad spend', get: s => Ads.total(s.plan.ads), put: (s, v) => Ads.budget(s, v), show: kr, edit: 'channels' },
 };
+for (const x of C.markets) {
+  const at = s => Mk.get(s, x.id);
+  KEYS['ads_' + x.id] = { name: `Ads in ${x.in}`, get: s => at(s)?.ads, put: (s, v) => { if (at(s)) at(s).ads = v; }, show: v => v === undefined ? '\u2013' : kr(v), edit: x.id, go: 'country' };
+  KEYS['price_' + x.id] = { name: `Price in ${x.in}`, get: s => at(s)?.price, put: (s, v) => { if (at(s)) at(s).price = v; }, show: v => v === undefined ? '\u2013' : Mk.money(x.id, v), edit: x.id, go: 'country' };
+  KEYS['exit_' + x.id] = { name: x.name, get: s => s.plan.exit === x.id, put: (s, v) => { s.plan.exit = v ? x.id : null; }, show: v => v ? 'Leaving' : 'Open', edit: x.id, go: 'country', later: true };
+}
 const WHY = { under: 'The price didn\u2019t even cover goods and delivery.', short: 'More people want the shoes than we can serve.', up: 'To find out how sensitive customers are to the price.', down: 'To find out how sensitive customers are to the price.', inelastic: 'We gain more on the price than we lose in orders.', margin: 'The last pairs cost more than they brought in.', volume: 'More pairs at a lower price add more than they cost.' };
 const bills = s => I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0);
 
@@ -101,6 +109,7 @@ function act(s, only, under = null, no = {}) {
     else if (only) {
       const max = s.people.rein[who]; if (P.get(s, who)?.rest?.[key] > s.month) return;
       if (key === 'ads') { to = Math.min(to, max); if (to === from) return; }
+      else if (key.startsWith('ads_')) { const n = Ads.total(s.plan.ads) + Mk.open(s).reduce((a, x) => a + x.ads, 0) - from + to; if (to > from && n > max) { held.push({ who, key, to, why: `All ads together would cost ${kr(n)} a month, and you allow ${kr(max)}.` }); return; } }
       else if (cost > max) { held.push({ who, key, to, why: `It costs ${kr(cost)}, and you allow ${kr(max)}.` }); return; }
     }
     if (cost > 0 && boss && who !== 'cfo' && free() < cost) { held.push({ who, key, to, why: `The CFO said no. It costs ${kr(cost)}${['workers', 'reps', 'service', 'ads'].includes(key) ? ' over three months' : ['lines', 'place'].includes(key) ? ' with the first three months' : ''}, and the account can\u2019t carry that.` }); return; }
@@ -120,6 +129,7 @@ function act(s, only, under = null, no = {}) {
     else if (a?.act === 'borrow') notes.push(['cfo', 'We could borrow more, but only when there is something to use the money for.']);
     if (said('cfo', 'line') && !s.plan.lines) set('cfo', 'lines', s.lines - 1, 'We don\u2019t need them all, and a buyer pays for the oldest one.');
     if (said('cfo', 'spare')) notes.push(['cfo', 'We have spare cash. How much of it you take out is not for me to decide.']);
+    if (!only) for (const mk of Mk.open(s)) { const x = Mk.losing(s, mk); if (x && !s.plan.exit) set('cfo', 'exit_' + mk.id, true, `${Mk.info(mk.id).name} has cost ${kr(-x.left)} more than it gave in six months, and it isn\u2019t getting better.`, Mk.closing(s, mk.id)); }
     if (said('cfo', 'managers')) notes.push(['cfo', 'I suggested fewer managers. For some reason nobody seconded it.']);
   }
   if (has('production')) {
@@ -138,7 +148,7 @@ function act(s, only, under = null, no = {}) {
         if (n > s.workers) set('production', 'workers', n, 'So the lines we have can be used fully.', wage((n - s.workers) * Pay.worker(s)));
         else if (s.lines + s.plan.lines < Adv.MOST_LINES && now > s.lines * C.line.capacity * 1.1) { set('production', 'lines', s.lines + 1, 'The lines we have are full.', C.line.cost + C.line.rent); if (done.some(x => x.key === 'lines')) set('production', 'workers', full(s.lines + 1), 'Somebody has to run the new line.', wage((full(s.lines + 1) - s.workers) * Pay.worker(s))); }
       }
-    } else if (out && s.strategy.buffer < 50) set('production', 'buffer', Math.min(50, s.strategy.buffer + { cautious: 5, balanced: 10, bold: 15 }[P.kindOf(s, 'production')]), 'So we don\u2019t run out again.', r(now * 0.1) * E.materialCost(s));
+    } else if (out && s.strategy.buffer < 30 && (Pn.why(h)?.id ?? 'more') === 'more') set('production', 'buffer', Math.min(30, s.strategy.buffer + { cautious: 5, balanced: 10, bold: 15 }[P.kindOf(s, 'production')]), 'So we don\u2019t run out again.', r(now * 0.1) * E.materialCost(s));
     else if (idle && !out && !peak) set('production', 'workers', Math.max(1, Math.min(s.workers, Math.ceil(Math.max(...[0, 1, 2, 3].map(i => E.expected(s, s.month + i))) * 1.15 / E.output(s)))), 'We are paid for hours we don\u2019t use.');
     else if (pile && s.strategy.buffer > 0) set('production', 'buffer', Math.max(0, s.strategy.buffer - { cautious: 15, balanced: 10, bold: 5 }[P.kindOf(s, 'production')]), 'We have more than enough on the shelves.');
   }
@@ -154,6 +164,7 @@ function act(s, only, under = null, no = {}) {
       if (E.locked(s)) notes.push(['sales', `I would change the price, but the price list holds until ${E.monthName(s.held.until)}.`]);
       else set('sales', 'price', step(dear ? Math.max(s.plan.price * 0.85, Math.min(s.plan.price * (0.93 - 0.04 * bold), avg ? avg * 1.08 : Infinity)) : Math.min(s.plan.price * (1.12 + 0.07 * bold), avg * 0.95)), dear ? 'We are too dear for the reputation we have.' : 'We are cheaper than the others and still sell out.');
     }
+    for (const mk of Mk.open(s)) { const p = Mk.priceView(s, mk); if (p) set('sales', 'price_' + mk.id, p.to, p.why); }
     if (said('sales', 'model', 'old') && !s.model) set('sales', 'model', true, `Ready in ${C.model.months} months.`, E.modelCost(s));
     if (said('sales', 'sat')) {
       if (s.strategy.service === 'self' && s.plan.place !== 'home' && S.options(s, 'service').find(x => x.id === 'desk').cost > h.pl.revenue * 0.02) notes.push(['sales', 'Somebody should answer the customers, but a customer service costs too much for the sales we have.']);
@@ -164,6 +175,7 @@ function act(s, only, under = null, no = {}) {
   if (has('marketing')) {
     const b = Adv.adBudget(s), was = Ads.total(s.plan.ads);
     if (b && b.act !== 'none' && b.to !== was) set('marketing', 'ads', b.to, b.to > was ? 'The ads pay for themselves, so there is more to win.' : 'The last kronor gave too little back.', b.to > was ? wage(b.to - was) : 0);
+    for (const mk of Mk.open(s)) { const a = Mk.adView(s, mk); if (a && s.plan.exit !== mk.id) set('marketing', 'ads_' + mk.id, a.to, a.why, a.to > a.from ? wage(a.to - a.from) : 0); }
     if (said('marketing', 'promo') && s.plan.promo !== 'none') set('marketing', 'promo', 'none', 'The promotion gave away more than it brought in.');
   }
   // What the account can't carry by itself is borrowed, now that there is a use for the money
@@ -195,11 +207,11 @@ export function settle(s) {
   for (const o of [s.auto, s.orders, told]) if (o?.m === s.month) for (const x of o.done) for (const who of o.ceo ? ['ceo', x.who] : [x.who]) { const p = P.get(s, who); if (p && !x.back && KEYS[x.key].get(s) === x.to && !p.log.some(y => y.m === s.month && y.key === x.key)) p.log = [{ m: s.month, key: x.key, from: x.from, to: x.to, why: x.why, auto: o === s.auto, by: x.who }, ...p.log].slice(0, 24); }
 }
 
-const share = h => h.want ? h.sold / h.want * 100 : null, pct = v => r(v) + '%';
+const share = h => (a => a.want ? a.sold / a.want * 100 : null)(Mk.all(h)), pct = v => r(v) + '%';
 /** The figure each kind of change should have moved. up: more is better. */
 const PROOF = {
   production: x => x.some(y => y.key === 'workers' && y.to < y.from) ? { name: 'Idle time', of: h => -h.pl.idle, show: kr, up: false } : { name: 'Orders delivered', of: share, show: pct, up: true },
-  sales: x => x.some(y => y.key === 'price') ? { name: 'Left after goods and delivery', of: h => h.pl.revenue + h.pl.material + h.pl.shipping, show: kr, up: true } : x.some(y => ['service', 'delivery'].includes(y.key)) ? { name: 'Customer satisfaction', of: h => r(h.sat), show: String, up: true } : x.some(y => y.key === 'terms') ? { name: 'Owed by shops', of: h => h.b.receivables, show: kr, up: false } : { name: 'Pairs ordered by customers', of: h => h.want, show: E.fmt, up: true },
+  sales: x => x.some(y => y.key === 'price') ? { name: 'Left after goods and delivery', of: h => h.pl.online + h.pl.wholesale + h.pl.material + h.pl.shipping, show: kr, up: true } : x.some(y => ['service', 'delivery'].includes(y.key)) ? { name: 'Customer satisfaction', of: h => r(h.sat), show: String, up: true } : x.some(y => y.key === 'terms') ? { name: 'Owed by shops', of: h => h.b.receivables, show: kr, up: false } : { name: 'Pairs ordered by customers', of: h => h.want, show: E.fmt, up: true },
   marketing: x => x.some(y => y.key === 'ads') ? { name: 'Sales for each krona of ads', of: h => h.ads ? Ads.sum([h]).roas : null, show: v => v.toFixed(1) + '\u00a0kr', up: true } : { name: 'Pairs sold online', of: h => h.online, show: E.fmt, up: true },
   cfo: () => ({ name: 'In the bank', of: h => h.b.cash, show: kr, up: true }),
 };

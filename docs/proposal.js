@@ -5,6 +5,7 @@ import { choice } from './strategy.js';
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Mk from './markets.js';
 import * as B from './budget.js';
 import * as Eco from './economics.js';
 import * as Y from './economy.js';
@@ -97,6 +98,11 @@ export function propose(s, notes = []) {
   plan.other = round((model + move) / n); if (plan.other) put('other', `${model ? 'The rest of the new model' : ''}${model && move ? ' and ' : ''}${move ? 'the move' : ''}, spread over ${n} ${n > 1 ? 'months' : 'month'}.`);
   plan.wear = round(p.lines < 0 ? s.lineAssets.filter((_, i) => !E.sale(s).list.includes(i)).reduce((a, x) => a + Math.min(x.left, x.monthly), 0) : get('Wear on equipment') + (t.lines - s.lines) * C.line.cost / C.line.life); if (plan.wear) put('wear', 'The production lines you own or have ordered.');
   plan.interest = round(t.b.loan * E.rate(s) / 12 + Math.max(0, -s.b.cash) * E.OVERDRAFT_RATE / 12); if (plan.interest) put('interest', `${kr(t.b.loan)} at ${(E.rate(s) * 100).toFixed(1)}%${s.b.cash < 0 ? ', and the overdraft' : ''}.`);
+
+  // The countries abroad go on as they are: the average of the last months, with today's ads
+  const far = all.filter(x => x.abroad), av = k => far.length ? far.reduce((a, x) => a + (x.pl[k] || 0), 0) / far.length : 0;
+  if (far.length) { const was = plan.sales, more = Math.max(0, r(av('abroad') * n / 10000) * 10000), mix = (part, k) => half((was * part / 100 - av(k) * n) / (was + more) * 100); plan.sales += more; plan.material = mix(plan.material, 'goodsAbroad'); plan.delivery = mix(plan.delivery, 'export'); if (more) lines.find(x => x.k === 'sales').text += ` The other countries sell for ${kr(r(av('abroad') / 1000) * 1000)} a month, and I count on the same.`; }
+  if (Mk.list(s).length) { const l = Mk.list(s); plan.ads += round(l.reduce((a, x) => a + x.ads, 0)); plan.office += round(l.reduce((a, x) => a + Mk.office(s, x.id), 0)); }
 
   // Nothing closed since the budget began means that it is replaced. Otherwise the closed months keep the budget they had
   const b = { year, from, ytd: old && old.from === from ? old.ytd : s.ytd, loss: old && old.from === from ? old.loss : s.loss, plan, auto: false, by: 'cfo' }, past = old && (old.from === from ? old.past : old); if (past) b.past = past;

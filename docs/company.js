@@ -1,6 +1,6 @@
 // Everything that is specific to the company. Swap this file to play another business.
 export const COMPANY = {
-  defaultName: 'Nord Sneakers',
+  defaultName: 'Nord Sneakers', country: 'Sweden',
   product: 'sneakers', unit: 'pair', units: 'pairs',
   // January to December
   season: [0.82, 0.85, 1.05, 1.18, 1.2, 1.0, 0.86, 1.06, 1.08, 0.98, 1.1, 1.3],
@@ -84,6 +84,38 @@ export const COMPANY = {
       brand: 55, aware: 58, shops: 12, lines: 2, loan: 900000, cash: 600000, units: 520, fresh: 1.04 },
     { id: 'midtown', icon: 'store', name: 'Midtown Shoes', idea: 'Safe middle', plan: 'Sells ordinary shoes in many shops and copies what works for others.', habit: 'Always reacts late, so it follows price changes and trends when they are nearly over.', quality: 'standard', price: 960, way: 'follow', every: 3, at: 2, guess: 0, renew: 0.84, flop: 0.1, saleAt: 0.9, ads: 1, splash: 0, most: 4, safe: 1.6, borrows: false, follows: true, office: 0.05, care: 38000, sat: 62, lift: 0,
       brand: 54, aware: 44, shops: 28, lines: 2, loan: 400000, cash: 800000, units: 420, fresh: 0.94 },
+  ],
+  // Countries to sell to later. size: buyers compared with Sweden. dear: what people are used to paying. rate: kronor for one unit of the currency, and swing how much it moves.
+  // entry is paid once (company, shop, translation, launch), office every month. freight and back are per pair, returns the share that comes back, duty a share of the price. agent: what an agent for shops keeps.
+  // The competitors play like the ones at home (like), with their own names, prices and sizes. All figures and companies are invented.
+  markets: [
+    { id: 'no', name: 'Norway', in: 'Norway', cur: 'NOK', rate: 0.95, step: 10, swing: 0.022, size: 0.55, dear: 1.13, adCost: 1, wait: 2, entry: 350000, office: 55000, freight: 60, duty: 0.02, returns: 0.12, back: 85, agent: 0.12, shops: 16, taste: { basic: 0.85, standard: 1, premium: 1.35 },
+      note: 'Small and close, and people pay for quality. Goods pass customs, since Norway is outside the EU.', season: [0.7, 0.78, 1.0, 1.3, 1.32, 1.08, 0.82, 1.1, 1.05, 0.92, 1.05, 1.18],
+      rivals: [
+        { id: 'fjordgang', like: 'holm', name: 'Fjordgang', idea: 'Local quality', plan: 'Sells well-made shoes to people who buy them once and keep them for years.', price: 1590, brand: 70, aware: 60, shops: 14, cash: 700000, units: 180 },
+        { id: 'skolageret', like: 'pocket', name: 'Skolageret', idea: 'Lowest price', plan: 'Runs large outlets along the main roads and wants to be the cheapest.', price: 860, brand: 40, aware: 55, shops: 14, lines: 1, cash: 500000, units: 260 },
+      ] },
+    { id: 'de', name: 'Germany', in: 'Germany', cur: 'EUR', rate: 11, step: 1, swing: 0.014, size: 2.4, dear: 0.96, adCost: 1, wait: 2, entry: 1100000, office: 170000, freight: 75, duty: 0, returns: 0.42, back: 85, agent: 0.12, shops: 60, taste: { basic: 1.05, standard: 1.1, premium: 0.9 },
+      note: 'More than twice as many buyers as Sweden, but they compare prices, and four pairs in ten are sent back.', season: [0.85, 0.86, 1.08, 1.2, 1.15, 0.95, 0.82, 1.0, 1.12, 1.05, 1.08, 1.18],
+      rivals: [
+        { id: 'marktschuh', like: 'pocket', name: 'Marktschuh', idea: 'Lowest price', plan: 'A chain that sells enormous volumes with very little left on each pair.', price: 720, brand: 46, aware: 62, shops: 30, lines: 4, most: 9, cash: 2000000, units: 1400 },
+        { id: 'wendel', like: 'midtown', name: 'Wendel & Sohn', idea: 'Safe middle', plan: 'Third generation of shoe sellers. Copies what works for others.', price: 940, brand: 58, aware: 56, shops: 34, lines: 3, most: 8, cash: 1800000, units: 1000 },
+        { id: 'tempo', like: 'neon', name: 'Tempo Berlin', idea: 'Always new', plan: 'Lives on new models, music and big campaigns.', price: 1080, brand: 56, aware: 54, shops: 14, lines: 3, most: 7, cash: 1400000, units: 1000 },
+      ] },
+    { id: 'uk', name: 'United Kingdom', in: 'the United Kingdom', cur: 'GBP', rate: 13, step: 1, swing: 0.026, size: 2, dear: 1.02, adCost: 1.15, wait: 2, entry: 1000000, office: 160000, freight: 95, duty: 0.08, returns: 0.24, back: 95, agent: 0.13, shops: 45, taste: { basic: 1.15, standard: 1, premium: 1 },
+      note: 'Many who care about sneakers, and many who sell them. Customs on every pair, and a pound that moves a lot.', season: [0.86, 0.82, 0.98, 1.08, 1.12, 1.0, 0.92, 1.0, 1.02, 0.96, 1.2, 1.4],
+      rivals: [
+        { id: 'camden', like: 'neon', name: 'Camden Sole', idea: 'Always new', plan: 'A new model every season, sold with artists and long queues.', price: 1180, brand: 62, aware: 60, shops: 16, lines: 3, most: 6, cash: 1200000, units: 900 },
+        { id: 'harrow', like: 'holm', name: 'Harrow & Finch', idea: 'Classic premium', plan: 'Handmade look, high prices and never a sale.', price: 1480, brand: 72, aware: 50, shops: 24, lines: 2, most: 4, cash: 1300000, units: 420 },
+        { id: 'bargate', like: 'pocket', name: 'Bargate Shoes', idea: 'Lowest price', plan: 'Shops in every high street, and a price tag that is hard to beat.', price: 780, brand: 42, aware: 58, shops: 34, lines: 3, most: 7, cash: 1500000, units: 1100 },
+      ] },
+    { id: 'us', name: 'United States', in: 'the United States', cur: 'USD', rate: 10, step: 1, swing: 0.024, size: 5, dear: 1.16, adCost: 1.45, wait: 3, entry: 3500000, office: 400000, freight: 160, duty: 0.15, returns: 0.18, back: 130, agent: 0.15, shops: 110, taste: { basic: 0.95, standard: 1.05, premium: 1 },
+      note: 'Five times as many buyers as Sweden and high prices. Long freight, high customs, and ads that cost more than anywhere else.', season: [0.84, 0.86, 1.04, 1.08, 1.06, 0.96, 0.98, 1.16, 1.0, 0.9, 1.22, 1.36],
+      rivals: [
+        { id: 'dash', like: 'neon', name: 'Dash Union', idea: 'Always new', plan: 'Spends more on being seen than most companies sell for.', price: 1350, brand: 66, aware: 72, shops: 40, lines: 6, most: 14, cash: 4000000, units: 2600 },
+        { id: 'lakeside', like: 'midtown', name: 'Lakeside Athletic', idea: 'Safe middle', plan: 'Sells ordinary shoes in malls all over the country.', price: 1090, brand: 56, aware: 62, shops: 60, lines: 6, most: 14, cash: 4000000, units: 2200 },
+        { id: 'footbarn', like: 'pocket', name: 'Footbarn', idea: 'Lowest price', plan: 'Warehouses outside every city. Wants to be the cheapest and win on volume.', price: 840, brand: 42, aware: 64, shops: 58, lines: 6, most: 14, cash: 4000000, units: 2600 },
+      ] },
   ],
   // Choices when the company is started
   setup: {
