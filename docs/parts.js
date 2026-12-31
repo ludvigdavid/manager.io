@@ -114,6 +114,20 @@ export function costPicture(el, { of, price, lines, dots, room, at, even, unit, 
   el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); mark(Math.max(1, Math.min(room, Math.round(cur + d * Math.max(1, room / 24))))); } };
   mark(null); return q => mark(q);
 }
+/** Demand month by month as bars, with what couldn't be delivered on top, an average as a line, and behind it all something from the world around as a quiet area without a scale. data: [{ x, met, missed, avg, back }], where avg and back can be null. */
+export function demandOver(el, { data, label, onPick }) {
+  const W = el.clientWidth || 320, H = 210, right = 44, X = W - right, base = H - 22, top = Math.max(1, ...data.map(d => d.met + d.missed)) * 1.08, y = v => base - v / top * (base - 12), w = X / Math.max(data.length, 6), x = i => i * w + w / 2, bw = Math.max(2, Math.min(22, w - (w > 8 ? 3 : 1))), f = n => n.toFixed(1), last = data.length - 1;
+  const l = data.map((d, i) => [i, d.back]).filter(d => d[1] !== null), lo = Math.min(...l.map(d => d[1])), hi = Math.max(...l.map(d => d[1])), mid = (lo + hi) / 2, half = Math.max((hi - lo) / 2, 4), by = v => base - (0.55 + (v - mid) / half * 0.35) * (base - 12);
+  const back = l.length > 1 ? `M${f(l[0][0] ? x(l[0][0]) : 0)} ${base}L${f(l[0][0] ? x(l[0][0]) : 0)} ${f(by(l[0][1]))}L${l.map(d => `${f(x(d[0]))} ${f(by(d[1]))}`).join('L')}L${f(Math.min(X, x(last) + w / 2))} ${f(by(l.at(-1)[1]))}V${base}Z` : '';
+  const bar = (i, a, b, c) => b > a ? `<path class="bar" data-i="${i}" d="M${f(x(i) - bw / 2)} ${f(y(a))}V${f(y(b))}h${f(bw)}V${f(y(a))}Z" fill="var(--${c})"/>` : '', avg = data.map((d, i) => [i, d.avg]).filter(d => d[1] !== null), step = 10 ** Math.floor(Math.log10(top)), tick = [1, 2, 5, 10].map(k => k * step / 2).filter(v => v <= top).at(-1) || top, every = Math.ceil(data.length * 40 / X);
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}"><path d="${back}" fill="var(--mute)" fill-opacity=".2"/>${[0, tick].map(v => `<path d="M0 ${f(y(v))}H${X}" stroke="var(--line)"/><text x="${W}" y="${f(y(v) + 4)}" text-anchor="end">${short(v)}</text>`).join('')}
+    ${data.map((d, i) => bar(i, 0, d.met, 'accent') + bar(i, d.met, d.met + d.missed, 'warn')).join('')}${avg.length > 1 ? `<path d="M${avg.map(d => `${f(x(d[0]))} ${f(y(d[1]))}`).join('L')}" fill="none" stroke="var(--panel)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M${avg.map(d => `${f(x(d[0]))} ${f(y(d[1]))}`).join('L')}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
+    ${data.map((d, i) => !d.x || (data.every(z => z.x) && (last - i) % every) ? '' : `<text x="${f(Math.max(16, x(i)))}" y="${H - 3}" text-anchor="middle">${d.x}</text>`).join('')}</svg>`;
+  el.tabIndex = 0; el.setAttribute('role', 'img'); el.setAttribute('aria-label', label); let cur = last;
+  const mark = i => { cur = i ?? last; el.querySelectorAll('.bar').forEach(b => { b.style.opacity = i === null || +b.dataset.i === i ? 1 : 0.35; }); onPick(cur); }, at = e => mark(Math.max(0, Math.min(last, Math.floor((e.clientX - el.getBoundingClientRect().left) / w))));
+  el.onpointerdown = el.onpointermove = at; el.onpointerleave = el.onpointercancel = el.onblur = () => mark(null);
+  el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); mark(Math.max(0, Math.min(last, cur + d))); } }; mark(null);
+}
 export function chart(el, { type, data, label, onPick, axis = short, at: rest = data.length - 1 }) {
   const W = el.clientWidth || 320, H = 150, right = 44, base = H - 22;
   const ys = data.map(d => d.y); let lo = Math.min(0, ...ys), hi = Math.max(0, ...ys);

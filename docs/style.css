@@ -242,3 +242,5 @@ input[type=text]{width:100%;min-height:52px;border:0;border-radius:16px;backgrou
 dialog.tabs{height:min(88dvh,860px)}
 .read{margin-top:14px}.read .tr{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:3px 0}.read span{color:var(--mute);font-size:15px}.read b{font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}.read .tr:first-child b{font-size:22px;letter-spacing:-.015em}
 .pickc svg{pointer-events:none}.fdp{padding:14px 16px}.fd.by{border-top:0}
+/* A colour key beside a figure in the read-out above a chart */
+.key{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}

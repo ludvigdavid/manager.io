@@ -9,7 +9,7 @@ import * as Ceo from './ceo.js';
 import * as Pn from './planning.js';
 import * as Mk from './markets.js';
 import * as De from './deals.js';
-import { esc, ic, ck, seg, chart, curves, costPicture, margins, profits, short, num, roll, setNum, formats } from './parts.js';
+import { esc, ic, ck, seg, chart, curves, costPicture, margins, profits, demandOver, short, num, roll, setNum, formats } from './parts.js';
 import * as R from './reports.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
@@ -46,7 +46,7 @@ import * as Guide from './guide.js';
 import * as Further from './further.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.63.0';
+export const VERSION = '0.63.1';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -219,7 +219,7 @@ function economySheet() {
   open(`${title('The economy')}<section class="pan"><p class="mut sm" id="ec-t"></p><p class="val" id="ec-n" style="text-align:left"></p><div class="chart" id="ec-c"></div></section>
     <section class="pan list">${fig('Household confidence', l.mood, dir('mood'))}${fig('Policy rate', l.rate.toFixed(1) + '%', dir('rate'))}${fig('Price of goods', l.cost, dir('cost'))}${fig('Shops that close', l.fails, dir('fails'))}${l.fine === undefined ? '' : fig('Interest in premium shoes', l.fine, was.fine === undefined ? '100 is usual' : dir('fine'))}</section>
     <h3>How it reaches you</h3><section class="pan"><p>In bad times people buy less and compare prices more. Premium shoes usually lose most, and basic ones least. Shops order less, and some can\u2019t pay. Loans and goods get cheaper, but later. In good times it is the other way round.</p></section>
-    ${say('The economy goes up and down over some years, but never on schedule. These figures are for months that have passed.')}<h3>Decisions</h3>${links(['make', 'price', 'terms', 'loan'])}`);
+    ${say('The economy goes up and down over some years, but never on schedule. These figures are for months that have passed.')}<section class="pan list icons">${row({ a: 'detail', id: 'volume', icon: 'bars', t: 'Your demand and the economy' })}</section><h3>Decisions</h3>${links(['make', 'price', 'terms', 'loan'])}`);
   chart($('ec-c'), { type: 'line', data: h.map(x => ({ x: mlabel(x.m + 120), y: x.mood })), label: 'Household confidence', axis: v => Math.round(v), onPick: i => { const x = h[i ?? h.length - 1]; slot('ec-n', x.mood); slot('ec-t', `Household confidence, ${E.monthName(x.m + 120)}`); } });
 }
 /* Before the first manager: what went lost that somebody could have looked after. It says nothing about whether a wage would be worth it. */
@@ -400,7 +400,7 @@ const AREAS = {
     ctl: () => ['make', 'source', ...(buys() ? ['drop'] : []), ...(ownNext() ? ['workers', 'lines'] : [])], rows: () => [['use', buys() ? 'Ordered last month' : 'Made last month', last() ? fmt(last().made) : '\u2013', last() ? `In ${E.monthName(last().m)}` : 'After the first month']] },
   product: { name: 'Product', icon: 'layers', v: () => E.quality(s).name, sub: () => s.model ? `New one in ${s.model} ${s.model > 1 ? 'months' : 'month'}` : s.plan.model ? 'New one on its way' : `${kr(E.materialCost(s))} a pair`, ctl: () => ['quality', 'model'], rows: () => [] },
   sales: { name: 'Sales', icon: 'bag', v: () => last() ? `${fmt(last().sold)} pairs<small>${(x => x ? `${dl(last().sold, x.sold, { unit: 'pairs' })} ` : '')(Dl.before(s.history, last()).month)}in ${E.monthName(last().m)}</small>` : 'None yet', sub: () => `${kr(s.plan.price)} a pair${s.plan.promo === 'none' ? '' : `, ${['', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === s.plan.promo)]}`}`,
-    ctl: () => ['price', 'promo', ...(s.plan.place === 'home' ? [] : ['reps'])], rows: () => [['sold', 'Pairs sold', last() ? fmt(last().sold) : '\u2013', last() ? `${fmt(last().online)} online, ${fmt(last().sold - last().online)} to shops` : 'After the first month'], ['supply', 'Supply and demand', marketState(), last() ? `${fmt(Eco.balance(last()).demand)} ordered, ${fmt(Eco.balance(last()).supply)} to sell` : 'After the first month'], ['price', 'Pricing tools', '', last() ? priceWord() : 'Demand, costs and what is left', 'tool'], ['customers', 'Customer base', fmt(K.size(s.customers)), last()?.base === undefined ? 'People who may come back' : `${fmt(last().again)} came back in ${E.monthName(last().m)}`]] },
+    ctl: () => ['price', 'promo', ...(s.plan.place === 'home' ? [] : ['reps'])], rows: () => [['sold', 'Pairs sold', last() ? fmt(last().sold) : '\u2013', last() ? `${fmt(last().online)} online, ${fmt(last().sold - last().online)} to shops` : 'After the first month'], ['supply', 'Supply and demand', marketState(), last() ? `${fmt(Eco.balance(last()).demand)} ordered, ${fmt(Eco.balance(last()).supply)} to sell` : 'After the first month'], ['volume', 'Demand over time', '', s.history.length > 2 ? `${fmt(avg3(demandLine(), Math.min(60, s.history.length) - 1))} pairs a month on average, 3 months` : 'Month by month, with the economy'], ['price', 'Pricing tools', '', last() ? priceWord() : 'Demand, costs and what is left', 'tool'], ['customers', 'Customer base', fmt(K.size(s.customers)), last()?.base === undefined ? 'People who may come back' : `${fmt(last().again)} came back in ${E.monthName(last().m)}`]] },
   marketing: { name: 'Marketing', icon: 'horn', v: () => kr(adsCost()), sub: () => { const h = last()?.ads && Ads.sum([last()]); return h?.clicks ? `${fmt(h.orders)} ${h.orders === 1 ? 'order' : 'orders'} in ${E.monthName(last().m)}` : s.history.length ? `Reputation ${Math.round(s.brand)}` : 'Not known yet'; }, ctl: () => ['channels'], rows: () => [...(last() ? [['ads', 'Results from the ads', perKr(Ads.sum(adMonths(3)).roas), `Sales for each krona of ads${adMonths(3).length > 1 ? `, average of ${adMonths(3).length} months` : ''}`]] : []), ...(E.has(s, 'marketing') && last() ? [['adtips', 'Your marketing manager\u2019s view', '', Adv.adBudget(s)?.title || tipsNow()[0]?.t || 'Nothing stands out']] : []), ['brand', 'Reputation', Math.round(s.brand), 'Out of 100'], ['research', 'Market research', watchWord(), watchSub(), 'edit']] },
   management: { name: 'Management', icon: 'people', v: () => `${count(s.plan.managers)} hired`, sub: () => (n => (n > 1 ? `${E.role(s, C.managers.find(x => s.plan.managers[x.id]).id).name} and ${n - 1} more` : led(s.plan.managers) || 'You run it yourself'))(count(s.plan.managers)), ctl: () => [], rows: () => [...C.managers.filter(x => employed(x.id)).map(x => [x.id, E.role(s, x.id).name, '', E.has(s, x.id) && who(x.id) ? `${esc(who(x.id).name)}. ${bossState(x.id)}` : bossState(x.id), 'boss']), ['raise', 'Pay review', raiseWord(), january() ? `Salaries go up by ${pctf(Pay.raise(s))} from February` : 'Every January', 'edit'], ['bonus', 'Bonus', bonusWord(), bonusNow() ? `${kr(bonusNow())} so far this year` : 'By results, paid in January', 'edit']] },
   money: { name: 'Financing', icon: 'bank', v: () => kr(s.b.loan + s.plan.loan), sub: () => `Limit ${E.loanLimit(s) >= 1e6 ? short(E.loanLimit(s)) + NB + 'kr' : kr(E.loanLimit(s))}`, ctl: () => ['loan'], rows: () => (E.has(s, 'cfo') ? [['capital', 'Debt and equity', costNow(), 'What your money costs. Your CFO\u2019s advice'], ...(last() ? [['cash', 'Spare cash', (x => x.spare > 0 ? kr(x.spare) : 'None')(Cash.advice(s)), 'What your CFO would use it for']] : [])] : []).concat([buyRow()]) },
@@ -528,6 +528,16 @@ function supplySheet() {
     <section class="pan list icons">${row({ a: 'tool', id: 'buyers', icon: 'tag', t: 'Price elasticity of demand', sub: 'What your price changes did to the orders' })}</section>
     <h3>Month by month</h3><section class="pan inv avg"><table><thead><tr><th scope="col">Month</th><th scope="col">Price</th><th scope="col">Demand</th><th scope="col">Supply</th></tr></thead><tbody>${h.map(y => { const z = Eco.balance(y); return `<tr><th scope="row">${mlabel(y.m)}</th><td>${fmt(y.price)}</td><td class="${z.missed ? 'neg' : ''}">${fmt(z.demand)}</td><td>${fmt(z.supply)}</td></tr>`; }).reverse().join('')}</tbody></table></section>${say('Red demand is more than you could deliver.')}`}
     <h3>Decisions</h3>${links(['price', 'make', 'channels'])}`);
+}
+/* Demand over time. A three-month average takes away the noise, and the economy or the season behind it helps to see what comes from outside. Only the company's own books and what anyone can read. */
+const demandLine = () => s.history.slice(-60).map(h => { const x = Mk.all(h), bulk = h.bulk || 0; return { m: h.m, want: x.want - bulk, missed: Math.min(x.missed, x.want - bulk) }; }), avg3 = (l, i) => (i < 2 ? null : Math.round((l[i].want + l[i - 1].want + l[i - 2].want) / 3));
+function volumeSheet() {
+  const l = demandLine(), view = ui.back || 'eco', year = s.seasons || C.season, ordinary = year.reduce((a, b) => a + b, 0) / 12, mood = new Map(s.eco.hist.map(x => [x.m, x.mood])), back = m => (view === 'eco' ? mood.get(m) ?? null : Math.round(year[m % 12] / ordinary * 100)), tr = (t, v, c) => `<div class="tr"><span>${c ? `<i class="key" style="background:var(--${c})"></i>` : ''}${t}</span><b>${v}</b></div>`;
+  open(`${title('Demand over time')}${l.length < 2 ? say('The chart starts when you have closed two months.') : `<section class="pan">${seg('vback', [['eco', 'Economy'], ['season', 'Season']], view, 'Behind the demand')}<p class="mut sm" id="vo-m" style="margin-top:14px"></p><div class="read" id="vo-r" style="margin-top:2px"></div><div class="chart" id="vo-c"></div></section>
+    <p class="mut sm" style="padding-inline:16px">${view === 'eco' ? 'The grey area is household confidence, where 100 is ordinary. It often turns before sales do, but not always.' : 'The grey area is the season for shoes, where 100 is an average month. It comes back every year.'} Large single orders are left out.</p>`}
+    <section class="pan list icons">${row({ a: 'economy', icon: 'gauge', t: 'The economy' })}${row({ a: 'detail', id: 'supply', icon: 'bars', t: 'Supply and demand' })}</section>`);
+  sheet.volume = true; if (l.length > 1) demandOver($('vo-c'), { data: l.map((x, i) => ({ x: l.length <= 24 ? mlabel(x.m) : x.m % 12 ? '' : E.calendar(x.m), met: x.want - x.missed, missed: x.missed, avg: avg3(l, i), back: back(x.m) })), label: `Pairs ordered each month: ${l.slice(-12).map(x => `${E.monthName(x.m)} ${x.want}`).join(', ')}. Use the arrow keys to look at one month.`,
+    onPick: i => { const x = l[i], a = avg3(l, i), b = back(x.m); slot('vo-m', E.dated(x.m)); slot('vo-r', `${tr('Demand', `${fmt(x.want)} pairs`, 'accent')}${tr('Of them not delivered', x.missed ? fmt(x.missed) : 'None', 'warn')}${tr('3-month average', a === null ? '\u2013' : fmt(a), 'ink')}${tr(view === 'eco' ? 'Household confidence' : 'Season', b === null ? '\u2013' : b, 'mute')}`); } });
 }
 /* Costs and price: what a pair costs in every sense of the word, and what the sales manager makes of it. */
 const PRICE = { a: 'detail', id: 'pricing', icon: 'gauge', t: 'Costs and price' }, seller = () => E.has(s, 'sales');
@@ -1515,7 +1525,7 @@ const calmly = () => matchMedia('(prefers-reduced-motion:reduce)').matches ? 'au
 const DETAIL = {
   customers: () => customerSheet(),
   sold: () => trend('Pairs sold', h => h.sold, 'Online customers are served first, then shops. If stock runs out, sales are lost.'),
-  grow: () => growSheet(), assets: () => assetsSheet(), cash: () => cashSheet(), bonus: () => bonusSheet(), supply: () => supplySheet(), pricing: () => pricingSheet(), stock: () => stockSheet(), adtips: () => tipsSheet(), capital: () => capitalSheet(), ads: () => adsSheet(),
+  grow: () => growSheet(), assets: () => assetsSheet(), cash: () => cashSheet(), bonus: () => bonusSheet(), supply: () => supplySheet(), volume: () => volumeSheet(), pricing: () => pricingSheet(), stock: () => stockSheet(), adtips: () => tipsSheet(), capital: () => capitalSheet(), ads: () => adsSheet(),
   use: () => trend(buys() ? 'Pairs ordered' : 'Pairs made', h => h.made, buys() ? `There is storage for ${fmt(E.storage(s))} pairs where you are now, and stock and new pairs have to fit together.` : `You can make ${fmt(E.capacity(s))} pairs a month, set by whichever is lower: ${s.lines} ${s.lines > 1 ? 'lines' : 'line'} (${fmt(s.lines * C.line.capacity)}) or ${s.workers} staff (${fmt(s.workers * E.output(s))}).${E.space(s) < E.makes(s) ? ` Now the storage is the limit, with room for ${fmt(E.space(s))} more.` : ''}`, 'bar', ['workers', 'lines', 'make']),
   brand: () => trend('Reputation', h => h.brand, 'Rises with good material, fair prices and community events. Falls with sales and missed deliveries. It lets you charge more. A new company starts at zero, and in the first year customers judge the shoe and the price instead.', 'line'),
 };
@@ -1823,6 +1833,7 @@ const A = {
     else if (id === 'w-sales' || id === 'w-money') { w[id.slice(2)] = v; w.own[id.slice(2)] = true; paintPrice(); }
     else if (id === 'annual') { ui.annual = v; turn(id, () => { if (sheet?.annual) A.annual(sheet.annual); }); }
     else if (id === 'dmview' || id === 'dmq') { ui[id] = v; turn(id, () => { if (sheet?.demand) demandSheet(); }); }
+    else if (id === 'vback') { ui.back = v; turn(id, () => { if (sheet?.volume) volumeSheet(); }); }
     else if (id === 'chart') { ui.chart = v; setTimeout(() => { if (sheet?.tool) { drawTool(); paintTool(); } }, 0); }
     else if (id === 'tool') turn(id, () => toolSheet(v));
     else if (id === 'mspan') turn(id, () => { if (sheet?.meet) meetingSheet(v); });

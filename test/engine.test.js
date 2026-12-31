@@ -260,7 +260,7 @@ test('the sales manager weighs a trade fair against its cost and against orders 
 import * as Eco2 from '../docs/economy.js';import * as Voice from '../docs/voices.js';
 test('the business cycle has uneven phases, moves premium more than basic, and old saves start in ordinary times', () => {
   const lengths = new Set(); let low = 0, high = 0;
-  for (let k = 0; k < 40; k++) { const e = Eco2.start(k * 7 + 1); assert(Math.abs(e.level) < 0.3); let p = e.phase, n = 0; for (let m = 0; m < 60; m++) { Eco2.pass(e, m); n++; assert(e.level >= -1 && e.level <= 1); if (e.phase !== p) { lengths.add(n); p = e.phase; n = 0; } if (e.level < -0.4) low++; if (e.level > 0.4) high++; } assert(e.hist.length <= 24); }
+  for (let k = 0; k < 40; k++) { const e = Eco2.start(k * 7 + 1); assert(Math.abs(e.level) < 0.3); let p = e.phase, n = 0; for (let m = 0; m < 60; m++) { Eco2.pass(e, m); n++; assert(e.level >= -1 && e.level <= 1); if (e.phase !== p) { lengths.add(n); p = e.phase; n = 0; } if (e.level < -0.4) low++; if (e.level > 0.4) high++; } assert(e.hist.length <= 60); }
   assert(lengths.size > 8 && low > 100 && high > 100);
   const at = level => ({ eco: { level, slow: level, hist: [] } }); assert(Eco2.lift(at(-1), 'premium') < Eco2.lift(at(-1), 'standard')); assert(Eco2.lift(at(-1), 'basic') > 1); assert(Eco2.strict(at(-1)) > 1); assert(Eco2.interest(at(-1)) < 0); assert(Eco2.failing(at(-1)) > Eco2.failing(at(1)));
   for (const f of ['0.2', '0.6', '0.15', '0.17']) { let s = En.upgrade(JSON.parse(readFileSync(new URL(`./save-${f}.json`, import.meta.url)))); assert(Math.abs(s.eco.level) < 0.3); assert.deepEqual(s.heard, {}); for (let i = 0; i < 3 && !s.over; i++) { s = step(s); assert(balances(s.b)); } }
