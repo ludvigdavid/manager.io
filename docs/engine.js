@@ -189,6 +189,20 @@ export const space = s => Math.max(0, storage(s) - s.units - (s.accepted && s.of
 export const filler = s => (buys(s) ? null : C.suppliers.find(x => x.id === s.plan.fill)) || null;
 /** What such a pair costs. Small orders, so no discounts. */
 export const fillPrice = (s, id = s.plan.fill, q = C.qualities.find(x => x.id === s.plan.quality)) => pairPrice({ ...s, place: 'depot', managers: {}, history: [], plan: { ...s.plan, supplier: id } }, q);
+/** What one more bought pair adds to the profit in each channel: what it brings in, less buying and sending it. A store with an agreement also charges for what is missing. */
+export function gains(s, id = s.plan.fill) {
+  const cost = fillPrice(s, id), h = s.history[s.history.length - 1];
+  return { cost, web: shelfPrice(s) - S.choice(s, 'delivery').cost - cost, shops: r(s.plan.price * C.wholesaleShare) - cost, stores: Sh.deals(s).map(d => ({ id: d.id, each: r(d.price * (1 + C.bargain.fine)) - cost })), sells: s.retailers >= 1 || !!h && h.wholesale > (h.deals || 0) };
+}
+/** The most pairs worth buying: only those that go to somebody who pays more than the pair costs. Own pairs and the stock go to the stores with an agreement first, then online and last to the shops. */
+export function worthwhile(s, id = s.plan.fill) {
+  const g = gains(s, id), poor = g.stores.some(x => x.each <= 0) || g.sells && g.shops <= 0; if (g.web <= 0 && !g.stores.some(x => x.each > 0) && !(g.sells && g.shops > 0)) return 0; if (g.web > 0 && !poor) return Infinity;
+  const late = C.suppliers.find(x => x.id === id)?.lead ? 1 : 0, m = s.month + late, h = s.history[s.history.length - 1]; if (!h) return g.web > 0 ? Infinity : 0;
+  const all = expected(s, m), deals = Sh.deals(s).map((d, i) => [Sh.promised({ ...s, stores: { ...s.stores, list: { [d.id]: s.stores.list[d.id] } } }, m), g.stores[i].each]), home = atHome(s, h, m), part = Sh.part(h);
+  const line = [...deals, [all - deals.reduce((a, x) => a + x[0], 0) - home * part, g.web], [home * part, g.shops]]; let have = late ? Math.max(0, s.units - all) + makes(s) : s.units + makes(s), n = 0;
+  for (const [q, each] of line) { const want = Math.max(0, q) * (1 + extra(s) / 100), lack = Math.max(0, want - have); have = Math.max(0, have - want); if (each > 0) n += lack; }
+  return r(n);
+}
 /** How n pairs are divided: [made, bought]. */
 export const split = (s, n) => { const own = buys(s) ? 0 : Math.min(n, makes(s)); return [own, n - own]; };
 /** What the pairs of a month cost: material, or the supplier's invoice. */
@@ -198,7 +212,8 @@ export const fullest = s => buys(s) || filler(s) ? storage(s) : Math.min(makes(s
 export const atMost = s => { const n = capacity(s), top = fullest(s); s.plan.make = n; if (top > n) { s.plan.wish = top; s.plan.held = n; } };
 export const makes = s => Math.min(s.lines * C.line.capacity, s.workers * output(s));
 /** The most that can be ordered or made this month. Stock and new pairs have to fit together. */
-export const capacity = s => buys(s) ? space(s) >= supplier(s).min ? space(s) : 0 : filler(s) && space(s) - makes(s) >= Math.max(1, filler(s).min) ? space(s) : Math.min(makes(s), space(s));
+export const capacity = s => buys(s) ? space(s) >= supplier(s).min ? space(s) : 0 : filler(s) ? withFill(s) : Math.min(makes(s), space(s));
+const withFill = s => { const own = Math.min(makes(s), space(s)), more = Math.min(space(s) - own, worthwhile(s)); return more >= Math.max(1, filler(s).min) ? own + more : own; };
 /** Pairs that can be sold in an ordinary month, once and for all: what can be made, or what the storage lets through. Pairs that come a month later have to stand next to those being sold, so half of it. */
 export const flow = s => buys(s) ? r(storage(s) * (supplier(s).lead ? 0.5 : 1)) : makes(s);
 /** Pairs that can be delivered this month: the stock, and what can still be ordered or made in time. */
@@ -220,7 +235,7 @@ export const expected = (s, m = s.month) => {
   const h = s.history[s.history.length - 1]; return h ? atHome(s, h, m) + Sh.promised(s, m) + Mk.expected(s, m) : 0;
 };
 const atHome = (s, h, m) => {
-  const shops = h.sold ? (h.wholesale - (h.deals || 0)) / h.sold : 0; return Math.max(0, h.want - Sh.single(h)) / Y.seasonOf(h.m, shops) * Y.seasonOf(m, shops) * Y.lean(s) * Pn.shifts(s).all;
+  const shops = Sh.part(h); return Math.max(0, h.want - Sh.single(h)) / Y.seasonOf(h.m, shops) * Y.seasonOf(m, shops) * Y.lean(s) * Pn.shifts(s).all;
 };
 /** The number of pairs the production manager asks for: the expected orders and a safety stock, less what is in stock. Before a month with more orders than can be made or stored, a part is made early. */
 /** The safety stock in percent. What the owner has set is what applies, whatever the manager would have chosen. */
@@ -257,6 +272,8 @@ export const dropSend = s => Pay.cost(s, C.drop.send);
 /** The part of the expected orders that has to come from stock. */
 export const fromStock = s => { const h = s.history[s.history.length - 1]; return drop(s) !== 'all' || !h ? 1 : h.sold ? h.wholesale / h.sold : 0; };
 export const materialCost = s => pairPrice(s, quality(s));
+/** What is behind the price of a pair, each as a factor, so that a change can be explained. */
+export const costParts = s => ({ q: `${buys(s) ? supplier(s).id : 'own'}-${quality(s).id}`, cost: materialCost(s), market: r(Y.goods(s) * 1000) / 1000, prices: r(Pay.prices(s) * 1000) / 1000, bulk: r((1 - bulkCut(s, quality(s))) * 1000) / 1000, offer: s.materials.factor });
 export const unitCost = s => materialCost(s) + labour(s);
 export const shelfPrice = s => r(s.plan.price * (1 - promo(s).cut));
 
@@ -619,8 +636,8 @@ export function step(old, { noise = true, rivals = noise } = {}) {
 
   const share = made / Math.max(1, fill ? Math.min(can, r(wages / Math.max(1, labour(old)))) : can);
   s.history.push({ ...(count ? { count } : {}), ...(taken ? { taken } : {}),
-    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale: wholesale + dealt, bulk: bulkSold, ...(agreed.length ? { deals: dealt + dealMiss, stores: byDeal.map(({ notes, ...x }) => x) } : {}), made: made + more + lot, ...(more ? { bought: more } : {}), ...(late && made || more && fill.lead ? { late: 1 } : {}), missed, units: s.units, use: share, can: can + lot, climate: r(Y.wave(old, plan.quality) * Math.exp(2.5 * (1 - Y.strict(old)) * (shelfPrice(old) / d.worth - 1)) * 1000) / 1000, shops: s.retailers,
-    place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), stand: r(standing(s)), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
+    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, web: want.online, wholesale: wholesale + dealt, bulk: bulkSold, ...(agreed.length ? { deals: dealt + dealMiss, stores: byDeal.map(({ notes, ...x }) => x) } : {}), made: made + more + lot, ...(more ? { bought: more } : {}), ...(late && made || more && fill.lead ? { late: 1 } : {}), missed, units: s.units, use: share, can: can + lot, climate: r(Y.wave(old, plan.quality) * Math.exp(2.5 * (1 - Y.strict(old)) * (shelfPrice(old) / d.worth - 1)) * 1000) / 1000, shops: s.retailers,
+    unit: costParts(old), place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), stand: r(standing(s)), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
     fair: r(fair * 10) / 10, parts, ...(left.lost ? { left } : {}), promo: plan.promo, quality: plan.quality, fresh: was, ...(aged ? { aged } : {}), ...(direct ? { direct } : {}),
     ...(gone.length ? { abroad: gone } : {}), shelf: shelfPrice(old), ads: Ads.share(d.paid, d.fresh, online - again), adsWant: Ads.share(d.paid, d.fresh, want.online - wantAgain).reduce((a, x) => a + x.orders, 0),
   });

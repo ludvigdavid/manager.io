@@ -4,6 +4,7 @@ import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as M from './rivals.js';
 import * as P from './people.js';
+import * as Pay from './pay.js';
 import * as Y from './economy.js';
 
 const X = C.bargain, r = Math.round, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), kr = n => E.fmt(n) + '\u00a0kr', sum = (l, f) => l.reduce((a, x) => a + f(x), 0);
@@ -11,6 +12,8 @@ export const info = id => C.stores.find(x => x.id === id);
 /** Orders that say nothing about the ordinary demand: a large single order and the pairs of the deals. */
 export const single = h => (h.bulk || 0) + (h.deals || 0);
 const book = s => (s.stores ||= { list: {} });
+/** How much of the ordinary orders at home came from shops, delivered or not. Months before 0.69 only know what was sold. */
+export const part = h => h.web === undefined ? h.sold ? Math.max(0, h.wholesale - (h.deals || 0)) / h.sold : 0 : (all => all > 0 ? Math.max(0, all - h.web) / all : 0)(h.want - single(h));
 export const at = (s, id) => s.stores?.list[id];
 export const deals = s => Object.entries(s.stores?.list || {}).filter(([, x]) => x.at === 'deal').map(([id, x]) => ({ id, ...x }));
 /** Pairs there can be in a month, with those that are bought next to the own ones. */
@@ -104,7 +107,7 @@ export function pass(s) {
 }
 /** The sales manager looks after the stores: answers those who want to talk, and writes to the one that fits best. A better one gets closer to what they can pay. */
 export function work(s) {
-  const notes = [], skill = clamp(P.skill(s, 'sales'), 0.4, 1.5), pair = E.materialCost(s) + E.labour(s), name = 'Your sales manager';
+  const notes = [], skill = clamp(P.skill(s, 'sales'), 0.4, 1.5), pair = E.materialCost(s), name = 'Your sales manager';
   for (const [id, x] of Object.entries(s.stores.list)) if (x.at === 'talk') {
     const i = info(id), spare = Math.max(0, room(s) - E.expected(s, s.month)), units = ten(Math.min(x.offer.units, i.size, spare)), o = { units, wait: i.wait, back: false, only: false, months: 12 }, top = most(s, id, o) * (0.985 - 0.05 * clamp(1.3 - skill, 0, 1));
     if (units < 5 || spare < units * 0.8) { notes.push(`${name} said no to ${i.name}, because you can\u2019t deliver enough pairs`); leave(s, id); } else if (top < pair * X.least) { notes.push(`${name} said no to ${i.name}. They wouldn\u2019t pay more than ${kr(five(top))} a pair`); leave(s, id); } else { agree(s, id, { ...o, price: five(top) - 5 }); notes.push(`${name} agreed with ${i.name} on ${E.fmt(units)} pairs a month for ${kr(five(top) - 5)} each`); }
@@ -112,5 +115,7 @@ export function work(s) {
   const fit = C.stores.filter(x => !stop(s, x.id) && x.likes.includes(s.plan.quality)).map(x => [x, Math.min(...meets(s, x).map(y => y[1]))]).filter(x => x[1] > 0.95 && most(s, x[0].id, { units: x[0].size, wait: x[0].wait, back: false, only: false, months: 12 }) * 0.95 > pair * X.least).sort((a, b) => b[0].size - a[0].size)[0];
   if (fit && room(s) > E.expected(s, s.month) * 1.1) { contact(s, fit[0].id); notes.push(`${name} has written to ${fit[0].name}`); } return notes;
 }
+/** People it would take on top of those there are, for so many more pairs. The others are paid whatever they make. */
+export const takes = (s, units) => { if (E.buys(s) || E.filler(s) || !s.history.length) return 0; const free = Math.max(0, E.makes(s) - E.expected(s, s.month)); return units > free * 1.02 ? Math.ceil((units - free) / E.output(s)) : 0; };
 /** What a deal leaves each month: price less goods, before the salespeople. */
-export const leaves = (s, x) => r(x.units * (1 - (x.back ? X.returned * 0.6 : 0)) * (x.price - E.materialCost(s) - E.labour(s)));
+export const leaves = (s, x) => r(x.units * (1 - (x.back ? X.returned * 0.6 : 0)) * (x.price - E.materialCost(s)) - takes(s, x.units) * Pay.worker(s));

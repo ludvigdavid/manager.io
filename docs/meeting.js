@@ -1,5 +1,6 @@
 // The monthly meeting: what each employed manager says about their own part, and where two of them want different things.
 // Built from the same findings and voices as the rest of the app, so nobody says one thing on Home and another here. Pure functions.
+import * as P from './people.js';
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
@@ -49,14 +50,14 @@ const WELL = {
 };
 
 /** The agenda, one point for each employed manager. n is how many closed months it covers. */
-export function agenda(s, n = 1) {
+export function agenda(s, n = 1, all_ = false) {
   const l = s.history.slice(-n); if (!l.length) return [];
-  const all = C.managers.filter(x => x.id !== 'ceo' && E.has(s, x.id)), bad = I.findings(s, n), good = I.works(s, n), say = voices(s);
+  const all = C.managers.filter(x => x.id !== 'ceo' && E.has(s, x.id)), bad = I.findings(s, n), good = I.works(s, n), say = voices(s, true, all_), free = id => !all_ && P.free(s, id);
   return all.map(({ id }) => {
-    const mine = bad.filter(x => owner(s, x.id) === id).slice(0, id !== 'cfo' ? 2 : all.length > 1 ? 3 : 5), twice = v => mine.some(x => same(x.id, v.id));
-    const own = say.filter(v => v.who === id), asks = own.filter(v => v.link[0] !== 'meeting' && !twice(v)).slice(0, 2);
+    const mine = free(id) ? [] : bad.filter(x => owner(s, x.id) === id).slice(0, id !== 'cfo' ? 2 : all.length > 1 ? 3 : 5), twice = v => mine.some(x => same(x.id, v.id));
+    const own = say.filter(v => v.who === id), asks = own.filter(v => v.link[0] !== 'meeting' && !twice(v)).slice(0, 2), did = free(id) && s.auto?.m === s.month ? s.auto.done.map((x, i) => ({ ...x, i })).filter(x => x.who === id && !x.back) : [];
     const well = [...good.filter(x => owner(s, x[2]) === id), ...WELL[id](s, l)].slice(0, 2);
-    return { id, name: E.role(s, id).name, icon: E.role(s, id).icon, state: STATE[id](s, l), good: well, bad: mine, asks, heard: own.filter(v => asks.includes(v) || v.link[0] === 'meeting' || twice(v)) };
+    return { id, name: E.role(s, id).name, icon: E.role(s, id).icon, state: STATE[id](s, l), good: well, bad: mine, asks, did, free: free(id), heard: own.filter(v => asks.includes(v) || v.link[0] === 'meeting' || twice(v)) };
   });
 }
 
@@ -81,6 +82,6 @@ export function differ(s) {
   if (x.pile && x.thin) add('promo', 'Empty the shelves or keep the margin', ['production', need(x.pile, 'A promotion would bring money back.')], ['cfo', `${x.thin.title}. A discount lowers it further, also on the pairs that would have been sold anyway.`], ['promo', 'make']);
   if (E.has(s, 'sales') && save && !x.late && h.b.receivables > s.b.cash * 0.5 && h.b.receivables > 50000 && s.strategy.terms !== 'now') add('terms', 'Longer or shorter payment terms', ['sales', 'The shops order more when they can pay later. I would keep the terms.'], ['cfo', `The shops owe us ${kr(s.b.receivables)}, and we have ${kr(s.b.cash)} in the bank. Shorter terms would bring the money in sooner.`], ['terms', 'loan']);
   // One that has been through a meeting rests for three months, so the player isn't asked the same thing every time
-  return out.filter(x => { const d = s.heard?.['split-' + x.id]; return !d || d.m === s.month || s.month - d.m > 3; }).slice(0, 2);
+  return out.filter(x => !x.sides.every(y => P.free(s, y.who))).filter(x => { const d = s.heard?.['split-' + x.id]; return !d || d.m === s.month || s.month - d.m > 3; }).slice(0, 2);
 }
 export function met(s, split) { for (const x of split) if (s.heard['split-' + x.id]?.m !== s.month) s.heard['split-' + x.id] = { level: 0, m: s.month }; }

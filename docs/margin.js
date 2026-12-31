@@ -48,7 +48,7 @@ export function steps(s, m = null, now = false) {
   if (E.drop(s) === 'all') { add(Infinity, v, 'The supplier sends each pair, so there is no limit'); return out; }
   if (!E.buys(s)) {
     const wage = Pay.worker(s) / E.output(s), wear = (C.line.rent + C.line.cost / C.line.life) / C.line.capacity;
-    if (now) add(Math.min(s.workers * E.output(s), s.lines * C.line.capacity), v, 'Staff are already paid'); add(s.lines * C.line.capacity, v + wage, now ? 'Takes more people' : 'Goods, delivery and wages'); add(Infinity, v + wage + wear, 'Takes more people and another line'); return out;
+    if (now) add(Math.min(s.workers * E.output(s), s.lines * C.line.capacity), v, 'Staff are already paid'); add(s.lines * C.line.capacity, v + wage, now ? 'Takes more people' : 'Goods, delivery and the staff it takes over a year'); add(Infinity, v + wage + wear, 'Takes more people and another line'); return out;
   }
   const l = E.places(s).filter(x => x.id !== 'factory'), at = l.findIndex(x => x.id === s.place), half = E.supplier(s).lead ? 0.5 : 1; add(E.flow(s), v, 'Goods and delivery');
   for (let i = at + 1; i < l.length; i++) { const a = l[i - 1], b = l[i]; add(b.room * half, v + (b.rent + b.admin - a.rent - a.admin) / ((b.room - a.room) * half), `Takes a ${b.name.toLowerCase()}`); }

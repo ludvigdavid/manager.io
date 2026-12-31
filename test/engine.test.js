@@ -3,6 +3,16 @@ test('the pairs it takes to avoid a loss this month, by the costs on Home, are a
   assert(near >= n * 0.75, `${near} of ${n}`);
   const s = grown(4, 8), was = Upc.month(s); s.plan.managers.sales = false; assert(Upc.month(s) > was);
 });
+test('pairs are only bought when they bring in more than they cost, and own pairs and stock go first', () => {
+  const s = grown(4, 8), n = En.makes(s); s.plan.fill = 'agent'; s.b.cash += 1e7; s.b.capital += 1e7; s.units = 0; s.b.inventory = 0; s.stockLabour = 0; s.plan.workers = 1; s.workers = 1;
+  const at = p => { const t = structuredClone(s); t.plan.price = p; t.plan.make = 5000; En.cleanPlan(t); return [t, En.gains(t), En.split(t, t.plan.make)[1]]; }, cost = En.fillPrice(s), web = Co.delivery.find(x => x.id === s.strategy.delivery).cost;
+  const [, a, dear] = at(Math.ceil((cost + 60) / 0.5 / 10) * 10), [, b, mid] = at(Math.ceil((cost + web + 40) / 10) * 10), [t, c, low] = at(Math.floor((cost - 20) / 10) * 10);
+  assert(a.web > 0 && a.shops > 0 && b.web > 0 && b.shops < 0 && c.web < 0); assert(dear > mid && mid > 0, `${dear} ${mid}`); assert.equal(low, 0); const z = step(t); assert(!z.history.at(-1).bought); assert(balances(z.b)); assert(n);
+});
+test('managers with free rein act instead of listing problems, and only ask for what they may not decide', () => {
+  let own = 0, trusted = 0, months = 0; for (const seed of [4, 11, 18]) { let s = grown(seed, 10); s.plan.managers = { cfo: true, production: true, sales: true, marketing: true }; s = step(s); for (let i = 0; i < 10 && !s.over; i++) { own += Voice.voices(s, true, true).length; s.people.rein = { cfo: 300000, production: 1500000, sales: 300000, marketing: 200000 }; Ord.rein(s); const l = Voice.voices(s); trusted += l.filter(v => !v.once).length; months++; for (const v of l) assert(!/undefined|NaN/.test(v.title + v.text + v.id)); for (const a of Meet.agenda(s, 1)) if (a.free) assert.equal(a.bad.length, 0); Ord.settle(s); s = step(s); } }
+  assert(trusted < own * 0.6, `${trusted} of ${own} in ${months}`);
+});
 import * as Post from '../docs/mail.js';
 test('the analyst explains the month from the books, costs a wage and repeats nothing', () => {
   let s = newGame({ seed: 134, level: 'hard', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 3e6; s.b.capital += 3e6; const letters = [], told = {}; let without = null;
@@ -319,7 +329,7 @@ test('every employed manager has a point in the meeting, only about their own pa
 });
 import * as Ord from '../docs/orders.js';
 test('mad managers act within their own area, can be undone, and report the month after', () => {
-  const area = { cfo: ['loan', 'dividend', 'lines'], production: ['drop', 'supplier', 'workers', 'lines', 'follow', 'buffer', 'place'], sales: ['reps', 'terms', 'price', 'model', 'service', 'delivery', 'promo'], marketing: ['ads', 'promo', 'model', 'service'] }, used = new Set(); let better = 0, worse = 0, held = 0;
+  const area = { cfo: ['loan', 'dividend', 'lines'], production: ['drop', 'supplier', 'fill', 'workers', 'lines', 'follow', 'buffer', 'place'], sales: ['reps', 'terms', 'price', 'model', 'service', 'delivery', 'promo'], marketing: ['ads', 'promo', 'model', 'service', 'watch'] }, used = new Set(); let better = 0, worse = 0, held = 0;
   for (let k = 0; k < 24; k++) {
     let s = newGame({ seed: k * 7 + 2, level: ['easy', 'normal', 'hard'][k % 3], setup: { place: k % 2 ? 'factory' : 'home', position: 'value', sales: k % 2 ? 'both' : 'online' } }); if (!(k % 2)) s.plan.place = 'store'; s.b.cash += k % 4 * 5e5; s.b.capital += k % 4 * 5e5; s.plan.make = 200; s.plan.ads = { social: 30000 };
     for (let i = 0; i < 26 && !s.over; i++) {
@@ -508,7 +518,7 @@ test('a large shortage is always brought up, by whoever there is, with a step as
   const again = structuredClone(big); again.history.at(-1).lines = 0; again.history.at(-1).can = 1; assert.equal(Ad.growth(again).kind, 'grow');
   // Free rein stays inside the limit, takes the step that fits, and says so when none does
   const free = structuredClone(big); free.people.rein = { production: 1500000 }; Ord.rein(free); assert(free.plan.lines > 0 && free.plan.lines < Ad.growth(big).next.lines); assert(/you allow/.test(free.auto.done.find(d => d.key === 'lines').why));
-  const poor = structuredClone(big); poor.people.rein = { production: 100000 }; Ord.rein(poor); assert.equal(poor.plan.lines, 0); assert(poor.auto.held.some(x => /you allow/.test(x.why))); assert(/can\u2019t decide it myself/.test(Voice.voices(poor).find(v => v.id === 'production-grow-grow').text));
+  const poor = structuredClone(big); poor.people.rein = { production: 100000 }; Ord.rein(poor); assert.equal(poor.plan.lines, 0); assert(poor.auto.held.some(x => /you allow/.test(x.why))); { const v = Voice.voices(poor); assert(!v.some(x => x.id === 'production-grow-grow')); assert(v.some(x => /^production-ask-/.test(x.id)), JSON.stringify([v.map(x => x.id), poor.auto.held])); const i = poor.auto.held.findIndex(x => x.ask), { to: n, key } = poor.auto.held[i]; Ord.yes(poor, i); assert.equal(Ord.KEYS[key].get(poor), n); assert(poor.plan.workers > 0); assert(!Voice.voices(poor).some(x => /-ask-/.test(x.id))); assert(poor.auto.done.some(x => x.yes)); }
   // Too few pairs ordered, although there was room
   const few = structuredClone(big); few.plan.follow = false; const f = few.history.at(-1); Object.assign(f, { can: 9000, made: 3000 }); few.lines = 12; few.workers = few.plan.workers = 40; assert.equal(Ad.growth(few).kind, 'few'); assert(/wasn\u2019t the room/.test(Ad.growth(few).why));
   // From a supplier: own production large enough for the orders

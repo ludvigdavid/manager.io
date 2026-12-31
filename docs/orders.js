@@ -15,6 +15,7 @@ import * as M from './rivals.js';
 import * as W from './watch.js';
 import * as Ceo from './ceo.js';
 import * as Price from './pricing.js';
+import * as Ch from './change.js';
 import * as Meet from './meeting.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', of = (k, id) => C[k].find(x => x.id === id);
@@ -27,6 +28,8 @@ export const KEYS = {
   lines: { name: 'Production lines', get: s => s.lines + s.plan.lines, put: (s, v) => { s.plan.lines = v - s.lines; }, show: String, edit: 'lines', later: true },
   follow: { name: 'Number of pairs', get: s => !!s.plan.follow, put: (s, v) => { s.plan.follow = v; if (v) s.plan.make = E.followed(s); }, show: v => v ? 'Set by the manager' : 'Set by you', edit: 'make' },
   buffer: { name: 'Safety stock', get: s => s.strategy.buffer, put: (s, v) => { s.strategy.buffer = v; }, show: v => v + '%', edit: 'buffer' },
+  fill: plan('fill', 'Pairs you can\u2019t make', v => v ? `From a ${of('suppliers', v).name.toLowerCase()}` : 'Not bought'),
+  watch: plan('watch', 'Following competitors', v => v ? `${kr(v)} a month` : 'No', { edit: 'research' }),
   price: plan('price', 'Price', kr), promo: plan('promo', 'Promotion', v => ({ none: 'None', members: '\u221210%', sale: '\u221225%' })[v]), model: plan('model', 'New model', v => v ? 'Starting' : 'None', { later: true }),
   terms: way('terms', 'Payment terms for shops'), service: way('service', 'Customer service'), delivery: way('delivery', 'Delivery time'),
   supplier: plan('supplier', 'Supplier', v => (of('suppliers', v) || C.suppliers[0]).name, { edit: 'source' }),
@@ -60,6 +63,14 @@ export function rein(s) {
   const ids = C.managers.map(x => x.id).filter(id => id !== 'ceo' && E.has(s, id) && s.plan.managers[id] && free[id] !== undefined);
   if (!ids.length) return null;
   return s.auto = act(s, ids);
+}
+/** The owner says yes to what a manager wasn't allowed to do, with what belongs to it. What is missing in the account is borrowed if there is a CFO to see to it. */
+export function yes(s, i) {
+  const x = s.auto?.m === s.month && s.auto.held[i]; if (!x?.ask) return;
+  for (const [key, to] of [[x.key, x.to], ...(x.more || [])]) { const k = KEYS[key], from = k.get(s); k.put(s, to); E.cleanPlan(s); const now = k.get(s); if (now !== from) s.auto.done.push({ who: x.who, key, from, to: now, why: key === x.key ? x.for : 'It belongs to the same decision.', cost: key === x.key ? x.cost || 0 : 0, yes: 1 }); }
+  const lack = (x.cost || 0) + Adv.booked(s) * 0 - Adv.afford(s) - s.plan.loan, from = s.b.loan + s.plan.loan;
+  if (x.cost && lack > 0 && E.has(s, 'cfo')) { s.plan.loan += Math.ceil(lack / 10000) * 10000; E.cleanPlan(s); const to = s.b.loan + s.plan.loan; if (to !== from) s.auto.done.push({ who: 'cfo', key: 'loan', from, to, why: 'To pay for what you said yes to.', cost: 0, yes: 1 }); }
+  s.auto.held.splice(i, 1); if (s.plan.follow) s.plan.make = E.followed(s);
 }
 /** One decision goes back to what it was, and the manager leaves it alone for three months. */
 export function back(s, i) {
@@ -99,23 +110,24 @@ export function follow(s, i) {
 export const stands = (s, b) => b.items.every(x => KEYS[x.key].get(s) === x.to) ? 'done' : b.items.every(x => KEYS[x.key].get(s) === x.from) ? 'open' : 'changed';
 /** What the managers in only do, or all of them. Changes the plan and returns what was done, stopped and said. under: the limits belong to the CEO. no: what the CEO has said no to. */
 function act(s, only, under = null, no = {}) {
-  const list = Meet.agenda(s, 1).filter(x => !only || only.includes(x.id)), h = s.history[s.history.length - 1], done = [], held = [], notes = [], has = id => E.has(s, id) && (!only || only.includes(id)), boss = E.has(s, 'cfo'), bold = P.style(s, 'sales');
+  const list = Meet.agenda(s, 1, true).filter(x => !only || only.includes(x.id)), h = s.history[s.history.length - 1], done = [], held = [], notes = [], has = id => E.has(s, id) && (!only || only.includes(id)), boss = E.has(s, 'cfo'), bold = P.style(s, 'sales');
   const keep = { ads: structuredClone(s.plan.ads), total: s.plan.adTotal, make: s.plan.make };
   const said = (who, ...ids) => list.some(x => x.id === who && (x.bad.some(b => ids.includes(b.id)) || x.heard.some(v => ids.some(k => v.id === `${who}-${k}` || v.id.startsWith(`${who}-${k}-`)))));
   // What is left when this month's bills are paid, with what the bank still lends. The CFO wants a month of fixed costs on top
   const due = () => E.due(s), booked = Adv.booked(s), free = () => Adv.afford(s) - booked + s.plan.loan + Math.max(0, E.loanLimit(s) - s.b.loan - s.plan.loan) - spent;
   let spent = 0;
-  const set = (who, key, to, why, cost = 0) => {
+  const stop = (who, key, to, why, reason, cost, more, ask) => held.push({ who, key, to, why: reason, for: why, cost, more, name: Ceo.name(s, Ceo.bundle([{ who, key, from: KEYS[key].get(s), to, cost }]).map(g => ({ ...g, dir: typeof to === 'number' ? to > KEYS[key].get(s) ? 'Up' : 'Down' : '' }))[0]), ...(ask ? { ask: 1 } : {}) });
+  const set = (who, key, to, why, cost = 0, more = []) => {
     const k = KEYS[key], from = k.get(s); if (to === undefined || to === from || done.some(x => x.key === key)) return;
-    if (no[key]) { held.push({ who, key, to, why: `The CEO said no. ${no[key]}`, ceo: true }); return; }
+    if (no[key]) { const limit = under?.limit && cost > under.limit; stop(who, key, to, why, limit ? `It costs ${kr(cost)}, and you allow ${kr(under.limit)} a month.` : `The CEO said no. ${no[key]}`, cost, more, limit); if (!limit) held.at(-1).ceo = true; return; }
     if (only && under) { if (P.get(s, who)?.rest?.[key] > s.month) return; }
     else if (only) {
       const max = s.people.rein[who]; if (P.get(s, who)?.rest?.[key] > s.month) return;
       if (key === 'ads') { to = Math.min(to, max); if (to === from) return; }
-      else if (key.startsWith('ads_')) { const n = Ads.total(s.plan.ads) + Mk.open(s).reduce((a, x) => a + x.ads, 0) - from + to; if (to > from && n > max) { held.push({ who, key, to, why: `All ads together would cost ${kr(n)} a month, and you allow ${kr(max)}.` }); return; } }
-      else if (cost > max) { held.push({ who, key, to, why: `It costs ${kr(cost)}, and you allow ${kr(max)}.` }); return; }
+      else if (key.startsWith('ads_')) { const n = Ads.total(s.plan.ads) + Mk.open(s).reduce((a, x) => a + x.ads, 0) - from + to; if (to > from && n > max) { stop(who, key, to, why, `All ads together would cost ${kr(n)} a month, and you allow ${kr(max)}.`, cost, more, true); return; } }
+      else if (cost > max) { stop(who, key, to, why, `It costs ${kr(cost)}, and you allow ${kr(max)}.`, cost, more, true); return; }
     }
-    if (cost > 0 && boss && who !== 'cfo' && free() < cost) { held.push({ who, key, to, why: `The CFO said no. It costs ${kr(cost)}${['workers', 'reps', 'service', 'ads'].includes(key) ? ' over three months' : ['lines', 'place'].includes(key) ? ' with the first three months' : ''}, and the account can\u2019t carry that.` }); return; }
+    if (cost > 0 && boss && who !== 'cfo' && free() < cost) { stop(who, key, to, why, `The CFO said no. It costs ${kr(cost)}${['workers', 'reps', 'service', 'ads'].includes(key) ? ' over three months' : ['lines', 'place'].includes(key) ? ' with the first three months' : ''}, and the account can\u2019t carry that.`, cost, more, only && !under); return; }
     k.put(s, to); E.cleanPlan(s); const now = k.get(s); if (now === from) return;
     spent += Math.max(0, cost); done.push({ who, key, from, to: now, why, cost: Math.max(0, cost) });
   };
@@ -124,7 +136,7 @@ function act(s, only, under = null, no = {}) {
   const room = (who, g) => {
     if (g?.kind === 'grow') {
       const x = g.next, less = g.whole && g.whole.add > x.add * 1.02 ? ` It would take ${g.whole.name} for all of them, but ${limit < Infinity && Adv.growth(s)?.next.add > x.add ? `you allow ${kr(limit)}` : 'we can\u2019t pay for that yet'}.` : '';
-      set(who, x.key, x.to, g.own ? 'With this many orders it is cheaper to make the shoes ourselves.' : `We turned away ${E.fmt(g.missed)} pairs a month, and the extra pairs more than pay for it.${less}`, x.once + wage(x.month));
+      set(who, x.key, x.to, g.own ? 'With this many orders it is cheaper to make the shoes ourselves.' : g.missed ? `We turned away ${E.fmt(g.missed)} pairs a month, and the extra pairs more than pay for it.${less}` : `Making the pairs we buy now would more than pay for it.${less}`, x.once + wage(x.month), g.own ? [['lines', x.lines], ['workers', x.staff], ['fill', s.plan.fill || s.plan.supplier || 'agent']] : x.staff && x.key === 'lines' ? [['workers', x.staff]] : []);
       if (g.own && done.some(y => y.key === 'place')) { set(who, 'lines', x.lines, 'As many as the orders need.'); set(who, 'workers', x.staff, 'Somebody has to run them.'); }
       if (x.staff && !g.own && done.some(y => y.key === 'lines')) set(who, 'workers', x.staff, 'Somebody has to run the new lines.');
     } else if (g && ['season', 'costly', 'top'].includes(g.kind)) notes.push([who, g.kind === 'season' ? 'We are at the limit, but only for the season. I leave the premises as they are.' : `${g.title}. I leave it as it is.`]);
@@ -150,6 +162,7 @@ function act(s, only, under = null, no = {}) {
   else if (g && g.who !== 'production' && list.some(x => x.id === g.who) && g.kind !== 'near') notes.push([g.who, `${g.title}. Production isn\u2019t my area, so that one is yours, or for somebody you hire.`]);
   if (has('production')) {
     const out = said('production', 'missed', 'out'), peak = said('production', 'peak'), idle = said('production', 'idle'), pile = said('production', 'stock', 'pile', 'full'), now = E.expected(s, s.month + 1), most = E.flow({ ...s, lines: s.lines + s.plan.lines, workers: s.plan.workers });
+    { const c = said('production', 'cover') && Adv.cover(s); if (c) set('production', 'fill', c.to, `More is ordered than we can make, and a bought pair leaves ${kr(Math.max(c.g.web, c.g.shops))}.`); }
     const dr = said('production', 'direct', 'shelf') && Adv.direct(s); if (dr) set('production', 'drop', dr.to, dr.back ? 'We have shelves, so we should use them.' : 'Better a late pair than none.');
     const src = said('production', 'source') && Adv.source(s); if (src) { if (src.can) set('production', 'supplier', src.x.id, src.x.lead ? `It saves about ${kr(r(src.gain / 1000) * 1000)} a month.` : 'We get more pairs into the same storage.', src.pay); else notes.push(['production', `The ${src.x.name.toLowerCase()} is cheaper, but the account can\u2019t carry paying up front yet.`]); }
     if ((out || peak || pile || g?.kind === 'few') && !s.plan.follow) set('production', 'follow', true, 'I set the pairs from the orders and the season from now on.');
@@ -169,6 +182,7 @@ function act(s, only, under = null, no = {}) {
     else if (said('sales', 'team') && s.plan.reps > 1) set('sales', 'reps', s.plan.reps - 1, 'The team costs more than the shops bring in.');
     if (said('sales', 'late')) { if (s.strategy.terms === '60') set('sales', 'terms', '30', 'We lose less if a shop closes.'); else notes.push(['sales', 'I worry about the shops, but without credit they would buy a lot less. I keep the terms.']); }
     const near = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality), avg = near.length ? near.reduce((a, v) => a + M.shelf(v), 0) / near.length : 0, step = v => r(v / C.price.step) * C.price.step, view = Price.advice(s), own = Price.wants(s, view), rest = own || view?.el?.clear || view?.by === 'usual', dear = !rest && said('sales', 'price', 'dear'), cheap = !rest && said('sales', 'cheap');
+    const after = Ch.follow(s); if (after?.price && after.who === 'sales' && !after.undo) set('sales', 'price', after.price.price, `${E.fmt(after.want)} pairs a month are ordered since the shoe changed.`);
     if (own) {
       set('sales', 'price', own.to, WHY[own.by]);
     } else if (dear || cheap) {
@@ -183,7 +197,8 @@ function act(s, only, under = null, no = {}) {
     }
   }
   if (has('marketing')) {
-    { const x = W.voice(s); if (x?.answer === 'model' && !s.model && !said('sales', 'model', 'old')) set('marketing', 'model', true, `${x.title}. Ready in ${C.model.months} months.`, E.modelCost(s)); else if (x?.answer === 'service') set('marketing', 'service', 'desk', `${x.title}, and it answers its customers.`, wage(S.options(s, 'service').find(y => y.id === 'desk').cost)); }
+    { const x = W.voice(s); if (x?.answer === 'model' && !s.model && !said('sales', 'model', 'old')) set(has('sales') ? 'sales' : 'marketing', 'model', true, `${x.title}. Ready in ${C.model.months} months.`, E.modelCost(s)); else if (x?.answer === 'service') set('marketing', 'service', 'desk', `${x.title}, and it answers its customers.`, wage(S.options(s, 'service').find(y => y.id === 'desk').cost)); }
+    if (said('marketing', 'dark') && !s.plan.watch) set('marketing', 'watch', C.research.watch[1], 'To see who takes our customers.', wage(C.research.watch[1]));
     const b = Adv.adBudget(s), was = Ads.total(s.plan.ads);
     if (b && b.act !== 'none' && b.to !== was) set('marketing', 'ads', b.to, b.to > was ? 'The ads pay for themselves, so there is more to win.' : 'The last kronor gave too little back.', b.to > was ? wage(b.to - was) : 0);
     for (const mk of Mk.open(s)) { const a = Mk.adView(s, mk); if (a && s.plan.exit !== mk.id) set('marketing', 'ads_' + mk.id, a.to, a.why, a.to > a.from ? wage(a.to - a.from) : 0); }

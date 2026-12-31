@@ -32,7 +32,7 @@ function written(s, extra) {
   } else {
     if (Coach.help(s) === 'learn') { const l = I.findings(s, 1).slice(0, 3); if (l.length) add('learn', FROM.advisor, `What the numbers say about ${name(h.m)}`, l.map(x => `${x.title}. ${x.text}`), l.map(x => [x.title, 'finding', x.id, '1'])); }
     const team = C.managers.filter(x => E.has(s, x.id)); if (team.length) { const who = team.find(x => x.id === 'ceo') || team[0]; add('meet', boss(s, who.id), `Shall we go through ${name(h.m)}?`, team.length > 1 && who.id !== 'ceo' ? 'We can meet when it suits you. Everyone has something to say about their own area.' : 'I can meet when it suits you.', [['Hold the meeting', 'meeting', '1']]); }
-    for (const v of Voice.news(s).filter(v => !['meeting'].includes(v.link[0])).slice(0, SAID).reverse()) add(`v-${v.id}`, v.who === 'advisor' ? FROM.advisor : boss(s, v.who), v.title, v.text, [['Look at it', v.link[0], v.link[1]]], { v: v.id, lv: v.level, ...(v.link[0] === 'proposal' ? { ask: 1 } : {}) });
+    for (const v of Voice.news(s).filter(v => !['meeting'].includes(v.link[0])).slice(0, SAID).reverse()) add(`v-${v.id}`, v.who === 'advisor' ? FROM.advisor : boss(s, v.who), v.title, v.text, [['Look at it', v.link[0], v.link[1]]], { v: v.id, lv: v.level, ...(['proposal', 'auto'].includes(v.link[0]) ? { ask: 1 } : {}) });
   }
   { const x = h && An.letter(s); if (x) add('an', { n: s.analyst.name, as: C.analyst.name, i: C.analyst.icon }, x.title, x.text, [], { k: 'an', list: x.list }); }
   for (const x of extra) add(x.id, x.from || (x.f ? FROM[x.f] || boss(s, x.f) : FROM.trade), x.s, x.b, x.l, x.ask ? { ask: 1 } : {});

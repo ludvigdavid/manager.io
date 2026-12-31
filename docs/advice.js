@@ -141,6 +141,12 @@ export function source(s) {
   if (!best) return null;
   return { ...best, from: mine, was: here, want: r(u.want), can: !best.pay || afford(s, best.pay) > bills(s), last };
 }
+/** Pairs from a supplier for what the own lines can't make, when more is ordered than they manage and a bought pair still leaves something. */
+export function cover(s) {
+  const h = s.history[s.history.length - 1]; if (!h || E.buys(s) || s.plan.place !== 'factory' || E.filler(s) || s.model === 1) return null;
+  const now = Math.max(0, E.expected(s) - s.units - E.makes(s)), next = Math.max(0, E.expected(s, s.month + 1) - E.makes(s)), got = Mk.all(h), id = C.suppliers[0].id, g = E.gains(s, id), n = Math.min(Math.max(now, next), E.worthwhile(s, id));
+  return n > Math.max(10, h.want * 0.05) && (now > 0 || got.missed > got.want * 0.03 || next > now) ? { to: id, n: r(n), g } : null;
+}
 export const booked = s => E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0) + De.planned(s) + Rs.ordered(s);
 const heads = n => n > 1 ? `${n} people` : 'one person', step3 = x => x.once + 3 * x.month;
 /** What premises, lines and people cost a month together. */
@@ -166,9 +172,11 @@ export function growth(s, limit = Infinity) {
   // Large orders count when they have come more than once
   const big = s.history.slice(-12).filter(x => x.bulk > 0), extra = big.length > 1 ? big.reduce((a, x) => a + x.bulk, 0) / Math.min(12, s.history.length) : 0, want = u.want + extra, goal = want * (1 + trend(s));
   const t = { ...s, place: p.place, lines: s.lines + p.lines, workers: p.workers }, room = x => E.flow(x), most = room(t), before = room(s), ordered = most > before * 1.01, changed = h.can !== undefined && before > h.can * 1.05 && h.can >= h.made * 0.97 && h.made >= h.can * 0.97;
-  const missed = r(mean(l, x => Mk.all(x).missed)), full = l.some(x => Mk.all(x).missed > Mk.all(x).want * 0.03), large = missed > u.want * 0.15 && missed > 100, worth = r(Math.max(0, missed * u.left) / 1000) * 1000;
-  if (!most || !lead && !(missed > u.want * 0.08 && missed > 10)) return null;
-  const buys = E.buys(t), turned = `${pairs(missed)} a month were ordered and not delivered${worth ? `, and they would have contributed about ${kr(worth)}` : ''}`, base = { who, large, missed };
+  const turnedAway = mean(l, x => Mk.all(x).missed), bought = E.buys(s) ? 0 : mean(l, x => x.bought || 0), missed = r(turnedAway), full = l.some(x => Mk.all(x).missed + (E.buys(s) ? 0 : x.bought || 0) > Mk.all(x).want * 0.03), large = missed > u.want * 0.15 && missed > 100, worth = r(Math.max(0, missed * u.left) / 1000) * 1000;
+  if (!most || !lead && !(missed + bought > u.want * 0.08 && missed + bought > 10)) return null;
+  // Own pairs instead of bought ones save what the supplier takes above the material
+  const saves = bought ? Math.max(0, E.fillPrice(s, s.plan.fill || C.suppliers[0].id) - E.materialCost(s)) : 0, share = bought ? bought / (bought + turnedAway) : 0;
+  const buys = E.buys(t), turned = [missed || !bought ? `${pairs(missed)} a month were ordered and not delivered${worth ? `, and they would have contributed about ${kr(worth)}` : ''}` : '', bought ? `${pairs(r(bought))} a month are bought from a supplier, for ${kr(saves)} more each than the material` : ''].filter(Boolean).join('. '), base = { who, large, missed };
   const cash0 = afford(s) - booked(s), loan = E.loanLimit(s) - s.b.loan, cap = Math.min(limit, cash0 + loan);
   // There was room, but too few pairs were ordered or made
   const slack = h.can ? h.made < h.can * 0.95 : false;
@@ -192,7 +200,7 @@ export function growth(s, limit = Infinity) {
   if (short <= 0 && (ordered || changed)) return null; // what is on order or just came covers it
   if (want < most * (0.88 - 0.05 * bold) && !full) return null;
   const limits = `${buys ? `There is storage for ${pairs(most)}` : `We can make ${pairs(most)} a month`}${ordered ? ' with what is on order' : ''}`, idle = slack && h.made < before * 0.9 ? ` We also ${E.buys(s) ? 'ordered' : 'made'} only ${E.fmt(h.made)} in ${E.monthName(h.m)}.` : '';
-  const value = x => { const add = Math.min(x.add, short > 0 ? soon : 0), gives = add * Math.max(0, u.left) * (1 + LOST), gain = r(gives - x.month), wear = (x.lines || 0) * C.line.cost / C.line.life; return { ...x, sells: add, gives, gain, back: gain > 0 && x.once ? Math.ceil(x.once / (gain + wear)) : null }; };
+  const value = x => { const add = Math.min(x.add, short > 0 ? soon : 0), gives = add * ((1 - share) * Math.max(0, u.left) * (1 + LOST) + share * saves), gain = r(gives - x.month), wear = (x.lines || 0) * C.line.cost / C.line.life; return { ...x, sells: add, gives, gain, back: gain > 0 && x.once ? Math.ceil(x.once / (gain + wear)) : null }; };
   const all = steps(s, t, goal, most).map(value), top = l => l.reduce((a, x) => !a || x.gain > a.gain ? x : a, null);
   if (!all.length) return full ? { ...base, kind: 'top', level: large ? 0.7 : 0.4, title: 'We can\u2019t get any larger', why: `${turned}. ${limits}, and ${buys ? 'there is no larger warehouse. Our own production would hold more, but with these orders it wouldn\u2019t give enough to be worth the risk' : `there is no room for more than ${E.MOST_LINES} lines`}. When demand is higher than supply, the price can go up.`, figures: [['Orders missed a month', pairs(missed)], ['Contribution per pair', kr(u.left)]], cfo: null, links: ['price', 'channels'], next: null } : null;
   const good = all.filter(x => x.gain > 0), whole = short > 0 ? top(all) : all[0], can = good.filter(x => step3(x) <= cap), next = short <= 0 || !good.length ? all[0] : can.length ? top(can) : good.reduce((a, x) => step3(x) < step3(a) ? x : a);

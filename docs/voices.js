@@ -35,6 +35,7 @@ const SAY = {
     if (s.units > now * 2 && s.units > 60) add('stock', 'pile', s.units / Math.max(1, now) / 3, 'Too much is standing on the shelves', `${pairs(s.units)} are in stock, and I count on about ${E.fmt(r(now / 10) * 10)} orders this month. A promotion would bring some of the money back.`, ['edit', 'promo']);
     else if (s.model && s.model <= 2 && s.units > now * 0.5 && s.units > 40) add('stock', 'clear', s.units / Math.max(1, now) / 2, 'The old model has to go before the new one comes', `${pairs(s.units)} are in stock. Those left when ${s.model > 1 ? 'next month' : 'this month'} closes go to an outlet for ${r(C.outlet.price * 100)}% of what they cost. An offer now, and fewer new pairs, would save some of it.`, ['edit', 'promo']);
     else if (s.units > E.storage(s) * 0.85) add('stock', 'full', s.units / E.storage(s), 'The storage is nearly full', `${E.fmt(s.units)} of ${E.fmt(E.storage(s))} places are taken, so there is little room for new pairs.`, E.buys(s) ? ['edit', 'place'] : ['edit', 'promo']);
+    const cv = Adv.cover(s); if (cv) add('production', 'cover', 0.35 + Math.min(0.5, cv.n / Math.max(1, now)), 'A supplier could cover what we can\u2019t make', `I count on about ${pairs(r(cv.n / 10) * 10 || cv.n)} more than we manage. A bought pair costs ${kr(cv.g.cost)} and leaves ${kr(cv.g.web)} online${cv.g.sells ? ` and ${kr(cv.g.shops)} in the shops` : ''}. We only buy those that leave something.`, ['edit', 'fill']);
     const wages = h.workers * Pay.worker(s); if (wages && -h.pl.idle > wages * 0.25 && now < E.makes(s) * 0.75 && s.plan.workers >= St.staying(s, 'workers')) { // those already on notice need no reminder
       const keep = Adv.crewNeed(s) >= Math.min(s.workers, s.plan.workers), gone = s.workers - St.staying(s, 'workers');
       if (!gone || !keep) add('production', 'idle', -h.pl.idle / wages, 'We are paid for hours we don\u2019t use', `${kr(-h.pl.idle)} went to idle time in ${name(h.m)}. We can make ${E.fmt(E.makes(s))} pairs a month, and I count on about ${E.fmt(r(now / 10) * 10)} orders. ${keep ? 'But it gets busier soon after anyone let go now would have left, so I would keep them.' : `Whoever gets notice now stays ${St.months(St.newest(s, 'workers'), s.month) > 1 ? `${St.months(St.newest(s, 'workers'), s.month)} months` : 'one month'} more.`}`, ['edit', keep ? 'make' : 'workers']);
@@ -95,7 +96,7 @@ const SAY = {
   },
 };
 /** Everything the employed managers could say now, the most important first in each area. */
-export function voices(real, help = true) {
+export function voices(real, help = true, all = false) {
   if (!real.history.length || real.over) return []; const s = help ? Coach.coached(real) : real;
   const out = [], AREA = { cfo: 'money', production: 'production', sales: 'sales', marketing: 'marketing', ceo: 'management' };
   for (const x of C.managers) { const t = E.has(s, x.id) && P.get(s, x.id)?.turned; if (t && s.month - t.m <= 1) out.push({ who: x.id, area: AREA[x.id], id: `${x.id}-style-${t.m}`, level: 0.32, title: `${P.get(s, x.id).name} has become more ${t.to === 'balanced' ? (t.from === 'bold' ? 'careful' : 'daring') : t.to}`, text: `${t.why}. ${P.STYLES[t.to][x.id]}`, link: ['boss', x.id] }); }
@@ -103,15 +104,27 @@ export function voices(real, help = true) {
   // Room for the orders is said by whoever knows most about it, and a large shortage is brought up again every other month
   const g = Adv.growth(s); if (g) out.push({ who: g.who, area: 'production', id: `${g.who}-grow-${g.kind}`, level: r(g.level * 100) / 100, title: g.title, text: `${g.brief || g.why}${Adv.reined(s, g)}`, link: ['detail', 'grow'], ...(g.large ? { rest: 1 } : {}) });
   for (const c of [(s.month % 3 === 1 ? Ch.advice(s) : null)]) if (c) out.push({ who: c.who, area: 'product', id: `${c.who}-shoe-${c.quality}`, level: 0.6, title: `I would change to a ${nameOf(c.quality)} shoe`, text: `At ${kr(c.price)} I count on ${band(c.orders.later)} pairs a month once people believe in it, and about ${kr(r(c.gain / 1000) * 1000)} more a month than today. ${c.cost > 5000 ? `Before that it costs about ${kr(r(c.cost / 10000) * 10000)}. ` : ''}The price, the pairs${c.staff === null ? '' : ', the staff'} and the shoe have to change together, so I have made one plan.`, link: ['shoe', c.quality] });
-  { const c = Ch.follow(s); if (c) out.push({ who: c.who, area: 'product', id: `${c.who}-shift-${c.m}-${c.plain ? 0 : c.n}`, level: c.undo || c.price || c.state === 'under' ? 0.75 : 0.45, title: `The ${nameOf(c.shoe)} shoe after ${c.n} ${c.n > 1 ? 'months' : 'month'}`, text: `${E.fmt(c.want)} pairs a month were ordered${c.plain ? '' : `, and I counted on ${band([c.lo, c.hi])}`}. The result before tax was ${kr(c.pre)} a month, against ${kr(c.before)} before the change. ${c.undo ? `It isn\u2019t working, and I would go back to ${nameOf(c.from)}.` : c.price ? `I would ${c.price.price > s.plan.price ? 'raise' : 'lower'} the price to ${kr(c.price.price)} now.` : c.state === 'under' ? 'I would keep the price and make fewer pairs until the orders come.' : 'I would keep going as planned.'}`, link: c.undo ? ['shoe', c.from] : c.price ? ['shoe', c.shoe] : ['edit', 'price'] }); }
-  const x = Hire.asks(real); if (x) out.push({ who: x.who, area: 'management', id: `${x.who}-hire-${x.id}`, level: x.can ? 0.5 : 0.35, title: x.title, text: x.text, link: ['boss', x.id] });
+  { const c = Ch.follow(s); if (c) out.push({ who: c.who, area: 'product', id: `${c.who}-shift-${c.m}-${c.plain ? 0 : c.n}`, level: c.undo || c.price || c.state === 'under' ? 0.75 : 0.45, title: `The ${nameOf(c.shoe)} shoe after ${c.n} ${c.n > 1 ? 'months' : 'month'}`, text: `${E.fmt(c.want)} pairs a month were ordered${c.plain ? '' : `, and I counted on ${band([c.lo, c.hi])}`}. The result before tax was ${kr(c.pre)} a month, against ${kr(c.before)} before the change. ${c.undo ? `It isn\u2019t working, and I would go back to ${nameOf(c.from)}.` : c.price ? s.plan.price === c.price.price || s.auto?.m === s.month && s.auto.done.some(x => x.key === 'price') ? `So I have changed the price to ${kr(s.plan.price)}.` : `I would ${c.price.price > s.plan.price ? 'raise' : 'lower'} the price to ${kr(c.price.price)} now.` : c.state === 'under' ? 'I would keep the price and make fewer pairs until the orders come.' : 'I would keep going as planned.'}`, link: c.undo ? ['shoe', c.from] : c.price ? ['shoe', c.shoe] : ['edit', 'price'] }); }
+  const ask = Hire.asks(real); if (ask) out.push({ who: ask.who, area: 'management', id: `${ask.who}-hire-${ask.id}`, level: ask.can ? 0.5 : 0.35, title: ask.title, text: ask.text, link: ['boss', ask.id] });
   // What only the advisor says points at something that can be opened without the manager, and what belongs to an employed CFO is left out
   const list = !s.coach ? out : out.map(v => (s.coach[v.who] ? { ...v, who: 'advisor', link: OPENS[v.link[1]] || v.link } : v)).filter(v => v.who !== 'advisor' || !['meeting', 'proposal'].includes(v.link[0]) && v.link[1] !== 'cash');
-  return list.sort((a, b) => b.level - a.level);
+  return (all ? list : [...list.flatMap(v => trusted(s, v)), ...stuck(s)]).sort((a, b) => b.level - a.level);
 }
+/* ---------- Free rein: whoever may decide does it, and only brings up what is the owner's to decide or what stops them ---------- */
+const YOURS = /^\w+-(outlook|shoe-|buy-|spare|makebuy|hire-|over|limit|budget-(first|year|turn)|far-\w+-loss)/, WAITS = /^(production-(grow-(season|costly|top)|idle|peak-\d+)|sales-late)/;
+/** What needs somebody in another area who doesn't decide by themselves. */
+const OTHERS = [[/^production-(pile|clear|full)/, ['marketing', 'sales']], [/^(production-cost|cfo-lag)/, ['sales']], [/^(cfo|sales|marketing)-grow-/, ['production', 'ceo']]];
+function trusted(s, v) {
+  if (!P.free(s, v.who)) return [v];
+  if (YOURS.test(v.id) || /-shift-/.test(v.id)) return [{ ...v, rest: Math.max(12, v.rest || 0) }];
+  const o = OTHERS.find(x => x[0].test(v.id)); if (o && !o[1].some(id => P.free(s, id))) return [v];
+  return WAITS.test(v.id) && !(s.auto?.m === s.month && s.auto.done.some(x => x.who === v.who)) ? [{ ...v, level: Math.min(v.level, 0.3), once: 1 }] : [];
+}
+/** What the limit, the account or the bank stops, with a yes that settles it. */
+const stuck = s => (s.auto?.m !== s.month ? [] : s.auto.held.filter(x => x.ask)).map(x => ({ who: x.who, area: { cfo: 'money', ceo: 'management' }[x.who] || x.who, id: `${x.who}-ask-${x.key}`, level: 0.9, title: `I need your yes: ${x.name[0].toLowerCase()}${x.name.slice(1)}`, text: [x.for, x.why].filter(Boolean).join(' '), link: ['auto', ''], rest: 2 }));
 const OPENS = { adtips: ['edit', 'channels'], capital: ['edit', 'loan'], assets: ['edit', 'lines'] };
 /** What is new: not said before, or clearly worse than when it was. heard keeps what you have read, and stays silent for half a year. */
-const fresh = (s, x) => { const h = s.heard?.[x.id]; return !h || x.level > h.level * 1.5 + 0.05 || s.month - h.m > (x.rest ?? 6); };
+const fresh = (s, x) => { const h = s.heard?.[x.id]; return !h || !x.once && x.level > h.level * 1.5 + 0.05 || s.month - h.m > (x.once ? 36 : x.rest ?? 6); };
 export const news = (s, area) => voices(s).filter(x => (!area || x.area === area) && fresh(s, x));
 /** What an open bar shows: the new things, and those you read this month. At most two. */
 export const shown = (s, area, list = voices(s)) => list.filter(x => x.area === area && (fresh(s, x) || s.heard[x.id].m === s.month)).slice(0, 2);
