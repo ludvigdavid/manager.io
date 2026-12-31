@@ -195,7 +195,8 @@ function act(s, only, under = null, no = {}) {
   }
   if (done.some(x => x.key === 'loan' && x.to > x.from)) { const i = notes.findIndex(x => x[1].startsWith('It is tight')); if (i >= 0) notes.splice(i, 1); }
   const seller = has('marketing') ? 'marketing' : has('sales') ? 'sales' : null;
-  if (seller && said('production', 'stock', 'pile') && s.plan.promo === 'none') set(seller, 'promo', 'members', 'It moves some of the shoes that stand on the shelves.');
+  if (seller && (said('production', 'stock', 'pile') || said('production', 'stock', 'clear')) && s.plan.promo === 'none') set(seller, 'promo', 'members', s.model && s.model <= 2 ? 'It moves the old model before the new one comes.' : 'It moves some of the shoes that stand on the shelves.');
+  else if (seller && s.plan.promo !== 'none' && s.life && s.life.age <= 1 && s.units < E.expected(s) * 0.5) set(seller, 'promo', 'none', 'The old model is gone, and the new one needs no help.');
   if (s.plan.follow) s.plan.make = E.followed(s);
   E.cleanPlan(s);
   return { m: s.month, by: list.map(x => ({ id: x.id, name: x.name, icon: x.icon })), done, held, notes, keep };

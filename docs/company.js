@@ -36,8 +36,8 @@ export const COMPANY = {
   ],
   service: [
     { id: 'self', name: 'Help pages only', short: 'Help pages', people: 0, cost: 0, sat: 0, note: 'Customers find the answer themselves' },
-    { id: 'desk', name: 'Service desk', short: 'Service desk', people: 1, cost: 38000, sat: 12, note: 'One person answers questions and returns' },
-    { id: 'personal', name: 'Personal service', short: 'Personal', people: 3, cost: 114000, sat: 22, note: 'Three people, quick answers and size advice' },
+    { id: 'desk', name: 'Service desk', short: 'Service desk', people: 1, per: 2000, cost: 38000, sat: 12, note: 'Answers questions and returns. One person for every 2\u00a0000 orders online' },
+    { id: 'personal', name: 'Personal service', short: 'Personal', people: 3, per: 550, cost: 114000, sat: 22, note: 'Quick answers and size advice. At least three people, and one for every 550 orders online' },
   ],
   terms: [
     { id: 'now', name: 'Pay on delivery', short: 'On delivery', months: 0, lift: 0.88, note: 'Cash at once, but shops order less' },
@@ -75,7 +75,11 @@ export const COMPANY = {
     { id: 'marketing', name: 'Marketing manager', icon: 'horn', wage: 45000, power: 1.3, note: 'Divides your ad budget between the channels from past results and gives advice. The same money reaches as far as 30% more would' },
     { id: 'ceo', name: 'CEO', icon: 'person', wage: 80000, lead: 0.4, note: 'Leads the other managers, sums up the meeting in three decisions and chooses when they disagree. What each manager adds becomes about 40% larger. That takes managers to lead, and a company large enough to carry the wage' },
   ],
-  model: { cost: 240000, months: 3 },
+  // grow: months until a new model is known, below: how far under its top it starts, top: months it stays there, fade: what it loses a month after that
+  // usual and spread: how high it gets, flop: the chance that people don't like it, miss: what it reaches then, rest: months before people are ready for another
+  model: { cost: 240000, months: 3, grow: 4, below: 0.08, top: 3, fade: 0.014, usual: 1.15, spread: 0.12, flop: 0.15, miss: 0.9, rest: 11 },
+  bonus: { managers: 1.2, staff: 0.3 }, // how much better the work gets for each part of the salary that can be won
+  outlet: { price: 0.4, months: 2, share: 0.15 }, // what an outlet pays of the cost, and the share of the pairs above so many months of sales that goes there each month
   // The competitors, all invented. guess: how far off their forecasts are. every/at: how often and when they look at the price, which then holds for price.months.
   // renew: how old a model gets before it is replaced. flop: risk that a new one fails. saleAt: months of stock before a sale. never: no sales at all.
   rivals: [

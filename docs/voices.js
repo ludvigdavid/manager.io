@@ -19,6 +19,7 @@ import { why as ranOut } from './planning.js';
 import * as Mk from './markets.js';
 import * as De from './deals.js';
 import * as W from './watch.js';
+import * as Life from './model.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pairs = n => `${E.fmt(n)} pairs`, name = m => E.monthName(m);
 
@@ -27,6 +28,7 @@ const SAY = {
     const h = s.history[s.history.length - 1], now = E.expected(s), next = E.expected(s, s.month + 1), most = E.buys(s) ? E.storage(s) : E.makes(s), full = most < now, g = Adv.growth(s);
     const got = Mk.all(h); if (got.missed > got.want * 0.08 && got.missed > 10 && !g) add('stock', 'out', got.missed / got.want, `We ran out of shoes in ${name(h.m)}`, `${pairs(got.missed)} were ordered but not there. ${full ? `${E.buys(s) ? 'The storage holds' : 'We can make'} ${E.fmt(most)} a month, and I count on about ${E.fmt(r(now / 10) * 10)} orders.` : (ranOut(h)?.text || 'A larger safety stock would help.')}`, full ? E.buys(s) ? ['edit', 'place'] : h.workers * h.output < s.lines * C.line.capacity ? ['edit', 'workers'] : ['edit', 'lines'] : ['edit', 'buffer']);
     if (s.units > now * 2 && s.units > 60) add('stock', 'pile', s.units / Math.max(1, now) / 3, 'Too much is standing on the shelves', `${pairs(s.units)} are in stock, and I count on about ${E.fmt(r(now / 10) * 10)} orders this month. A promotion would bring some of the money back.`, ['edit', 'promo']);
+    else if (s.model && s.model <= 2 && s.units > now * 0.5 && s.units > 40) add('stock', 'clear', s.units / Math.max(1, now) / 2, 'The old model has to go before the new one comes', `${pairs(s.units)} are in stock. Those left when ${s.model > 1 ? 'next month' : 'this month'} closes go to an outlet for ${r(C.outlet.price * 100)}% of what they cost. An offer now, and fewer new pairs, would save some of it.`, ['edit', 'promo']);
     else if (s.units > E.storage(s) * 0.85) add('stock', 'full', s.units / E.storage(s), 'The storage is nearly full', `${E.fmt(s.units)} of ${E.fmt(E.storage(s))} places are taken, so there is little room for new pairs.`, E.buys(s) ? ['edit', 'place'] : ['edit', 'promo']);
     const wages = h.workers * Pay.worker(s); if (wages && -h.pl.idle > wages * 0.25 && now < E.makes(s) * 0.75 && s.plan.workers >= St.staying(s, 'workers')) { // those already on notice need no reminder
       const keep = Adv.crewNeed(s) >= Math.min(s.workers, s.plan.workers), gone = s.workers - St.staying(s, 'workers');
@@ -47,7 +49,8 @@ const SAY = {
     if (set && (set.act !== 'try' || s.history.length >= 6)) { const w = Price.words(s, set); add('sales', `price-${set.act}`, set.by === 'under' ? 1 : set.by === 'short' ? 0.5 : set.act === 'try' ? 0.25 : 0.3 + Math.min(0.4, Math.abs(set.gap)), w.title, w.why, ['detail', 'pricing']); }
     else if (!known && off > 0.2 && h.fair < 0) add('sales', 'dear', off, `We are ${r(off * 100)}% dearer than the others`, `Similar shoes cost ${kr(avg)} on average, and ours ${kr(E.shelfPrice(s))}. Our reputation doesn\u2019t carry that difference.`, ['edit', 'price']);
     else if (!known && off < -0.2 && h.missed > h.want * 0.05) add('sales', 'cheap', -off, `We are ${r(-off * 100)}% cheaper than the others`, `Similar shoes cost ${kr(avg)} on average, and ours ${kr(E.shelfPrice(s))}, and we still can\u2019t deliver all the orders. Demand is higher than supply.`, ['edit', 'price']);
-    if (s.fresh < 0.86 && !s.model && !s.plan.model) add('product', 'old', 1 - s.fresh, 'The model is getting tired', `Interest is ${r(s.fresh * 100)}% of what it was when the model was new, and a new one takes ${C.model.months} months.`, ['edit', 'model']);
+    if (Life.due(s)) { const u = Adv.normal(s), left = u.want * Math.max(0, u.left) * Life.gain(s) * 12, cost = E.modelCost(s); // it has to earn its cost within a year
+      if (left > cost * 1.3) add('product', 'old', 0.15 + Math.max(0, 1 - s.fresh), Life.flopped(s) ? 'The last model didn\u2019t catch on' : 'It is time for a new model', `${Life.flopped(s) ? `Interest stopped at ${r(s.fresh * 100)}, where 100 is ordinary. I would try again.` : `Interest is ${r(s.fresh * 100)}, where 100 is ordinary, and falls every month.`} A new one takes ${C.model.months} months and then some more before people know about it.`, ['edit', 'model']); }
     if (s.sat < s.want.satisfaction - 10) add('sales', 'sat', (s.want.satisfaction - s.sat) / 40, 'Too many customers are unhappy', `Satisfaction is ${r(s.sat)}, and your target is ${s.want.satisfaction}. ${s.strategy.service === 'self' ? 'Nobody answers their questions.' : 'They leave without saying so.'}`, s.strategy.service === 'self' ? ['edit', 'service'] : ['edit', 'delivery']);
   },
   marketing(s, add) {

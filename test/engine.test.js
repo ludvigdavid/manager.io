@@ -42,12 +42,12 @@ test('every setup starts balanced, can be played, and its vision can be followed
  for(let i=0;i<14&&!s.over;i++){for(const a of Setup.progress(s))assert(a.part>=0&&a.part<=1&&a.text&&!/NaN|undefined/.test(a.text),a.text);bots.matcher(s);s=step(s);assert(balances(s.b))}}});
 import * as M from '../docs/rivals.js';
 test('rivals keep sound books, stay within limits, and shares add up to the whole market',()=>{let closed=0,back=0,sale=0;for(const b of['careful','basic','premium','rich','matcher'])for(let i=0;i<12;i++){let s=newGame({seed:i*77+1,level:'easy'});
- while(s.month<60&&!s.over){bots[b](s);if(i%4===0&&s.month===20){const v=s.rivals.list[i/4];v.lines=1;v.b.loan=M.MAX_LOAN;v.b.cash=-1500000}s=step(s);assert(!s.rivals.list.find(v=>v.id==='holm').sale);const t=M.table(s),p=M.pressure(s);assert(Math.abs(t.reduce((a,x)=>a+x.share,0)-100)<.01);assert(p.factor>=.75&&p.factor<=1.2);assert(Math.abs(p.parts.reduce((a,x)=>a+x.effect,0)-(p.factor-1)*100)<.1);
+ while(s.month<60&&!s.over){bots[b](s);if(i%4===0&&s.month===20){const v=s.rivals.list[i/4];v.lines=1;v.b.loan=M.MAX_LOAN;v.b.cash=-1500000}s=step(s);assert(!s.rivals.list.find(v=>v.id==='holm').sale);const t=M.table(s),p=M.pressure(s);assert(Math.abs(t.reduce((a,x)=>a+x.share,0)-100)<.01);assert(p.factor>=.75*.58&&p.factor<=1.2);assert(Math.abs(p.parts.reduce((a,x)=>a+x.effect,0)-(p.factor-1)*100)<.1);
   assert.equal(s.history.at(-1).market.rank,t.filter(x=>x.rev>s.history.at(-1).pl.revenue).length+1);
   for(const v of s.rivals.list){assert(v.price>=500&&v.price<=1900);assert(v.b.inventory>=0&&v.b.equipment>=0&&v.units>=0&&v.b.loan>=0&&v.b.loan<=M.MAX_LOAN);for(const k in v.b)assert(Number.isInteger(v.b[k]),k+v.b[k]);assert(v.moves.length<=12&&v.hist.length<=24);closed+=v.closed===1;sale+=!!v.sale;back+=v.moves.some(x=>x.text.includes('new owners'))}}}
  assert(closed>0&&back>0&&sale>0,[closed,back,sale].join())});
 test('a rival\'s cash moves by its profit, investments, loans and stock only',()=>{let s=newGame({seed:4,level:'easy'});for(let i=0;i<30;i++){bots.careful(s);const old=structuredClone(s.rivals.list);if(s.over)break;s=step(s);s.rivals.list.forEach((v,j)=>{const o=old[j];if(v.closed||o.closed)return;const eq=x=>x.b.cash+x.b.inventory+x.b.equipment-x.b.loan,d=eq(v)-eq(o)-v.hist.at(-1).net;
- const known=[0,-150000,-1000000,-1150000];assert(known.some(k=>Math.abs(d-k)<2),v.id+' '+d)})}});
+ const known=[0,-150000,-1000000,-1150000,-250000,-400000];assert(known.some(k=>Math.abs(d-k)<2),v.id+' '+d)})}});
 test('a stronger rival takes orders, similar shoes most, and a closed one gives them back',()=>{const f=(id,ch)=>{const s=newGame({seed:1});Object.assign(s.rivals.list.find(v=>v.id===id),ch);return M.pressure(s).factor},n=f('neon',{});
  assert(f('neon',{sale:2})<n);assert(f('neon',{sale:2})<f('holm',{sale:2}));assert(f('midtown',{closed:1})>n)});
 test('a new price or material holds for six months, and a new model opens it',()=>{let s=newGame({seed:3,level:'easy'});s=step(s);assert(!En.locked(s));s.plan.price=1090;s=step(s);assert(En.locked(s));let n=0;
@@ -82,7 +82,7 @@ test('the choices in the first budget are the plan the company starts with, and 
 test('too high an estimate is explained afterwards, without looking ahead',()=>{let s=newGame({seed:3,setup:{position:'value',sales:'online',start:{online:1500,shops:0,price:1200}}});assert.deepEqual(I.findings(s),[]);for(let i=0;i<4;i++){s.plan.make=300;s=step(s);const f=I.findings(s);assert(f.some(x=>x.id==='estimate'));assert(!f.some(x=>x.id==='budget'));assert(!/NaN|undefined|Infinity/.test(JSON.stringify(f)))}
  let t=newGame({seed:3,setup:{position:'value',sales:'online',start:{online:100,shops:0,price:990}}});t.plan.make=300;t=step(t);assert(!I.findings(t).some(x=>x.id==='estimate'))});
 test('managers: none at the start, a salary and an effect from the month after, notice pay when they leave',()=>{const make=o=>newGame({seed:3,level:'easy',setup:{position:'value',sales:'both'},...o});let a=make(),b=make();assert.deepEqual(a.managers,{});const cost=s=>I.fixedCosts(s).reduce((x,y)=>x+y[1],0);
- b.plan.managers={cfo:true,production:true,sales:true};a.plan.make=b.plan.make=500;a=step(a);b=step(b);assert.equal(a.history[0].pl.admin,b.history[0].pl.admin);assert.equal(a.history[0].b.cash,b.history[0].b.cash);
+ a.strategy.bonus=b.strategy.bonus=0;b.plan.managers={cfo:true,production:true,sales:true};a.plan.make=b.plan.make=500;a=step(a);b=step(b);assert.equal(a.history[0].pl.admin,b.history[0].pl.admin);assert.equal(a.history[0].b.cash,b.history[0].b.cash);
  assert.equal(En.capacity(b),560);for(const p of Object.values(b.people.list))p.start=null;assert.equal(cost(b)-cost(a),190000-Math.round(a.b.loan*En.rate(a)/12)+Math.round(b.b.loan*En.rate(b)/12));assert(En.rate(b)<En.rate(a));assert.equal(En.capacity(a),500);assert.equal(En.capacity(b),600);assert(En.materialCost(b)<En.materialCost(a));assert(En.demand(b).wholesale>En.demand(a).wholesale);assert.equal(En.demand(b).online,En.demand(a).online);
  a.plan.make=b.plan.make=500;const c=step(b),d=step(a);assert.equal(d.history[1].pl.admin-c.history[1].pl.admin,190000);c.plan.managers={};const e=step(c);assert.equal(e.history[2].pl.other-(c.history[1].pl.other),-190000);assert.deepEqual(e.managers,{})});
 test('a company saved before managers existed keeps its finance person and its costs',()=>{const s=En.upgrade(JSON.parse(rd(new URL('./save-0.6.json',import.meta.url))));assert.deepEqual(s.managers,{cfo:true});const c=Object.fromEntries(I.fixedCosts(s));assert.equal(c.Managers+c['Office and bookkeeping'],105000+7000*Math.max(0,s.workers+s.reps+({self:0,desk:1,personal:3})[s.strategy.service]-4))});
@@ -385,7 +385,7 @@ import * as P from '../docs/people.js';
 const team = { cfo: true, production: true, sales: true, marketing: true };
 test('candidates differ, start slowly, cost what they say, and leave with notice', () => {
   let s = newGame({ seed: 9, level: 'easy' }); const names = new Set(); for (const { id } of Co.managers) { const l = P.candidates(s, id); assert.deepEqual(l.map(x => P.kind(x.t)), ['cautious', 'balanced', 'bold']); assert.equal(new Set(l.map(x => x.k)).size, 3); l.forEach(x => names.add(x.name)); assert.deepEqual(l, P.candidates(s, id)); } assert.equal(names.size, 15);
-  s.b.cash += 5e6; s.b.capital += 5e6; const pick = P.candidates(s, 'marketing')[2]; s.people.picks.marketing = pick; s.plan.managers.marketing = true; s = step(s); const p = P.get(s, 'marketing'); assert.equal(p.name, pick.name); assert.equal(En.role(s, 'marketing').wage, En.wageOf(newGame({ seed: 9 }), 'marketing', pick)); assert.equal(P.skill(s, 'marketing'), pick.k * 0.6); assert.notEqual(P.candidates(s, 'marketing')[0].name, P.candidates(newGame({ seed: 9 }), 'marketing')[0].name);
+  s.strategy.bonus = 0; s.b.cash += 5e6; s.b.capital += 5e6; const pick = P.candidates(s, 'marketing')[2]; s.people.picks.marketing = pick; s.plan.managers.marketing = true; s = step(s); const p = P.get(s, 'marketing'); assert.equal(p.name, pick.name); assert.equal(En.role(s, 'marketing').wage, En.wageOf(newGame({ seed: 9 }), 'marketing', pick)); assert.equal(P.skill(s, 'marketing'), pick.k * 0.6); assert.notEqual(P.candidates(s, 'marketing')[0].name, P.candidates(newGame({ seed: 9 }), 'marketing')[0].name);
   for (let i = 0; i < 13; i++) { s.plan.make = 400; s = step(s); } assert.equal(P.skill(s, 'marketing'), pick.k); assert.equal(P.notice(s, 'marketing'), 2); const w = En.role(s, 'marketing').wage;
   const out = structuredClone(s), swap = structuredClone(s); out.plan.managers.marketing = false; swap.people.picks.marketing = P.candidates(s, 'marketing')[0]; const a = step(out), b = step(swap), c = step(s); assert.equal(c.history.at(-1).pl.other - a.history.at(-1).pl.other, 2 * w); assert.equal(c.history.at(-1).pl.other - b.history.at(-1).pl.other, 2 * w); assert(!P.get(a, 'marketing')); assert.notEqual(P.get(b, 'marketing').name, p.name); assert(b.managers.marketing); assert(balances(a.b) && balances(b.b));
 });
@@ -423,7 +423,7 @@ test('the DuPont factors multiply to the return on equity already shown, and the
 import * as Ad from '../docs/advice.js';
 test('the CFO and the managers count the same way on what can be paid for, and growth can mean own production', () => {
   const kinds = new Set(); let own = 0, loans = 0;
-  for (let k = 0; k < 14; k++) { let s = newGame({ seed: k * 19 + 1, level: 'easy', setup: { place: k % 2 ? 'home' : 'factory', position: 'value', sales: 'online' } }); s.b.cash += k * 1e5; s.b.capital += k * 1e5; if (k % 2) s.plan.place = 'store'; s.plan.make = 250; s.plan.ads = { social: 60000, community: 20000 };
+  for (let k = 0; k < 14; k++) { let s = newGame({ seed: k * 19 + 1, level: 'easy', setup: { place: k % 2 ? 'home' : 'factory', position: 'value', sales: 'online' } }); s.b.cash += k * 1e5; s.b.capital += k * 1e5; if (k % 2) s.plan.place = 'store'; s.plan.make = 250; s.plan.ads = { social: k > 6 ? 120000 : 60000, creators: k > 6 ? 80000 : 0, community: 20000 };
     for (let i = 0; i < 36 && !s.over; i++) { if (i === 1) s.plan.managers = { ...team }; if (i === 2) s.plan.follow = true; s = step(s); const g = Ad.growth(s); if (!g) continue; kinds.add(g.kind); assert(!/NaN|undefined|Infinity/.test(g.why + g.cfo + JSON.stringify(g.figures)));
       if (g.kind !== 'grow') continue; const x = structuredClone(s); if (g.own) own++; Ord.mad(x); const no = x.orders.held.find(y => y.key === g.next.key), yes = x.orders.done.find(y => y.key === g.next.key);
       if (g.cfo.startsWith('The money is there')) assert(!no || x.orders.done.length, g.cfo); if (/can.t pay/.test(g.cfo)) assert(!yes, g.cfo); if (yes && g.own) assert.equal(x.plan.lines, g.next.lines); if (x.orders.done.some(y => y.key === 'loan' && y.to > y.from)) loans++; if (yes && i % 4 === 0) s = x; } }
@@ -645,6 +645,7 @@ test('the theories agree with the reports', () => {
 });
 
 import * as Gu from '../docs/guide.js';
+import * as Mo from '../docs/model.js';
 test('tips and tour: one step for each tab, every tip has words, and each is shown once', () => {
   assert.deepEqual(Gu.TOUR.map(x => x[0]), ['home', 'plan', 'money', 'strategy']);
   for (const place of ['home', 'factory']) { const s = newGame({ seed: 1, setup: { place } }); for (const [, , f] of Gu.TOUR) assert(f(s).length > 20 && !/undefined/.test(f(s))); for (const k in Gu.TIPS) assert(Gu.TIPS[k](s).length > 20 && !/undefined/.test(Gu.TIPS[k](s)), k); }
@@ -654,4 +655,24 @@ test('a supplier gives no discount of any kind until the company buys a thousand
   let s = newGame({ seed: 9, level: 'easy', setup: { place: 'home' } }); s.b.cash += 5e6; s.b.capital += 5e6; s.plan.place = 'store'; s = step(s); s.plan.managers = { production: true };
   for (let i = 0; i < 40; i++) { s.plan.make = 200; s = step(s); assert(!En.large(s)); assert.equal(En.bulkCut(s), 0); assert.equal(En.role(s, 'production').saving || 0, 0); assert(!['prepay', 'surplus'].includes(s.offer?.id), String(i)); }
   const b = structuredClone(s); b.history.slice(-6).forEach(h => { h.made = 1500; }); assert(En.large(b)); assert(En.bulkCut(b) > 0); assert.equal(En.role(b, 'production').saving, 0.05); assert(En.materialCost(b) < En.materialCost(s));
+});
+
+test('a model grows, peaks and ages, some never catch on, and one straight after the last gives little', () => {
+  const L = Co.model, go = (life, a, b) => { const s = { model: 1, fresh: 0.95, life }; assert.equal(Mo.pass(s, (l => () => l.shift())([a, b])), 'new'); return s; };
+  const good = go(null, 0.5, 0.5), top = good.life.peak; assert(Math.abs(top - L.usual) < 1e-9 && good.fresh < top); let was = good.fresh; const seen = [];
+  for (let i = 0; i < 30; i++) { const x = Mo.pass(good, null); if (x) seen.push(x); if (i < L.grow) assert(good.fresh > was); else if (i < L.grow + L.top) assert.equal(good.fresh, top); else assert(good.fresh < was); was = good.fresh; }
+  assert.deepEqual(seen, ['hit']); assert(Mo.ripe(good)); const flop = go(null, 0.01, 0.5); for (let i = 0; i < 3; i++) Mo.pass(flop, null); assert(Mo.flopped(flop) && Mo.ripe(flop) && flop.life.peak < 1);
+  const soon = go({ age: 2, peak: 1.15, flop: false }, 0.5, 0.5); assert(soon.life.peak < 1.06); assert(Mo.due({ fresh: 0.9, plan: {} }) && !Mo.due({ fresh: 1.1, plan: {}, life: good.life && { age: 3, peak: 1.15 } }));
+  const s = newGame({ seed: 3, level: 'easy' }); let x = structuredClone(s); delete x.life; x = step(x); assert(Math.abs(x.fresh - (1 - L.fade)) < 1e-9); // a saved company without the new field goes on
+});
+test('the old model goes to an outlet when the new one comes, and the books still add up', () => {
+  let s = newGame({ seed: 5, level: 'easy' }); s.plan.make = 500; s = step(s); s.model = 1; s.units += 700; s.b.inventory += 200000; s.b.retained += 200000; s = step(s); const h = s.history.at(-1);
+  assert(h.aged.end && h.aged.n > 0 && h.aged.lost > 0); assert.equal(s.units, 0); assert.equal(s.b.inventory, 0); assert.equal(s.stockLabour, 0); assert.equal(h.b.cash + h.b.receivables + h.b.inventory + h.b.equipment, h.b.payables + h.b.taxDebt + (h.b.bonusDebt || 0) + h.b.loan + h.b.capital + h.b.retained);
+  const f = Stock.items(s)[0].months.at(-1); assert.equal(f.open + f.made - f.sold - f.aged.n, f.left);
+});
+test('customer service grows with the orders, a bonus helps those who can reach it, and rivals answer a clear price cut', () => {
+  const s = newGame({ seed: 2, level: 'easy' }), of = (n, id) => S.options({ ...s, history: [{ online: n }], staff: {} }, 'service').find(x => x.id === id); assert.deepEqual([of(200, 'personal').people, of(4000, 'personal').people, of(200, 'desk').people, of(4000, 'desk').people], [3, 8, 1, 2]); assert.equal(of(4000, 'desk').cost, 2 * of(200, 'desk').cost);
+  const b = { bonus: { rule: { cap: 20, all: false }, now: [{ id: 'cfo', score: 1 }, { id: 'sales', score: 0 }] } }; assert(Pay.drive(b, 'cfo') > 0.1); assert.equal(Pay.drive(b, 'sales'), 0); assert.equal(Pay.drive(b, 'staff'), 0);
+  let n = 0, back = 0; for (let k = 0; k < 6; k++) { let c = newGame({ seed: k * 31 + 1, level: 'easy' }); c.b.cash += 2e7; c.b.capital += 2e7; for (let i = 0; i < 20; i++) { c.plan.make = 600; if (i === 6) { c.plan.price = 790; c.held = null; } if (i === 13) { c.plan.price = 1040; c.held = null; } c = step(c); if (i === 11) { n += c.rivals.list.some(v => v.moves.some(m => /to answer yours/.test(m.text))); assert(M.norm(c) <= 1); } } back += c.rivals.list.some(v => v.moves.some(m => /when yours went up/.test(m.text))); }
+  assert(n >= 5 && back >= 2, `${n} ${back}`);
 });

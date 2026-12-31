@@ -4,6 +4,7 @@ import * as P from './people.js';
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Life from './model.js';
 import * as Mk from './markets.js';
 import * as Adv from './advice.js';
 import * as Ads from './ads.js';
@@ -29,7 +30,7 @@ export function advice(s) {
   const u = Adv.normal(s), g = Adv.growth(s), full = Mk.all(last).missed > Mk.all(last).want * 0.05;
   if (g?.kind === 'grow') { const cost = g.next.once + 3 * g.next.month; add('grow', cost, g.gain * 12 / cost, g.title, `${g.why}`, ['detail', 'grow']); }
   const b = Adv.adBudget(s), ads = Ads.total(s.plan.ads); if (b?.act === 'raise' && b.to > ads) add('ads', (b.to - ads) * 3, (b.last - 1) * 4, b.title, `The last krona of ads gives about ${b.last.toFixed(2)} kr back. The more you spend, the less the next krona gives, so go one step at a time.`, ['detail', 'adtips']);
-  if (s.fresh < 0.95 && !s.model && !s.plan.model && !full) { const cost = E.modelCost(s), month = u.want * Math.max(0, u.left) * (1.06 - s.fresh) * 0.5; add('model', cost, month * 12 / cost - 1, 'Start on a new model', `Interest is ${r(s.fresh * 100)}% of what it was when the model was new. A new one costs ${kr(cost)}, and more interest would leave about ${kr(r(month / 1000) * 1000)} a month. The next model can also do worse than the last.`, ['edit', 'model']); }
+  if (Life.due(s) && !full) { const cost = E.modelCost(s), month = u.want * Math.max(0, u.left) * Life.gain(s); add('model', cost, month * 12 / cost - 1, 'Start on a new model', `${Life.flopped(s) ? 'The last one didn\u2019t catch on' : `Interest in the one we have is ${r(s.fresh * 100)}, where 100 is ordinary, and it falls every month`}. A new one costs ${kr(cost)}, and more interest would leave about ${kr(r(month / 1000) * 1000)} a month. The next model can also do worse than the last.`, ['edit', 'model']); }
   const hire = (id, gain, text) => { if (E.has(s, id) || s.plan.managers[id] || s.plan.place === 'home') return; const x = E.role(s, id), net = gain - x.wage; if (net > 0) add(id, x.wage * 3, net * 4 / x.wage, `Hire a ${x.name.toLowerCase()}`, `${text} That is worth about ${kr(r(gain / 1000) * 1000)} a month, against ${kr(x.wage)} in wages.`, ['boss', id]); };
   const m = E.role(s, 'production'); hire('production', u.want * E.materialCost(s) * (m.saving || m.waste || 0) + (m.output ? s.workers * m.output / C.worker.output * Pay.worker(s) * (full ? 1 : 0) : 0), m.saving ? 'They get a lower price from the supplier.' : 'They waste less material and get more made.');
   hire('sales', mean(h, x => x.wholesale) * (C.managers.find(x => x.id === 'sales').lift - 1) * Math.max(0, s.plan.price * C.wholesaleShare - E.materialCost(s)), 'Each shop orders more.');

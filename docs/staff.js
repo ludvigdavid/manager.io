@@ -6,7 +6,12 @@ import * as Pay from './pay.js';
 export const TEAMS = ['workers', 'reps', 'service'];
 /** Months of notice for somebody hired in month at. The managers have the same rule. */
 export const months = (at, now) => Math.min(3, 1 + Math.floor(Math.max(0, now - at) / 12));
-const level = s => C.service.find(x => x.id === s.strategy.service) || C.service[0];
+const level = s => { const x = C.service.find(x => x.id === s.strategy.service) || C.service[0]; return { ...x, people: need(s, x) }; };
+/** How many a kind of customer service takes, after the orders online over half a year. One who has just become too many stays until it is clear. */
+export function need(s, x) {
+  if (!x.per) return x.people; const l = s.history.slice(-6), n = l.length ? l.reduce((a, h) => a + (h.online || 0), 0) / l.length : 0, want = Math.max(x.people, Math.ceil(n / x.per)), have = (s.staff?.service || []).length;
+  return want < have && s.strategy.service === x.id && n > (have - 1) * x.per * 0.9 ? have : want;
+}
 /** How many the player wants to have. */
 export const target = (s, k) => k === 'service' ? level(s).people : s.plan[k] || 0;
 const size = (s, k) => k === 'service' ? (s.staff?.service || []).length : s[k] || 0;
@@ -47,10 +52,12 @@ export function close(s, quits = {}, m = s.month, joined = {}) {
   s.staff = staff; s.workers = staff.workers.length; s.reps = staff.reps.length;
   return res;
 }
+export const serviceCost = (s, n) => n * Pay.wage(s, C.service[1].cost);
 /** Customer service with the people who are there, also those on notice. */
 export function serving(s) {
-  const own = level(s), n = Math.max(own.people, size(s, 'service')), base = C.service.find(x => x.people === n), desk = C.service.find(x => x.people === 1);
-  return { people: n, cost: n ? base ? Pay.wage(s, base.cost) : n * Pay.wage(s, desk.cost) : 0, sat: base ? base.sat : Math.round((desk.sat + C.service[2].sat) / 2) };
+  const own = level(s), n = Math.max(own.people, size(s, 'service')), [, desk, best] = C.service;
+  // Those on notice still help, so the service gets worse in steps
+  return { people: n, cost: serviceCost(s, n), sat: own.id === best.id || n >= need(s, best) ? best.sat : own.id === desk.id && n > own.people ? Math.round((desk.sat + best.sat) / 2) : n ? desk.sat : 0 };
 }
 /** Wages for those on notice in the coming n months, this one included: what comes on top of the people the player wants. */
 export function tail(s, n, ks = TEAMS) {

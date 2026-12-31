@@ -1,6 +1,7 @@
 // What the competitors' moves do to your profit. The marketing manager follows it, and the same sums can be done by hand from figures everybody has. Pure functions.
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Life from './model.js';
 import * as M from './rivals.js';
 import * as S from './strategy.js';
 
@@ -30,7 +31,7 @@ export const needed = (price, unit, cut) => (unit - price * cut > 0 ? price * cu
 export function answers(s) {
   const unit = left(s), last = s.history[s.history.length - 1]; if (unit === null || !last) return [];
   const count = x => { const d = E.demand(x); return d.online + d.wholesale; }, now = count(s), out = [], add = (id, orders, cost, text) => out.push({ id, orders, cost, gain: orders * unit - cost, text });
-  if (!s.model && !s.plan.model) { const cost = E.modelCost(s); add('model', (count({ ...s, fresh: 1.12 }) - now) * 0.6, cost / 12, `A new model makes the copies look old. It costs ${kr(cost)} and is ready in ${C.model.months} months`); }
+  if (!s.model && !s.plan.model && Life.ripe(s)) { const cost = E.modelCost(s); add('model', (count({ ...s, fresh: s.fresh + Math.max(0, Life.gain(s)) }) - now) * 0.6, cost / 12, `A new model makes the copies look old. It costs ${kr(cost)} and is ready in ${C.model.months} months`); }
   if (s.place !== 'home' && s.strategy.service === 'self' && M.matched(s)) { const x = S.options(s, 'service').find(y => y.id === 'desk'); add('service', now * 0.06, x.cost, `Others answer their customers\u2019 questions and we don\u2019t. A service desk costs ${kr(x.cost)} a month`); }
   return out.sort((a, b) => b.gain - a.gain);
 }

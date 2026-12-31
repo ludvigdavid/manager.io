@@ -1,6 +1,6 @@
 // Strategy: what the owner aims for, and the lasting choices that take the company there. Pure functions.
 import * as Pay from './pay.js';
-import { serving } from './staff.js';
+import { serving, serviceCost, need } from './staff.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as M from './rivals.js';
@@ -15,7 +15,7 @@ export const TARGETS = {
 };
 export const START = { delivery: 'standard', service: 'self', terms: '30', buffer: 10, dividend: 0, raise: 0, bonus: 0, bonusAll: false };
 /** The options with what they cost today. People in customer service are paid like the others. */
-export const options = (s, k) => k === 'service' && Pay.own(s) !== 1 ? C[k].map(x => ({ ...x, cost: Pay.wage(s, x.cost) })) : k === 'delivery' && Pay.prices(s) !== 1 ? C[k].map(x => ({ ...x, cost: Pay.cost(s, x.cost) })) : C[k];
+export const options = (s, k) => k === 'service' ? C[k].map(x => { const people = need(s, x); return { ...x, people, cost: serviceCost(s, people) }; }) : k === 'delivery' && Pay.prices(s) !== 1 ? C[k].map(x => ({ ...x, cost: Pay.cost(s, x.cost) })) : C[k];
 export const choice = (s, k) => options(s, k).find(x => x.id === s.strategy[k]);
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));

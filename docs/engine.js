@@ -14,6 +14,7 @@ import * as M from './rivals.js';
 import * as Y from './economy.js';
 import * as Pn from './planning.js';
 import * as Mk from './markets.js';
+import * as Life from './model.js';
 import * as De from './deals.js';
 
 export const SAVE_VERSION = 20;
@@ -194,7 +195,7 @@ const atHome = (s, h, m) => {
 export const extra = s => s.strategy.buffer;
 export const followed = s => {
   if (!s.history.length) return s.plan.make;
-  const need = m => expected(s, m) * (1 + extra(s) / 100), most = buys(s) ? storage(s) : makes(s), early = Math.max(0, need(s.month + 1) - most);
+  const need = m => expected(s, m) * (1 + extra(s) / 100), most = buys(s) ? storage(s) : makes(s), early = s.model === 1 ? 0 : Math.max(0, need(s.month + 1) - most); // nothing is built up of a model that is about to be replaced
   return Math.max(0, Math.min(capacity(s), r(need(s.month) + early) - s.units + taken(s)));
 };
 // What an accepted offer adds to the pairs needed, or takes away
@@ -258,7 +259,7 @@ export function demand(s, alone = false) {
   const q = quality(s), p = promo(s), L = LEVELS[s.level];
   const others = alone ? 1 : M.pressure(s).factor, trend = s.market.factor * s.fresh, year = s.seasons || C.season, taste = s.taste?.[q.id] || 1, mood = year[s.month % 12] * trend * taste * Y.lift(s, q.id), strict = Y.strict(s);
   const month = mood * L.demand * (s.scale || 1) * q.reach * others, order = year[(s.month + 1) % 12] * trend * taste * Y.shopLift(s, q.id) * L.demand * (s.scale || 1) * q.reach * others; // shops order for the month after
-  const worth = q.ref * Pay.prices(s) * (s.dear || 1) * (0.86 + standing(s) / 360);
+  const worth = q.ref * Pay.prices(s) * (s.dear || 1) * (0.86 + standing(s) / 360) * (alone ? 1 : M.norm(s));
   const aware = clamp(s.awareness + Ads.lift(s.plan.ads, 'aware', adPower(s)) * (1 - s.awareness / 100), 0, 100);
   const feel = 0.45 + standing(s) / 95, dear = shelfPrice(s) / worth - 1;
   // New customers have to know the brand. Those who come back care less about the price and about what others do
@@ -452,6 +453,13 @@ export function step(old, { noise = true } = {}) {
   const cogsLabour = s.units === 0 ? Math.min(cogs, s.stockLabour) : Math.min(cogs, s.stockLabour, part(work, sold));
   s.b.inventory -= cogs; s.stockLabour -= cogsLabour; result('material', cogsLabour - cogs); result('making', -cogsLabour);
   spend('shipping', 'running', online * S.choice(s, 'delivery').cost);
+  // Pairs that are too old for the shop go to an outlet for less than they cost
+  const l3 = [...s.history.slice(-2).map(h => Mk.all(h).want), sold + missed + wide], usual = s.history.length > 1 ? l3.reduce((a, x) => a + x, 0) / l3.length : 0, clearing = s.model || (usual > 0 && sellable > usual * C.outlet.months), out = Math.min(s.units, Life.dead(s, usual)); let aged = null;
+  if (out > 0) {
+    const all = out === s.units, v = all ? s.b.inventory : Math.min(s.b.inventory, r(s.b.inventory * out / s.units)), w = all ? Math.min(v, s.stockLabour) : Math.min(v, s.stockLabour, r(s.stockLabour * out / s.units)), got = r(v * C.outlet.price);
+    s.units -= out; s.b.inventory -= v; s.stockLabour -= w; result('material', got + w - v); result('making', -w); cash('fromCustomers', got); aged = { n: out, lost: v - got, end: s.model === 1 };
+    notes.push(`${aged.end ? `The last ${fmt(out)} pairs of the old model` : `${fmt(out)} pairs that had stood too long`} went to an outlet for ${fmt(got)} kr. That is ${fmt(v - got)} kr less than they cost`);
+  }
 
   // 5. Running costs
   spend('marketing', 'marketing', Ads.total(plan.ads));
@@ -512,7 +520,7 @@ export function step(old, { noise = true } = {}) {
   // 9. Market reactions
   const q = quality(s), p = promo(s);
   const fair = fairness(s, d);
-  s.brand = clamp(s.brand + (q.target + fair - s.brand) * learns(s) + Ads.lift(plan.ads, 'brand', adPower(s)) * (1 - s.brand / 110) + p.brand - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 0, 100);
+  s.brand = clamp(s.brand + (q.target + fair - s.brand) * learns(s) + Ads.lift(plan.ads, 'brand', adPower(s)) * (1 - s.brand / 110) + p.brand * (clearing ? 0.4 : 1) - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 0, 100);
   const parts = S.satisfactionParts(s, fair, missed / Math.max(1, sold + missed));
   s.sat = clamp(s.sat + (S.satisfactionPull(s, fair, missed / Math.max(1, sold + missed)) - s.sat) * 0.25, 0, 100);
   if (bulk) { const short = 1 - bulkSold / bulk.units; if (short > 0) { if (bulk.whole) s.brand = clamp(s.brand - 4 * short, 0, 100); notes.push(`The department store got ${fmt(bulkSold)} of the ${fmt(bulk.units)} pairs it ordered`); } }
@@ -520,8 +528,10 @@ export function step(old, { noise = true } = {}) {
   const crowd = K.pass(s.customers, { fresh: online - again, again, refused: wantAgain - again, sat: s.sat }), had = K.size(s.customers);
   s.customers = crowd.base;
   s.awareness = clamp(d.aware * 0.85, 5, 100);
-  const was = s.fresh; s.fresh = Math.max(0.6, s.fresh - 0.012);
-  if (s.model && --s.model === 0) { s.fresh = 1.12; if (s.held) s.held.until = 0; notes.push('The new model is ready and goes on sale next month, so you can set a new price'); }
+  const was = s.fresh, life = Life.pass(s, noise ? () => rnd(s) : null);
+  if (life === 'new') { if (s.held) s.held.until = 0; notes.push('The new model is ready and goes on sale next month, so you can set a new price'); }
+  if (life === 'flop') notes.push('The new model hasn\u2019t caught on. People looked at it, but few want it');
+  if (life === 'hit') notes.push(s.life.peak > 1.1 ? 'People like the new model, and more of them hear about it' : 'The new model sells, but many felt that the last one was still new');
   far.forEach((o, i) => Mk.react(s, o, gone[i], noise));
   const room = retailerRoom(s.reps, has(s, 'sales'), P.skill(s, 'sales'));
   const unhappy = want.wholesale ? (want.wholesale - wholesale) / want.wholesale : 0;
@@ -535,7 +545,7 @@ export function step(old, { noise = true } = {}) {
   s.history.push({ ...(count ? { count } : {}), ...(taken ? { taken } : {}),
     m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made: made + lot, missed, units: s.units, use: share, can: can + lot, climate: r(Y.lift(old, plan.quality) * Math.exp(2.5 * (1 - Y.strict(old)) * (shelfPrice(old) / d.worth - 1)) * 1000) / 1000, shops: s.retailers,
     place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), stand: r(standing(s)), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
-    fair: r(fair * 10) / 10, parts, promo: plan.promo, quality: plan.quality, fresh: was,
+    fair: r(fair * 10) / 10, parts, promo: plan.promo, quality: plan.quality, fresh: was, ...(aged ? { aged } : {}),
     ...(gone.length ? { abroad: gone } : {}), shelf: shelfPrice(old), ads: Ads.share(d.paid, d.fresh, online - again), adsWant: Ads.share(d.paid, d.fresh, want.online - wantAgain).reduce((a, x) => a + x.orders, 0),
   });
   s.history[s.history.length - 1].value = valuation(s);

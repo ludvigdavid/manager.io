@@ -85,7 +85,32 @@ export const taken = (s, v) => { const c = v.copy; if (!c || v.closed) return 0;
 export const matched = s => (s.rivals ? s.rivals.list.filter(v => v.serves && !v.closed).length : 0);
 function tempt(m, s, you) {
   const h = m.heat ||= { quality: you.quality, v: 0 }; if (h.quality !== you.quality) { h.quality = you.quality; h.v *= 0.3; }
-  h.v += (clamp((you.pull - 0.9) / 3.2, 0, 1) * clamp(((you.margin ?? 8) - 3) / 17, 0, 1) - h.v) * 0.07;
+  // Mostly the margin. The number of buyers only has to be large enough to be worth the trouble
+  h.v += (clamp((you.pull - 0.3) / 1.2, 0, 1) * clamp(((you.margin ?? 8) - 6) / 14, 0, 1) - h.v) * 0.07;
+}
+
+/* ---------- Price wars ---------- */
+/* When the player cuts the price clearly, those who sell to the same people answer within a few months, whatever they had planned, and stop at what a pair costs them. The proud one waits
+   the longest. When everybody is cheaper, customers get used to it: nobody looks cheap any more, so a price war moves few customers and takes the margin from everyone. */
+const ANSWER = { basic: 0.55, standard: 0.5, premium: 0.4 }, CUT = 0.92;
+const floorOf = v => (pairCost(v) + 65) * 1.25 / 0.8;
+/** How the prices of those who sell the same kind of shoe stand against what they were before the war. 1 in peace. */
+export const norm = s => { if (!s.rivals) return 1; let a = 0, b = 0; for (const v of s.rivals.list) if (!v.closed) { const w = overlap(s.plan.quality, v.quality); b += w; a += w * (v.peace ? clamp(v.price / (v.peace * lvl(v)), 0.7, 1) : 1); } return b ? Math.pow(a / b, 0.7) : 1; };
+/** Remembers what the player used to charge, and which of the others still have an answer to give. */
+function notice(m, s, you) {
+  const p = s.plan.price / (s.pay?.prices || 1), w = m.war; if (!w || w.quality !== you.quality) { m.war = { quality: you.quality, was: p, at: null, done: {} }; return; }
+  if (p < w.was * CUT && (w.at === null || p < w.low * CUT)) { w.at = you.month; w.low = p; w.done = {}; }
+  else if (w.at !== null && p > w.low * 1.05) { w.at = null; w.was = p; w.done = {}; for (const v of m.list) if (v.peace) v.back = you.month + 2; }
+  else if (w.at === null) w.was = p;
+}
+function answer(m, v, month, say) {
+  const w = m.war; if (!w || v.closed) return;
+  if (w.at !== null && !w.done[v.id] && month > w.at && overlap(v.quality, w.quality) >= 0.5) {
+    const x = info[v.id], slow = x.way === 'proud' ? 0.4 : 1; if (rnd(m) > ANSWER[w.quality] * slow) return;
+    w.done[v.id] = month; const near = overlap(v.quality, w.quality), to = ten(Math.max(v.price * (1 - (1 - w.low / w.was) * (near === 1 ? 0.85 : 0.45)), Math.min(v.price, floorOf(v))), lvl(v));
+    if (v.price - to >= 20) { v.peace ||= v.price / lvl(v); say('tag', `Lowered the price from ${E.fmt(v.price)} to ${kr(to)} to answer yours`); v.price = to; v.hold = month + C.price.months; }
+  } else if (v.back && month >= v.back) { const to = ten(v.peace * lvl(v), lvl(v)); if (to - v.price >= 20) { say('tag', `Raised the price from ${E.fmt(v.price)} to ${kr(to)} when yours went up`); v.price = to; v.hold = month + C.price.months; } v.peace = v.back = null; }
+  if (v.peace && v.price >= v.peace * lvl(v) * 0.98) v.peace = null;
 }
 function imitate(m, v, s, you, month, say) {
   const h = m.heat, k = keen(v), q = kind(you.quality), c = v.copy, floor = (q.buy + 65) * lvl(v) * dear(v) * 1.12;
@@ -118,7 +143,7 @@ export function play(m, s, you) {
   const month = you.month, year = s.seasons || C.season, season = year[month % 12] * you.mood * 0.92;
   // The trade's new prices from February. Everyone raises theirs a little in the same month, whatever they do later
   const level = s.pay?.prices || 1; for (const v of m.list) if (level > lvl(v) + 1e-9) { const up = level / lvl(v) - 1; v.p = level; if (!v.closed) { const was = v.price; v.price = ten(v.price * (1 + up), level); if (v.price > was) v.moves = [{ m: month, icon: 'tag', text: `Raised the price from ${E.fmt(was)} to ${kr(v.price)} as costs went up` }, ...v.moves].slice(0, 12); } }
-  tempt(m, s, you);
+  tempt(m, s, you); notice(m, s, you);
   const strong = m.list.map(v => { const o = own(v); return { v, o, x: rate(o.online, o.shops) }; });
   for (const a of strong) {
     const others = strong.filter(b => b !== a);
@@ -179,6 +204,7 @@ function decide(m, v, s, you, month) {
     v.hold = 0; say('pen', flop ? 'Released a new model that few people liked' : 'Released a new model');
   }
   if (v.sale && --v.sale === 0) say('percent', 'Ended the sale');
+  answer(m, v, month, say);
 
   // Price, now and then and each in its own way. A new one holds for a season, or until the next model
   if (month % x.every === x.at || (x.way === 'trend' && v.fresh > 1.1)) {
