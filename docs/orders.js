@@ -170,11 +170,9 @@ function act(s, only, under = null, no = {}) {
     if (said('sales', 'late')) { if (s.strategy.terms === '60') set('sales', 'terms', '30', 'We lose less if a shop closes.'); else notes.push(['sales', 'I worry about the shops, but without credit they would buy a lot less. I keep the terms.']); }
     const near = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality), avg = near.length ? near.reduce((a, v) => a + M.shelf(v), 0) / near.length : 0, step = v => r(v / C.price.step) * C.price.step, view = Price.advice(s), own = Price.wants(s, view), rest = own || view?.el?.clear || view?.by === 'usual', dear = !rest && said('sales', 'price', 'dear'), cheap = !rest && said('sales', 'cheap');
     if (own) {
-      if (own.locked) notes.push(['sales', `I would change the price, but the price list holds until ${E.monthName(s.held.until)}. Changing it now costs ${kr(E.earlyCost(s))}, so that is for you to decide.`]);
-      else set('sales', 'price', own.to, WHY[own.by]);
+      set('sales', 'price', own.to, WHY[own.by]);
     } else if (dear || cheap) {
-      if (E.locked(s)) notes.push(['sales', `I would change the price, but the price list holds until ${E.monthName(s.held.until)}. Changing it now costs ${kr(E.earlyCost(s))}, so that is for you to decide.`]);
-      else set('sales', 'price', step(dear ? Math.max(s.plan.price * 0.85, Math.min(s.plan.price * (0.93 - 0.04 * bold), avg ? avg * 1.08 : Infinity)) : Math.min(s.plan.price * (1.12 + 0.07 * bold), avg * 0.95)), dear ? 'We are too dear for the reputation we have.' : 'We are cheaper than the others and still sell out.');
+      set('sales', 'price', step(dear ? Math.max(s.plan.price * 0.85, Math.min(s.plan.price * (0.93 - 0.04 * bold), avg ? avg * 1.08 : Infinity)) : Math.min(s.plan.price * (1.12 + 0.07 * bold), avg * 0.95)), dear ? 'We are too dear for the reputation we have.' : 'We are cheaper than the others and still sell out.');
     }
     for (const mk of Mk.open(s)) { const p = Mk.priceView(s, mk); if (p) set('sales', 'price_' + mk.id, p.to, p.why); }
     if (said('sales', 'model', 'old') && !s.model) set('sales', 'model', true, `Ready in ${C.model.months} months.`, E.modelCost(s));

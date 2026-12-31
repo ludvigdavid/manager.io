@@ -15,7 +15,7 @@ const HIRE = [['production', 200000], ['marketing', 350000], ['sales', 550000], 
 /** What somebody sensible would do this month. */
 function plan(s, few) {
   const p = s.plan, h = s.history, l = h.slice(-3), rev = l.length ? l.reduce((a, x) => a + x.pl.revenue, 0) / l.length : 0, cash = Adv.afford(s), last = h[h.length - 1], gain = l.length ? l.reduce((a, x) => a + x.pl.pretax, 0) / l.length : 0;
-  if (h.length > 2 && gain < 0 && !E.locked(s)) p.price = Math.min(E.topPrice(s), Math.round(h[0].price * 1.2 / 10) * 10, Math.round(p.price * 1.08 / 10) * 10); // nobody goes on at a price that loses money
+  if (h.length > 2 && gain < 0) p.price = Math.min(E.topPrice(s), Math.round(h[0].price * 1.2 / 10) * 10, Math.round(p.price * 1.08 / 10) * 10); // nobody goes on at a price that loses money
   if (!h.length) { p.make = s.place === 'home' ? 60 : 300; if (s.place === 'home') p.ads = { ...p.ads, social: 5000 }; }
   else if (!E.has(s, 'production')) p.make = Math.max(20, Math.round((E.expected(s, s.month) * 1.25 - s.units) / 10) * 10);
   if (s.lines && !E.has(s, 'production') && gain < 0 && h.length > 2) p.workers = Math.max(1, Math.min(s.workers, Math.ceil(E.expected(s, s.month) / (E.capacity(s) / s.workers)))); // fewer hands when there is less to do

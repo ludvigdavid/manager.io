@@ -2,6 +2,7 @@
 // A country is played with the same rules as home: view() dresses it up as a company of its own, and the rest of the game reads it like any other. Pure functions.
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Pc from './prices.js';
 import * as M from './rivals.js';
 import * as Y from './economy.js';
 import * as K from './customers.js';
@@ -36,18 +37,17 @@ export const rate = (s, id) => info(id).rate * s.world[id].rate;
 /** The price in kronor, at today's rate or as customers there feel it, at the usual one. */
 export const inKr = (s, mk, price = mk.price) => r(price * rate(s, mk.id)), felt = mk => mk.price * info(mk.id).rate;
 export const priceRange = (s, id) => { const x = info(id), step = x.step, at = v => r(v * x.dear / x.rate / step) * step; return [at(C.price.min), at(E.topPrice(s)), step]; };
-export const locked = (s, mk) => mk.until > s.month;
 
 /** The start in a new country: nobody knows the brand, though a good name at home helps a little. */
 export function enter(s, id) {
   const x = info(id), [lo, hi, step] = priceRange(s, id);
   return { id, seed: (s.seed ^ (s.month * 2654435 + x.name.length * 977)) | 0, since: s.month, wait: x.wait, price: clamp(r(s.plan.price * x.dear / x.rate / step) * step, lo, hi), held: null, until: 0, ads: 0, agent: false, shops: 0,
-    aware: 3 + s.awareness * 0.04, brand: 26 + s.brand * 0.3, sat: 60, customers: K.none(), rivals: M.newMarket((s.seed ^ s.month * 31) | 0, x.rivals), total: 0 };
+    crowd: null, aware: 3 + s.awareness * 0.04, brand: 26 + s.brand * 0.3, sat: 60, customers: K.none(), rivals: M.newMarket((s.seed ^ s.month * 31) | 0, x.rivals), total: 0 };
 }
 /** The country as if it were a company of its own. size: how many buyers there are compared with Sweden, dear: what people are used to paying. A company from abroad sells less than one of their own, and has to pay more to be noticed. */
 export function view(s, mk) {
   const x = info(mk.id), w = s.world[mk.id];
-  return { ...s, abroad: mk.id, rivals: mk.rivals, eco: w.eco, brand: mk.brand, awareness: mk.aware, sat: mk.sat, customers: mk.customers, retailers: mk.shops / x.size, scale: 0.5 * x.size, wide: x.size * x.adCost * 1.6, dear: x.dear, taste: x.taste, seasons: x.season, market: { factor: 1, months: 0 },
+  return { ...s, abroad: mk.id, rivals: mk.rivals, crowd: mk.crowd || null, held: null, life: s.life, eco: w.eco, brand: mk.brand, awareness: mk.aware, sat: mk.sat, customers: mk.customers, retailers: mk.shops / x.size, scale: 0.5 * x.size, wide: x.size * x.adCost * 1.6, dear: x.dear, taste: x.taste, seasons: x.season, market: { factor: 1, months: 0 },
     plan: { ...s.plan, price: felt(mk), promo: 'none', ads: split(s, mk) }, history: past(s, mk.id) };
 }
 /** The closed months in one country, in the shape the rest of the game reads. */
@@ -76,6 +76,7 @@ export function react(s, o, h, noise) {
   mk.brand = clamp(mk.brand + (q.target + h.fair - mk.brand) * 0.07 + Ads.lift(v.plan.ads, 'brand', E.adPower(v)) * (1 - mk.brand / 110) - (h.missed ? Math.min(3, 5 * miss) : 0) + (mk.sat - 60) * 0.02, 5, 100);
   mk.sat = clamp(mk.sat + (S.satisfactionPull(v, h.fair, miss) - mk.sat) * 0.25, 0, 100);
   mk.customers = K.pass(mk.customers, { fresh: h.online - h.again, again: h.again, refused: h.wantAgain - h.again, sat: mk.sat }).base;
+  { const y = { ...v, brand: mk.brand, sat: mk.sat, customers: mk.customers }, m = Pc.mood(y); mk.sat = clamp(mk.sat + m.sat * 0.25, 0, 100); mk.brand = clamp(mk.brand + m.brand, 5, 100); Pc.month(y, h.online - h.again, v.plan.price); mk.crowd = y.crowd; }
   mk.aware = clamp(d.aware * 0.85, 3, 100);
   const room = mk.agent ? info(mk.id).shops * clamp((mk.brand + d.aware - 30) / 90, 0, 1.2) : 0; mk.shops = r(Math.max(0, mk.shops + (room - mk.shops) * (room > mk.shops ? 0.14 : 0.4) - mk.shops * miss * 0.15) * 10) / 10;
   Object.assign(h, { brand: r(mk.brand), sat: r(mk.sat), stores: mk.shops, base: K.size(mk.customers) });
@@ -87,7 +88,7 @@ export function react(s, o, h, noise) {
 }
 /** Keeps the choices inside what is possible. */
 export function clean(s) {
-  for (const mk of list(s)) { const [lo, hi, step] = priceRange(s, mk.id); mk.price = mk.held !== null && locked(s, mk) ? mk.held : clamp(r(mk.price / step) * step, lo, hi); mk.ads = clamp(r(mk.ads / 1000) * 1000, 0, mostAds(mk.id)); }
+  for (const mk of list(s)) { const [lo, hi, step] = priceRange(s, mk.id); mk.price = clamp(r(mk.price / step) * step, lo, hi); mk.ads = clamp(r(mk.ads / 1000) * 1000, 0, mostAds(mk.id)); }
   const p = s.plan; if (p.enter && (get(s, p.enter) || !info(p.enter))) p.enter = null; if (p.exit && !get(s, p.exit)) p.exit = null;
 }
 export const mostAds = id => r(300000 * info(id).size * info(id).adCost / 10000) * 10000;
@@ -134,7 +135,7 @@ export function adView(s, mk) {
 }
 /** The price there, against what the shoes feel worth to customers in that country. */
 export function priceView(s, mk) {
-  const l = past(s, mk.id).slice(-3), h = l[l.length - 1], x = info(mk.id); if (l.length < 3 || locked(s, mk)) return null;
+  const l = past(s, mk.id).slice(-3), h = l[l.length - 1], x = info(mk.id); if (l.length < 3 ) return null;
   const f = sum(l, y => y.fair) / 3, pair = sum(l, y => y.goods + y.sent + y.duty + y.back + y.agent) / Math.max(1, sum(l, y => y.sold)), miss = sum(l, y => y.missed) / Math.max(1, sum(l, y => y.want)), [lo, hi, step] = priceRange(s, mk.id), at = v => clamp(r(v / step) * step, lo, hi);
   if (pair > inKr(s, mk)) return { act: 'raise', from: mk.price, to: at(pair * 1.35 / rate(s, mk.id)), title: `We lose money on every pair in ${x.in}`, why: `A pair costs ${kr(pair)} with freight, customs and returns, and we get ${kr(inKr(s, mk))}.` };
   if (f <= -5) return { act: 'lower', from: mk.price, to: at(Math.max(mk.price * 0.88, pair * 1.25 / rate(s, mk.id))), title: `The price is high in ${x.in}`, why: `We ask ${money(mk.id, mk.price)}, and people there don\u2019t think that a brand they hardly know is worth that much.` };

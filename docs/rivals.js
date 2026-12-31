@@ -108,8 +108,8 @@ function answer(m, v, month, say) {
   if (w.at !== null && !w.done[v.id] && month > w.at && overlap(v.quality, w.quality) >= 0.5) {
     const x = info[v.id], slow = x.way === 'proud' ? 0.4 : 1; if (rnd(m) > ANSWER[w.quality] * slow) return;
     w.done[v.id] = month; const near = overlap(v.quality, w.quality), to = ten(Math.max(v.price * (1 - (1 - w.low / w.was) * (near === 1 ? 0.85 : 0.45)), Math.min(v.price, floorOf(v))), lvl(v));
-    if (v.price - to >= 20) { v.peace ||= v.price / lvl(v); say('tag', `Lowered the price from ${E.fmt(v.price)} to ${kr(to)} to answer yours`); v.price = to; v.hold = month + C.price.months; }
-  } else if (v.back && month >= v.back) { const to = ten(v.peace * lvl(v), lvl(v)); if (to - v.price >= 20) { say('tag', `Raised the price from ${E.fmt(v.price)} to ${kr(to)} when yours went up`); v.price = to; v.hold = month + C.price.months; } v.peace = v.back = null; }
+    if (v.price - to >= 20) { v.peace ||= v.price / lvl(v); say('tag', `Lowered the price from ${E.fmt(v.price)} to ${kr(to)} to answer yours`); v.price = to; v.hold = month + C.price.rivals; }
+  } else if (v.back && month >= v.back) { const to = ten(v.peace * lvl(v), lvl(v)); if (to - v.price >= 20) { say('tag', `Raised the price from ${E.fmt(v.price)} to ${kr(to)} when yours went up`); v.price = to; v.hold = month + C.price.rivals; } v.peace = v.back = null; }
   if (v.peace && v.price >= v.peace * lvl(v) * 0.98) v.peace = null;
 }
 function imitate(m, v, s, you, month, say) {
@@ -117,10 +117,10 @@ function imitate(m, v, s, you, month, say) {
   if (c) {
     const alive = h.v > 0.12 && c.quality === you.quality; c.k = clamp(c.k + (alive ? 0.07 : -0.12), 0, 1); c.left = alive ? 0 : c.left + 1;
     if (c.k <= 0) { say('x', 'Stopped selling its copy of your shoe'); v.copy = null; v.rest = month + 8; return; }
-    if (alive && month >= c.hold) { const p = r(Math.max(floor, you.price * (0.95 - 0.05 * k)) / 10) * 10; if (Math.abs(p - c.price) >= 20) { say('tag', `${p < c.price ? 'Lowered' : 'Raised'} the price of its copy of your shoe from ${E.fmt(c.price)} to ${kr(p)}`); c.price = p; } c.hold = month + C.price.months; }
+    if (alive && month >= c.hold) { const p = r(Math.max(floor, you.price * (0.95 - 0.05 * k)) / 10) * 10; if (Math.abs(p - c.price) >= 20) { say('tag', `${p < c.price ? 'Lowered' : 'Raised'} the price of its copy of your shoe from ${E.fmt(c.price)} to ${kr(p)}`); c.price = p; } c.hold = month + C.price.rivals; }
   } else if (h.v > 0.62 - 0.4 * k && v.b.cash > 600000 && month >= (v.rest || 0) && rnd(m) < 0.16 * k + 0.02) {
     const price = r(Math.max(floor, you.price * (0.95 - 0.05 * k)) / 10) * 10; v.b.cash -= 250000;
-    v.copy = { quality: you.quality, price, k: 0.12, m: month, hold: month + C.price.months, left: 0 }; say('copy', `Brought out a ${q.name.toLowerCase()} shoe much like yours for ${kr(price)}`);
+    v.copy = { quality: you.quality, price, k: 0.12, m: month, hold: month + C.price.rivals, left: 0 }; say('copy', `Brought out a ${q.name.toLowerCase()} shoe much like yours for ${kr(price)}`);
   }
   if (!v.serves && you.served >= 24 && h.v > 0.75 - 0.35 * k && v.b.cash > 700000 && rnd(m) < 0.09) { v.serves = true; say('truck', 'Offers quick delivery and a service desk, like you'); }
 }
@@ -197,7 +197,7 @@ function decide(m, v, s, you, month) {
   const x = info[v.id], h = v.hist, now = h[h.length - 1], say = (icon, text) => { v.moves = [{ m: month, icon, text }, ...v.moves].slice(0, 12); };
   const avg = v.wants.reduce((a, b) => a + b, 0) / v.wants.length, last3 = h.slice(-3), margin = share(last3);
   const poor = v.b.cash < 150000, cap = v.lines * C.line.capacity;
-  const price = (p, why) => { p = ten(p, lvl(v)); if (month < v.hold || Math.abs(p - v.price) < 20) return; say('tag', `${p < v.price ? 'Lowered' : 'Raised'} the price from ${E.fmt(v.price)} to ${kr(p)}${why}`); v.price = p; v.hold = month + C.price.months; };
+  const price = (p, why) => { p = ten(p, lvl(v)); if (month < v.hold || Math.abs(p - v.price) < 20) return; say('tag', `${p < v.price ? 'Lowered' : 'Raised'} the price from ${E.fmt(v.price)} to ${kr(p)}${why}`); if (p > v.price && v.fresh < 1.1) { const up = Math.max(0, p / v.price - 1 - 0.04); v.sat = clamp(v.sat - up * 90, 0, 100); v.brand = clamp(v.brand - up * 25, 5, 96); } v.price = p; v.hold = month + C.price.rivals; };
 
   if (v.model && --v.model === 0) {
     const flop = rnd(m) < x.flop; v.fresh = flop ? 0.94 : 1.12;

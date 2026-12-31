@@ -20,16 +20,22 @@ const HEADS = {
 };
 function enter(e, phase) { const [to, months] = PHASES[phase]; e.phase = phase; e.target = between(e, ...to); e.left = r(between(e, ...months)); }
 
+// Over the years people move towards better shoes, or towards cheaper ones. 1 is as far towards better as it gets. It has its own dice, so that the rest of the economy is the same as before
+function aim(t) { t.to = Math.sign(rnd(t) - 0.5) * between(t, 0.3, 1); t.left = r(between(t, 24, 48)); }
+const v = s => s.eco?.trend?.v || 0, LEAN = { basic: -0.22, standard: 0.05, premium: 0.3 };
+export const fashion = (s, quality) => 1 + LEAN[quality] * v(s);
+
 /** A new company starts in ordinary times or on the way up. early: a saved game from before the cycle, which starts in the middle. */
 export function start(seed, month = 0) {
-  const e = { seed: (seed ^ 0x2545f491) | 0, level: 0, slow: 0, hist: [], head: null };
+  const e = { seed: (seed ^ 0x2545f491) | 0, level: 0, slow: 0, hist: [], head: null, trend: { seed: (seed ^ 0x51ed270b) | 0, v: 0, to: 0, left: 0 } };
+  aim(e.trend);
   enter(e, rnd(e) < 0.6 ? 'recovery' : 'boom'); e.level = between(e, -0.05, 0.25); e.slow = 0;
   for (let i = 3; i > 0; i--) e.hist.push(look(e, month - i)); // everyone can read the last months in the paper
   return e;
 }
 /** What anyone can read: how households feel (100 is ordinary), what the central bank charges, what goods cost, and how many shops fail. */
 function look(e, m) {
-  return { m, mood: r(100 + 15 * e.level + 8 * (e.target - e.level) + between(e, -4, 4)), rate: r((0.025 + 0.018 * e.slow) * 1000) / 10, cost: r(100 * cost(e)), fails: Math.max(0, r(10 - 9 * e.level + between(e, -3, 3))) };
+  return { m, mood: r(100 + 15 * e.level + 8 * (e.target - e.level) + between(e, -4, 4)), rate: r((0.025 + 0.018 * e.slow) * 1000) / 10, cost: r(100 * cost(e)), fails: Math.max(0, r(10 - 9 * e.level + between(e, -3, 3))), fine: r(100 * (1 + 0.3 * (e.trend?.v || 0))) };
 }
 /** One month passes. */
 export function pass(e, month) {
@@ -38,6 +44,7 @@ export function pass(e, month) {
     e.tell = 1 + Math.floor(rnd(e) * 3); // the papers notice it later
   }
   e.level = clamp(e.level + (e.target - e.level) * 0.22 + between(e, -0.05, 0.05), -1, 1);
+  const t = e.trend ||= { seed: (e.seed ^ 0x51ed270b) | 0, v: 0, to: 0, left: 0 }; if (--t.left <= 0) aim(t); t.v = clamp(t.v + (t.to - t.v) * 0.05, -1, 1);
   e.slow += (e.level - e.slow) * 0.14; // interest and goods follow later
   e.hist = [...e.hist, look(e, month)].slice(-24);
   if (e.tell && !--e.tell) { const [title, text] = HEADS[e.phase][Math.floor(rnd(e) * 2)]; e.head = { title, text }; }
@@ -46,10 +53,11 @@ export function pass(e, month) {
 /* ---------- What it does ---------- */
 const lvl = s => s.eco?.level || 0;
 // In bad times people choose cheaper shoes: premium loses most, and basic wins a few of those customers
-const HIT = { basic: -0.1, standard: 0.15, premium: 0.32 };
-export const lift = (s, quality) => 1 + HIT[quality] * lvl(s);
+const HIT = { basic: -0.1, standard: 0.15, premium: 0.3 };
+export const wave = (s, quality) => 1 + HIT[quality] * lvl(s);
+export const lift = (s, quality) => wave(s, quality) * fashion(s, quality);
 /** Shops buy for what they think they will sell, so they swing more. */
-export const shopLift = (s, quality) => 1 + (HIT[quality] + 0.06) * lvl(s);
+export const shopLift = (s, quality) => (1 + (HIT[quality] + 0.06) * lvl(s)) * fashion(s, quality);
 /** How much more the price matters than usual. */
 export const strict = s => 1 - 0.3 * lvl(s);
 /** What used machines fetch: more when others want to grow. */

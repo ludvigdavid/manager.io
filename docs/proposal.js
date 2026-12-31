@@ -63,7 +63,7 @@ export function propose(s, notes = []) {
   for (const k of notes) {
     if (k === 'more') { const was = count(base * sway); sway *= 1.1; const up = count(base * sway) / Math.max(1, was) - 1; asks.push(up < 0.02 ? `You asked for higher sales, but we can\u2019t ${E.buys(t) ? 'store' : 'make'} more than ${E.fmt(most)} pairs a month. More sales take ${E.buys(t) ? 'larger premises' : 'more people or another line'}, or a higher price.` : `You asked for higher sales. I count on ${r(up * 100)}% more, but nothing in the closed months says so.${up < 0.09 ? ' There is no room for more than that.' : ''}`); }
     if (k === 'less') { sway *= 0.9; asks.push('You asked for lower sales. I count on 10% less, so the costs have to be carried by fewer pairs.'); }
-    if (k === 'costs' || k === 'margin' && E.locked(s)) { adCut *= 0.8; asks.push(k === 'margin' ? `You asked for a higher margin. The price list holds until ${E.monthName(s.held.until)}, so I took 20% off the ads instead.` : 'You asked for lower costs. The ads are what we can change without letting anybody go, so I took 20% off them. Fewer ads usually mean fewer orders, and I count on 3% fewer.'); sway *= 0.97; }
+    if (k === 'costs') { adCut *= 0.8; asks.push('You asked for lower costs. The ads are what we can change without letting anybody go, so I took 20% off them. Fewer ads usually mean fewer orders, and I count on 3% fewer.'); sway *= 0.97; }
     else if (k === 'margin') { const e = Eco.elasticities(s).filter(x => x.state !== 'unclear').pop()?.e, to = r(price * 1.05 / C.price.step) * C.price.step; sway *= 1 - 0.05 * (e || 1.5); price = to; asks.push(`You asked for a higher margin. I count on a price of ${kr(to)}, and ${r(5 * (e || 1.5))}% fewer orders because of it${e ? ', from how customers reacted to your last price change' : '. That share is my guess, because you haven\u2019t changed the price enough to know'}.`); }
   }
   base *= sway;
@@ -76,7 +76,7 @@ export function propose(s, notes = []) {
     if (short <= 0) asks.push('You asked for growth. The proposal already grows as much as you require.');
     else {
       if (stuck && steps.length) { const x = steps.find(y => take(y.most, price) >= goal) || steps.reduce((a, y) => take(y.most, price) > take(a.most, price) * 1.005 ? y : a); grow = x; later = x.most; Object.assign(t, x.set); }
-      const old = price; if (count(base) * worth(price) < goal && !E.locked(s)) { let to = price; while (to < old * 1.1 && take(later, to) < goal) to += C.price.step; if (take(later, to) > take(later, old) * 1.01) { const e = Eco.elasticities(s).filter(y => y.state !== 'unclear').pop()?.e || 1.5; base *= 1 - (to / old - 1) * e; price = to; } }
+      const old = price; if (count(base) * worth(price) < goal) { let to = price; while (to < old * 1.1 && take(later, to) < goal) to += C.price.step; if (take(later, to) > take(later, old) * 1.01) { const e = Eco.elasticities(s).filter(y => y.state !== 'unclear').pop()?.e || 1.5; base *= 1 - (to / old - 1) * e; price = to; } }
       const now = count(base) * worth(price), g = grow && grow.name;
       asks.push(`You asked for growth. ${g || price !== old ? `It takes ${[g, price !== old ? `a price of ${kr(price)}` : ''].filter(Boolean).join(' and ')}.` : 'There is room for more pairs already, so it is orders we lack. More ads, a new model or more shops could bring them, but the closed months can\u2019t tell me how many.'}${now < goal * 0.995 && (g || price !== old) ? ` That still leaves about ${kr(r((goal - now) / 10000) * 10000)} to your requirement. The rest has to come from more orders.` : ''}`);
     }
@@ -123,7 +123,7 @@ export function propose(s, notes = []) {
     if (!grow && stuck) {
       const all = later * n * each; need.push(`${E.buys(t) ? 'The storage' : 'Production'} is what stops it. ${pairs(later)} every month at ${kr(r(each))} gives ${kr(r(all / 1000) * 1000)}${all < goal ? ', and that isn\u2019t enough either' : ''}.`);
       const good = steps.filter((x, i) => x.full || i === 0).filter((x, i, l) => !i || take(x.most, price) > take(l[i - 1].most, price) * 1.02).slice(0, 3); for (const x of good) need.push(`${x.name[0].toUpperCase() + x.name.slice(1)} gives room for ${pairs(x.most)} and costs ${kr(x.month)} more a month${x.once ? `, and ${kr(x.once)} at once` : ''}. With the orders we have, sales would be about ${kr(r(take(x.most, price) / 10000) * 10000)}.`);
-      const up = Math.ceil(price * goal / x.sales / C.price.step) * C.price.step; if (up < price * 1.25) need.push(`Without more room it takes a price of about ${kr(up)}${E.locked(s) ? `, and the price list holds until ${E.monthName(s.held.until)}` : ', if the customers accept it'}.`);
+      const up = Math.ceil(price * goal / x.sales / C.price.step) * C.price.step; if (up < price * 1.25) need.push(`Without more room it takes a price of about ${kr(up)}${', if the customers accept it'}.`);
     } else if (!grow) need.push(`There is room for more, so it takes about ${pairs(Math.ceil((goal - x.sales) / each / n))} more in orders a month. Ads, a new model or more shops can bring them.`);
   }
   if (grow) for (const k in grow.set) changes.push({ k, text: k === 'place' ? `Move to ${E.placeOf(t).name.toLowerCase()}` : `${k === 'lines' ? 'Production lines' : 'Production staff'} from ${k === 'lines' ? s.lines + p.lines : p.workers} to ${grow.set[k]}` });

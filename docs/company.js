@@ -6,7 +6,7 @@ export const COMPANY = {
   season: [0.82, 0.85, 1.05, 1.18, 1.2, 1.0, 0.86, 1.06, 1.08, 0.98, 1.1, 1.3],
   // What it costs to be seen, compared with an ordinary month
   adSeason: [0.82, 0.88, 0.95, 1, 1.02, 1, 0.9, 0.95, 1, 1.05, 1.25, 1.32],
-  price: { min: 300, max: 2500, step: 10, start: 990, months: 6, early: 0.12, least: 2000 },
+  price: { min: 300, max: 2500, step: 10, start: 990, rivals: 6, rest: 6 },
   // What the owner lives on. The first year it comes from savings
   owner: { wage: 12000, after: 12 },
   // under: months with negative equity before the bank stops the company. rescue: what it lends beyond the usual in the month it gives you, as a share of the usual overdraft
@@ -92,6 +92,10 @@ export const COMPANY = {
     { id: 'marketing', name: 'Marketing manager', icon: 'horn', wage: 45000, power: 1.3, note: 'Divides your ad budget between the channels from past results and gives advice. The same money reaches as far as 30% more would' },
     { id: 'ceo', name: 'CEO', icon: 'person', wage: 80000, lead: 0.4, note: 'Leads the other managers, sums up the meeting in three decisions and chooses when they disagree. What each manager adds becomes about 40% larger. That takes managers to lead, and a company large enough to carry the wage' },
   ],
+  // Customers who come back. care: how much the price level matters, bears: how much above the usual price they accept, hurt: orders lost beyond that, quits: how many leave for good a month.
+  // up and down: how much of the way people get used to a higher and a lower price in a month, promo: the same for a sale. believe and notice: a better and a worse material. fickle: what each extra change in memory months costs
+  crowd: { middle: 990, up: 0.16, down: 0.3, promo: 0.12, believe: 0.3, notice: 0.5, bargain: 0.7, memory: 6, felt: 0.02, fickle: 0.07, many: 250, model: 0.12, better: 0.25, shine: 0.08, sat: 45, brand: 9, cheapens: 30, most: { sat: 25, brand: 5 },
+    groups: { low: { name: 'Price-conscious', note: 'Compare prices, and leave soon when yours goes up', care: 2, bears: 0.02, hurt: 5, quits: 1.8, stays: 0.94 }, mid: { name: 'Ordinary', note: 'Accept a small rise, but notice a large one', care: 1.1, bears: 0.05, hurt: 2.2, quits: 0.7, stays: 1 }, high: { name: 'Quality-minded', note: 'Look at the shoe and the name before the price', care: 0.5, bears: 0.12, hurt: 1, quits: 0.25, stays: 1.15 } } },
   // watch: monitoring a month, divided between the competitors you follow. reach: what the money gives, keep: how much is still true a month later. levels: points for each level of knowledge.
   // wide and sharp: how uncertain a figure is when it is just known, and at best. ages: how much more uncertain an old study gets each month. rumour: how often something false is heard
   research: { watch: [0, 10000, 25000, 50000], reach: 0.12, keep: 0.85, levels: [0, 20, 50, 80], wide: 0.35, sharp: 0.05, ages: 0.02, rumour: 0.1, start: 60,
