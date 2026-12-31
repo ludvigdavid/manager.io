@@ -18,7 +18,7 @@ export function load() { seen = get(GAME); return open(seen); }
 export function save(s) {
   const was = get(GAME); if (was && was !== seen && parse(was)?.v > SAVE_VERSION) return false;
   const text = JSON.stringify(s); let ok = put(GAME, text);
-  while (!ok && earlier().length) { put(OLD, JSON.stringify(earlier().slice(0, -1))); ok = put(GAME, text); } // no room: the oldest one goes first
+  while (!ok && earlier().length && put(OLD, JSON.stringify(earlier().slice(0, -1)))) ok = put(GAME, text); // no room: the oldest one goes first
   failed = !ok; if (ok) seen = text; return ok;
 }
 export const lost = () => failed;

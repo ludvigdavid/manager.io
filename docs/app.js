@@ -33,7 +33,7 @@ import { TERMS } from './terms.js';
 import * as U from './update.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.43.1';
+export const VERSION = '0.43.2';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
