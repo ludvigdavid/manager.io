@@ -49,7 +49,7 @@ import * as Keep from './keep.js';
 import * as Sh from './stores.js';
 import * as Up from './upcoming.js';
 
-export const VERSION = '0.65.1';
+export const VERSION = '0.65.2';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -1454,7 +1454,8 @@ function pin(on = dlg.open || !$('welcome').hidden && !$('welcome').classList.co
   }, { passive: false }); }
 function open(html, after = sheet?.after) { sheet = { after }; dlg.style.setProperty('--dy', '0px'); dlg.classList.toggle('tabs', /data-id="(tool|annual|dmview|mspan)"/.test(html)); $('sheet-body').innerHTML = html; roll($('sheet-body')); if (!dlg.open) dlg.showModal(); pin(); dlg.scrollTop = 0; $('sheet-title')?.focus({ preventScroll: true }); }
 const shut = () => { if (dlg.open) { dlg.close(); pin(); } };
-dlg.addEventListener('close', () => { pin(); const f = sheet?.after; sheet = null; w = null; dlg.classList.remove('wiz'); draw(); if (!$('welcome').hidden) welcome(); f?.(); });
+// The browser tells about a close a moment later. If another sheet has opened by then, as from an email, that one stays as it is.
+dlg.addEventListener('close', () => { if (dlg.open) return draw(); pin(); const f = sheet?.after; sheet = null; w = null; dlg.classList.remove('wiz'); draw(); if (!$('welcome').hidden) welcome(); f?.(); });
 dlg.addEventListener('click', e => { if (e.target === dlg) shut(); });
 { let y0 = null; const g = $('grab');
   g.onpointerdown = e => { y0 = e.clientY; g.setPointerCapture(e.pointerId); dlg.classList.add('drag'); };
