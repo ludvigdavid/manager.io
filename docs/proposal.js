@@ -3,6 +3,7 @@
 import * as P from './people.js';
 import { choice } from './strategy.js';
 import * as Pay from './pay.js';
+import * as St from './staff.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as Mk from './markets.js';
@@ -50,7 +51,7 @@ function rooms(s, t) {
 export function propose(s, notes = []) {
   const all = s.history.slice(-3), h = all[all.length - 1]; if (!h) return null;
   const p = s.plan, year = E.yearOf(s.month), old = s.budgets[year], from = s.month, end = year * 12 - 1, n = end - from + 1, at = Array.from({ length: n }, (_, i) => from + i);
-  const t = { ...s, workers: p.workers, reps: p.reps, lines: s.lines + p.lines, place: p.place, managers: p.managers, b: { ...s.b, loan: s.b.loan + p.loan } }, lines = [], asks = [], changes = [];
+  const t = { ...s, workers: p.workers, reps: p.reps, lines: s.lines + p.lines, place: p.place, managers: p.managers, staff: null, b: { ...s.b, loan: s.b.loan + p.loan } }, lines = [], asks = [], changes = [];
   const put = (k, text) => lines.push({ k, text });
 
   // Sales: orders in an ordinary month, half of the growth, the season, and no more than can be made or stored
@@ -89,10 +90,11 @@ export function propose(s, notes = []) {
   const today = Object.fromEntries(I.fixedCosts(t)), get = (...k) => k.reduce((a, x) => a + (today[x] || 0), 0), ads = Ads.total(p.ads) * adCut, staff = m => `${m} ${m === 1 ? 'person' : 'people'}`;
   // The pay review in January counts from February, and a full bonus isn't likely for everyone
   const ahead = from % 12 === 0 && from > 0, up = ahead ? Pay.raise(s) : 0, more = 1 + up / 100 * (n - 1) / n, rises = up ? ` Salaries go up by ${pct(up)} from February.` : '', pot = (get('Managers') + (s.strategy.bonusAll ? get('Production staff', 'Sales team') : 0)) * more * s.strategy.bonus / 100;
-  plan.staff = round(get('Production staff') * more); if (plan.staff) put('staff', `${staff(t.workers)}, ${grow?.set.workers ? `up from ${p.workers}` : 'as you have decided'}.${rises}`);
+  const last = ks => St.tail(s, n, ks) / n, bye = ks => { const v = St.tail(s, n, ks); return v ? ` ${kr(r(v / 1000) * 1000)} of it is for people on notice.` : ''; }; // those who have been let go are paid until they leave
+  plan.staff = round(get('Production staff') * more + last(['workers'])); if (plan.staff) put('staff', `${staff(t.workers)}, ${grow?.set.workers ? `up from ${p.workers}` : 'as you have decided'}.${bye(['workers'])}${rises}`);
   plan.lines = round(get('Production lines, rent')); if (plan.lines) put('lines', `Space for ${t.lines} ${t.lines > 1 ? 'lines' : 'line'}${grow?.set.lines ? `, up from ${s.lines + p.lines}` : ''}.`);
   plan.ads = round(ads); put('ads', adCut < 1 ? `Down from ${kr(Ads.total(p.ads))} today.` : plan.ads ? 'The same as today, every month.' : 'No ads, as today.');
-  plan.team = round(get('Sales team', 'Customer service') * more); if (plan.team) put('team', `${p.reps ? `${staff(p.reps)} in sales` : 'No sales team'}${get('Customer service') ? ' and customer service' : ''}.${rises}`);
+  plan.team = round(get('Sales team', 'Customer service') * more + last(['reps', 'service'])); if (plan.team) put('team', `${p.reps ? `${staff(p.reps)} in sales` : 'No sales team'}${get('Customer service') ? ' and customer service' : ''}.${bye(['reps', 'service'])}${rises}`);
   plan.office = round(get('Office and bookkeeping', 'Premises') + get('Managers') * more + pot * 0.6); put('office', `Premises and office${get('Managers') ? `, and ${kr(get('Managers'))} for managers. That includes me` : ''}.${get('Managers') ? rises : ''}${pot ? ` I count on 60% of the highest bonuses, ${kr(r(pot * 0.6 * n / 1000) * 1000)}.` : ''}`);
   const model = s.model ? r(E.modelCost(s) / C.model.months) * Math.min(n, s.model) : p.model ? E.modelCost(s) * Math.min(1, n / C.model.months) : 0, move = t.place !== s.place ? C.move[t.place] || 0 : 0;
   plan.other = round((model + move) / n); if (plan.other) put('other', `${model ? 'The rest of the new model' : ''}${model && move ? ' and ' : ''}${move ? 'the move' : ''}, spread over ${n} ${n > 1 ? 'months' : 'month'}.`);

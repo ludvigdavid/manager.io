@@ -1,5 +1,6 @@
 // Strategy: what the owner aims for, and the lasting choices that take the company there. Pure functions.
 import * as Pay from './pay.js';
+import { serving } from './staff.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as Mk from './markets.js';
@@ -22,7 +23,7 @@ export function satisfactionParts(s, fair, missedShare) {
   return [
     ['Starting point', 42],
     ['Delivery time', choice(s, 'delivery').sat],
-    ['Customer service', choice(s, 'service').sat],
+    ['Customer service', serving(s).sat],
     ['Quality of the shoes', Math.round((E.quality(s).target - 38) / 42 * 14)],
     ['Price compared with what feels fair', Math.round(fair * 0.6)],
     ...(Math.abs(Pay.effort(s) - 1) >= 0.01 && s.workers + s.reps + Object.values(s.managers || {}).filter(Boolean).length ? [['How your staff feel about their pay', Math.round((Pay.effort(s) - 1) * 100)]] : []),

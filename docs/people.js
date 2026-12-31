@@ -1,6 +1,7 @@
 // The managers as people: how much risk they take, how good they are, and how both change. Balanced and experienced managers act exactly as the rules say.
 // The style is a number from -1 (cautious) to 1 (bold). Nobody is told it: the player sees the word for it, and what they do. Pure functions, except those that say otherwise.
 import { COMPANY as C } from './company.js';
+import { months } from './staff.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const NAMES = ['Kim Berg', 'Robin Ek', 'Alex Lund', 'Charlie Holm', 'Sam Nyberg', 'Lo Sand', 'Mika Dahl', 'Eli Strand', 'Noa Lind', 'Billie Falk', 'Tove Ask', 'Jamie Hed', 'Love Bergman', 'Max Vik', 'Andrea Hall', 'Micha Roos', 'Sasha Blom', 'Nico Frank', 'Vanja Ström', 'Ricky Åberg', 'Juno Hult', 'Marion Ros', 'Kit Sund', 'Toni Wall'];
@@ -30,8 +31,8 @@ export function candidates(s, id) {
   const at = (hash(p.seed, 77) % NAMES.length + i * 3 + n * 5) % NAMES.length; // four managers never share a name
   return ['cautious', 'balanced', 'bold'].map((k, j) => { const l = LEVELS[levels[j]], born = { cautious: -0.7, balanced: 0, bold: 0.7 }[k] + (hash(h, j) % 21 - 10) / 100; return { name: NAMES[(at + j) % NAMES.length], t: born, born, k: l.k, w: l.w }; });
 }
-/** One month's wage as notice, and one more for each full year, at most three. */
-export const notice = (s, id) => { const p = get(s, id); return p && p.start !== null ? Math.min(3, 1 + Math.floor((s.month - p.start) / 12)) : 1; };
+/** One month's wage as notice, and one more for each full year, at most three. The same rule as for everyone else, but a manager leaves at once and gets the wages for it. */
+export const notice = (s, id) => { const p = get(s, id); return p && p.start !== null ? months(p.start, s.month) : 1; };
 /** True when the one who is there now leaves when the month closes, also when somebody else takes over. */
 export const leaves = (s, id) => !!s.managers[id] && (!s.plan.managers[id] || !!s.people?.picks[id]);
 /** Those who leave, and those who start next month. Works on the state it is given, before the managers are changed. */

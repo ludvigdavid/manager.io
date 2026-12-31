@@ -12,7 +12,7 @@ test('books balance and cash explains itself in every month, for every way of pl
   assert.equal(PL.reduce((a,k)=>a+h.pl[k],0),h.pl.net);assert(h.units>=0);if(h.units===0)assert.equal(h.b.inventory,0);
   assert(h.b.receivables>=0&&h.b.equipment>=0&&h.b.loan>=0)}}});
 test('step leaves the old state alone and repeats with the same seed',()=>{const s=newGame({seed:3}),c=JSON.stringify(s);const a=step(s),b=step(s);assert.equal(JSON.stringify(s),c);assert.deepEqual(a,b);forecast(s);assert.equal(JSON.stringify(s),c)});
-import * as B from '../docs/budget.js';import * as En from '../docs/engine.js';import {readFileSync} from 'node:fs';
+import * as Sf from '../docs/staff.js';import * as B from '../docs/budget.js';import * as En from '../docs/engine.js';import {readFileSync} from 'node:fs';
 const keys=Object.keys(B.LINES);
 test('levels add up to net profit, and budget lines cover every account',()=>{
  assert.deepEqual(keys.flatMap(k=>B.LINES[k].of).concat('tax').sort(),[...PL].sort());
@@ -111,8 +111,8 @@ test('home can grow into a warehouse and own production, and the balance sheet a
   go(p => { p.place = 'store'; p.make = 999; p.reps = 1; }); assert.equal(s.place, 'store'); assert.equal(s.reps, 1); assert.equal(s.history.at(-1).units + s.history.at(-1).sold, Co.places[0].room);
   go(p => { p.place = 'factory'; p.workers = 2; p.make = 100; }); assert.equal(s.lines, 1); assert.equal(s.workers, 2);
   const h = go(p => { p.make = 400; }); assert.equal(h.made, 400); assert.ok(h.pl.rent < 0);
-  const deal = En.sale(s, 1), eq = En.equity(s), back = go(p => { p.place = 'store'; p.make = 50; }); assert.equal(s.place, 'store'); assert.equal(s.lines + s.workers + s.lineAssets.length + s.b.equipment, 0); assert.equal(back.cf.equipment, deal.price); assert.equal(back.pl.disposal, deal.price - deal.book); assert.equal(En.equity(s), eq + back.pl.net);
-  const next = go(p => { p.make = 40; }); assert.equal(next.pl.lineRent + next.pl.depreciation, 0);
+  const deal = En.sale(s, 1), eq = En.equity(s), back = go(p => { p.place = 'store'; p.make = 50; }); assert.equal(s.place, 'store'); assert.equal(s.lines + s.plan.workers + s.lineAssets.length + s.b.equipment, 0); assert.equal(s.workers, 2); assert.equal(back.cf.equipment, deal.price); assert.equal(back.pl.disposal, deal.price - deal.book); assert.equal(En.equity(s), eq + back.pl.net);
+  const next = go(p => { p.make = 40; }); assert.equal(next.pl.lineRent + next.pl.depreciation, 0); assert.equal(next.pl.idle, -2 * Co.worker.wage); assert.equal(s.workers, 0); // a month of notice without anything to make
 });
 test('EBITDA, EBIT and EBT add up in every month, and a company from before them keeps its net profit and its budget', () => {
   const old = JSON.parse(readFileSync(new URL('./save-0.17.json', import.meta.url))), s = En.upgrade(structuredClone(old));
@@ -503,12 +503,12 @@ test('every line has places for so many people, also for the managers, the budge
   put('workers', 9); assert.equal(s.plan.workers, n); put('lines', 1); put('workers', 9); assert.equal(s.plan.workers, 2 * n); put('lines', 0); assert.equal(s.plan.workers, n); // an order that is taken back takes its places with it
   put('workers', 1); assert.equal(s.plan.workers, 1); put('workers', 0); assert.equal(s.plan.workers, 0); put('lines', 2); put('workers', 11); s = step(s); assert.deepEqual([s.lines, s.workers], [3, 11]);
   // Selling: those who no longer fit leave, and stay if the line does
-  put('lines', -1); assert.equal(s.plan.workers, 2 * n); assert.equal(s.plan.cut, 11); put('lines', -2); assert.equal(s.plan.workers, n); put('lines', 0); assert.equal(s.plan.workers, 11); assert(!s.plan.cut); put('lines', -1); s = step(s); assert.deepEqual([s.lines, s.workers, s.plan.cut], [2, 8, undefined]); assert(balances(s.b));
+  put('lines', -1); assert.equal(s.plan.workers, 2 * n); assert.equal(s.plan.cut, 11); put('lines', -2); assert.equal(s.plan.workers, n); put('lines', 0); assert.equal(s.plan.workers, 11); assert(!s.plan.cut); put('lines', -1); s = step(s); assert.deepEqual([s.lines, s.workers, s.plan.workers, s.plan.cut], [2, 11, 8, undefined]); put('workers', 11); assert.equal(s.plan.workers, 8); s = step(s); assert.equal(s.workers, 8); assert(balances(s.b));
   // More people than places from before: they stay, nobody more is hired, and nobody new after that
-  s.workers = s.plan.workers = 13; En.cleanPlan(s); assert.equal(s.plan.workers, 13); put('workers', 14); assert.equal(s.plan.workers, 13); put('workers', 12); s = step(s); put('workers', 13); assert.equal(s.plan.workers, 12); put('lines', 2); put('workers', 40); assert.equal(s.plan.workers, 4 * n);
+  s.workers = s.plan.workers = 13; En.cleanPlan(s); assert.equal(s.plan.workers, 13); put('workers', 14); assert.equal(s.plan.workers, 13); put('workers', 12); s = step(s); assert.equal(s.workers, 13); s = step(s); put('workers', 13); assert.equal(s.plan.workers, 12); put('lines', 2); put('workers', 40); assert.equal(s.plan.workers, 4 * n);
   // Whatever the managers do or propose, there is a place for everyone
   let sold = 0; for (let k = 0; k < 8; k++) { let g = newGame({ seed: k * 23 + 2, level: 'easy', setup: { place: k % 3 ? 'factory' : 'home', position: 'value', sales: 'both' } }); g.b.cash += 5e6; g.b.capital += 5e6; if (!(k % 3)) g.plan.place = 'store'; g.plan.make = 300; g.plan.ads = { social: 150000 }; if (k % 3 === 1) g.plan.lines = 3;
-    for (let i = 0; i < 24 && !g.over; i++) { if (i === 1) g.plan.managers = { ...team, ...(k % 2 ? { ceo: true } : {}) }; g.plan.follow = true; if (i < 9 && k < 5) { g.awareness = 60; g.retailers = 80; } Ord.mad(g); for (const x of g.orders?.done || []) if (x.with) sold++; assert(g.plan.workers <= En.seats(g) || g.plan.workers <= g.workers); Ord.settle(g); g = step(g); assert(g.workers <= g.lines * n, `${g.workers} ${g.lines}`); assert(balances(g.b));
+    for (let i = 0; i < 24 && !g.over; i++) { if (i === 1) g.plan.managers = { ...team, ...(k % 2 ? { ceo: true } : {}) }; g.plan.follow = true; if (i < 9 && k < 5) { g.awareness = 60; g.retailers = 80; } Ord.mad(g); for (const x of g.orders?.done || []) if (x.with) sold++; assert(g.plan.workers <= En.seats(g) || g.plan.workers <= Sf.staying(g, 'workers')); Ord.settle(g); g = step(g); assert(Sf.staying(g, 'workers') <= g.lines * n, `${g.workers} ${g.lines}`); assert(balances(g.b));
       const p = Prop.propose(g); for (const c of p?.changes || []) assert(!/undefined|NaN/.test(c.text)); } }
   assert(sold >= 0);
 });
@@ -517,4 +517,26 @@ test('every action in the app has a name of its own', () => {
   const src = readFileSync(new URL('../docs/app.js', import.meta.url), 'utf8'), at = src.indexOf('\nconst A = {'), body = src.slice(at, src.indexOf('\n};', at)); assert(at > 0);
   const names = [...body.matchAll(/(?:\n {2}|\}, |\), )(\w+): (?:\([^)]*\)|\w+) =>/g)].map(m => m[1]), twice = names.filter((x, i) => names.indexOf(x) !== i); assert(names.length > 60, String(names.length)); assert.deepEqual(twice, []);
   for (const x of new Set([...src.matchAll(/data-a="(\w+)"/g)].map(m => m[1]))) assert(new RegExp(`[\\s,{]${x}[:,(]`).test(body), x);
+});
+
+test('whoever is let go has one to three months of notice, works and is paid until then, and can be asked to stay', () => {
+  const wage = Co.worker.wage, rep = Co.rep.wage, make = () => { const s = newGame({ seed: 4, level: 'easy' }); s.b.cash += 5e7; s.b.capital += 5e7; s.lines = 4; s.month = 30; s.staff = { workers: [1, 1, 10, 10, 25, 25].map(at => ({ at })), reps: [{ at: 2 }, { at: 28 }], service: [{ at: 5 }, { at: 5 }, { at: 29 }] }; s.workers = s.plan.workers = 6; s.reps = s.plan.reps = 2; s.strategy.service = 'personal'; return s; };
+  assert.deepEqual([[0, 0], [0, 11], [0, 12], [0, 24], [0, 90]].map(x => Sf.months(...x)), [1, 1, 2, 3, 3]);
+  // The last ones hired go first, and the longer somebody has been here the longer they stay
+  let s = make(); s.plan.workers = 1; assert.deepEqual(Sf.outlook(s, 'workers').fresh, [{ out: 31, n: 2 }, { out: 32, n: 2 }, { out: 33, n: 1 }]);
+  assert.deepEqual([0, 1, 2, 3, 4].map(i => Sf.heads(s, 'workers', i)), [6, 6, 4, 2, 1]); assert.equal(Sf.tail(s, 12, ['workers']), (5 + 5 + 3 + 1) * wage);
+  const cost = [], can = []; for (let i = 0; i < 5; i++) { s.plan.make = 5000; can.push(En.makes(s)); s = step(s); const h = s.history.at(-1); cost.push(h.workers); assert.equal(h.pl.other, 0); assert(balances(s.b)); }
+  assert.deepEqual(cost, [6, 6, 4, 2, 1]); assert(can[0] === can[1] && can[1] > can[2] && can[2] > can[3]); assert.equal(s.staff.workers[0].at, 1);
+  // Taken back in time, those who have been here longest first. Whoever has left is gone
+  s = make(); s.plan.workers = 1; s = step(s); s.plan.workers = 3; assert.equal(Sf.outlook(s, 'workers').back, 2); s = step(s); assert.deepEqual(Sf.team(s, 'workers').map(x => [x.at, x.out]), [[1, undefined], [1, undefined], [10, undefined], [10, 32]]);
+  s.plan.workers = 6; const o = Sf.outlook(s, 'workers'); assert.deepEqual([o.back, o.hired], [1, 2]); s = step(s); assert.equal(s.workers, 6); assert.equal(s.staff.workers.filter(x => x.at === 33).length, 2);
+  // Sales and customer service work the same way
+  s = make(); s.plan.reps = 0; s.strategy.service = 'self'; const sat = Sf.serving(s); assert.deepEqual([sat.people, sat.sat], [3, 22]);
+  const got = []; for (let i = 0; i < 5; i++) { got.push([s.reps, Sf.serving(s).people]); s = step(s); const pl = s.history.at(-1).pl; assert.deepEqual([-pl.salesStaff, -pl.service], [got[i][0] * rep, got[i][1] * Co.service[1].cost]); } assert.deepEqual(got, [[2, 3], [2, 3], [1, 2], [1, 2], [0, 0]]);
+  s = make(); s.strategy.service = 'self'; s.strategy.service = 'personal'; s = step(s); assert.equal(s.staff.service.filter(x => x.out).length, 0);
+  // A company from before: read from its months
+  s = make(); for (let i = 0; i < 3; i++) s = step(s); const old = JSON.parse(JSON.stringify(s)); old.v = 18; delete old.staff; const up = En.upgrade(old); assert.equal(up.staff.workers.length, up.workers); assert.equal(up.staff.service.length, 3); assert(balances(step(up).b));
+  // The budget counts the wages until they leave, and a dip in the season is no reason to let anyone go
+  s = make(); s.plan.make = 500; for (let i = 0; i < 2; i++) s = step(s); const a = Prop.propose(s); s.plan.workers = 2; const b = Prop.propose(s); if (a?.plan && b?.plan) assert(b.plan.staff > 2 * wage && b.plan.staff < a.plan.staff);
+  s = make(); for (let i = 0; i < 3; i++) s = step(s); assert(Adv.crewNeed(s) >= Math.ceil(Math.min(Math.max(...[0, 1, 2, 3].map(i => En.expected(s, s.month + i))), s.lines * Co.line.capacity) / En.output(s)));
 });

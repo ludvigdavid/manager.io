@@ -2,6 +2,7 @@
 // Each finding has the business logic in words, the figures behind it, and the decisions it hangs on. Pure functions, no page code.
 import * as S from './strategy.js';
 import * as Pay from './pay.js';
+import * as St from './staff.js';
 import { COMPANY as C } from './company.js';
 import * as Ads from './ads.js';
 import * as E from './engine.js';
@@ -14,7 +15,7 @@ const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pct = v => E.dec(v) + '%'
 
 /** What must be paid this month whatever is made or sold, with today's staff, lines and campaigns. */
 export function fixedCosts(s) {
-  const ads = Ads.total(s.plan.ads), service = S.choice(s, 'service').cost;
+  const ads = Ads.total(s.plan.ads), service = St.serving(s).cost;
   return [
     ['Production staff', s.workers * Pay.worker(s)], ['Production lines, rent', s.lines * C.line.rent], ['Sales team', s.reps * Pay.rep(s)], ['Customer service', service], ['Marketing', ads],
     ['Managers', E.managerCost(s)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', E.placeOf(s).rent], ['New model', s.model || s.plan.model ? r(E.modelCost(s) / C.model.months) : 0],
@@ -36,7 +37,7 @@ export function findings(s, n = 1) {
   else if (pre < 0 && whole < 0) add('breakeven', -pre * 1.5, sold ? 'Sales don\u2019t cover the fixed costs' : 'You had no shoes to sell', sold ? `Each pair contributed ${kr(left)} after its variable costs, material and delivery. The fixed costs were ${kr(per(fixed))}${each}, so it took ${pairs(Math.ceil(fixed / left / list.length))}${each} to break even. You sold ${E.fmt(per(sold))}. More pairs, a higher contribution per pair or lower fixed costs closes the gap.` : `The fixed costs of ${kr(per(fixed))}${each} are there also when nothing is sold. ${pairs(wanted)} were ordered, but the shelves were empty.`, [['Contribution per pair', kr(left)], ['Fixed costs' + each, kr(per(fixed))], ['Break-even', sold ? pairs(Math.ceil(fixed / left / list.length)) : '\u2013'], ['Sold' + each, pairs(per(sold))]], ['price', 'channels', 'workers', 'reps']);
 
   const wages = tot('workers') * Pay.worker(s), idle = -sum('idle');
-  if (wages && idle > wages * 0.2) add('idle', idle, 'You pay for work that isn\u2019t done', `The production staff could make ${pairs(per(list.reduce((a, x) => a + x.workers * (x.output || C.worker.output), 0)))}${each}, and made ${E.fmt(per(tot('made')))}. Wages are the same either way, so ${kr(idle)} went to idle time.`, [['Room with this staff' + each, pairs(per(list.reduce((a, x) => a + x.workers * (x.output || C.worker.output), 0)))], ['Made' + each, pairs(per(tot('made')))], ['Idle time', kr(idle)]], ['make', 'workers']);
+  if (wages && list.every(h => (h.place || 'factory') === 'factory') && idle > wages * 0.2) add('idle', idle, 'You pay for work that isn\u2019t done', `The production staff could make ${pairs(per(list.reduce((a, x) => a + x.workers * (x.output || C.worker.output), 0)))}${each}, and made ${E.fmt(per(tot('made')))}. Wages are the same either way, so ${kr(idle)} went to idle time.`, [['Room with this staff' + each, pairs(per(list.reduce((a, x) => a + x.workers * (x.output || C.worker.output), 0)))], ['Made' + each, pairs(per(tot('made')))], ['Idle time', kr(idle)]], ['make', 'workers']);
 
   if (missed > wanted * 0.05 && missed > 15) {
     const count = ranOut(h);

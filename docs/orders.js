@@ -156,7 +156,7 @@ function act(s, only, under = null, no = {}) {
         if (n > s.plan.workers) set('production', 'workers', n, 'So the lines we have can be used fully.', wage((n - s.plan.workers) * Pay.worker(s)));
       }
     } else if (out && s.strategy.buffer < 30 && (Pn.why(h)?.id ?? 'more') === 'more') set('production', 'buffer', Math.min(30, s.strategy.buffer + { cautious: 5, balanced: 10, bold: 15 }[P.kindOf(s, 'production')]), 'So we don\u2019t run out again.', r(now * 0.1) * E.materialCost(s));
-    else if (idle && !out && !peak) set('production', 'workers', Math.max(1, Math.min(s.workers, Math.ceil(Math.max(...[0, 1, 2, 3].map(i => E.expected(s, s.month + i))) * 1.15 / E.output(s)))), 'We are paid for hours we don\u2019t use.');
+    else if (idle && !out && !peak) set('production', 'workers', Math.min(s.plan.workers, Adv.crewNeed(s)), 'We are paid for hours we don\u2019t use.');
     else if (pile && s.strategy.buffer > 0) set('production', 'buffer', Math.max(0, s.strategy.buffer - { cautious: 15, balanced: 10, bold: 5 }[P.kindOf(s, 'production')]), 'We have more than enough on the shelves.');
   }
   if (has('sales')) {

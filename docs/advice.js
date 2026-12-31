@@ -1,6 +1,7 @@
 // What a manager says about an offer. Each one only speaks about what they know, and only from the terms and closed months: nothing looks ahead. Pure functions.
 import * as P from './people.js';
 import * as Pay from './pay.js';
+import * as St from './staff.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as Mk from './markets.js';
@@ -200,11 +201,16 @@ export function lines(s) {
   const make = q * E.materialCost(s) + s.workers * Pay.worker(s) + s.lines * C.line.rent + wear + E.placeOf(s).rent + E.officeCost(s), buy = q * E.materialCost(t) + place.rent + E.officeCost({ ...t, workers: 0 });
   return { idle: idle && asked && over <= 2, over, one, month, less, make, buy, q, place, want: u.want, old: s.lineAssets.filter(x => !x.left).length,
     text: s.plan.lines < 0 ? `You are selling ${-s.plan.lines > 1 ? `${-s.plan.lines} lines` : 'a line'}. The money comes in when the month closes.`
-      : idle && over <= 2 ? `About ${pairs(r(u.want))} are ordered in an ordinary month, and ${s.lines - 1} ${s.lines > 2 ? 'lines make' : 'line makes'} ${E.fmt(less)}. The oldest line costs ${kr(month)} a month in rent and depreciation, and a buyer pays ${kr(one.price)}. ${over ? `In ${over} busy ${over > 1 ? 'months' : 'month'} we would have to build stock early.` : 'We would manage the busy months too.'}${(n => n > 0 ? ` ${n > 1 ? `${n} people` : 'One person'} would no longer have a place and leave.` : '')(s.workers - (s.lines - 1) * C.line.seats)}`
+      : idle && over <= 2 ? `About ${pairs(r(u.want))} are ordered in an ordinary month, and ${s.lines - 1} ${s.lines > 2 ? 'lines make' : 'line makes'} ${E.fmt(less)}. The oldest line costs ${kr(month)} a month in rent and depreciation, and a buyer pays ${kr(one.price)}. ${over ? `In ${over} busy ${over > 1 ? 'months' : 'month'} we would have to build stock early.` : 'We would manage the busy months too.'}${(n => n > 0 ? ` ${n > 1 ? `${n} people` : 'One person'} would no longer have a place. ${kr(St.tail({ ...s, plan: { ...s.plan, workers: (s.lines - 1) * C.line.seats } }, 4, ['workers']))} goes to wages during their notice.` : '')(s.workers - (s.lines - 1) * C.line.seats)}`
       : s.lines > 1 ? `About ${pairs(r(u.want))} are ordered in an ordinary month. ${s.lines - 1} ${s.lines > 2 ? 'lines' : 'line'} would only make ${E.fmt(less)}, so I would keep them all.`
       : `We need the only line we have as long as we make the shoes ourselves. ${make > buy * 1.03 ? `But at ${pairs(q)} a month it costs ${kr(make - buy)} more than buying them from a supplier.` : `At ${pairs(q)} a month it is ${make < buy * 0.97 ? `${kr(buy - make)} cheaper than` : 'about as expensive as'} buying them from a supplier.`}` };
 }
 
+/** How many people production needs: the most in any month until three months after the last one hired could have left, so nobody is let go for a dip in the season. */
+export function crewNeed(s) {
+  const n = St.months(St.newest(s, 'workers'), s.month) + 3, top = Math.max(...Array.from({ length: n + 1 }, (_, i) => E.expected(s, s.month + i)));
+  return Math.max(1, Math.ceil(Math.min(top * 1.1, (s.lines + s.plan.lines) * C.line.capacity) / E.output(s)));
+}
 /** What the marketing manager says about the total ad budget: raise, keep, lower or stop. From what the ads gave in the last three closed months, after shoes, delivery and the ads themselves.
     The change is a step from last month, so next month shows if it was right. */
 export function adBudget(s) {

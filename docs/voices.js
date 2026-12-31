@@ -2,6 +2,7 @@
 // They see closed months, today's figures, the usual season and the public indicators. No manager, no voice.
 import * as P from './people.js';
 import * as Pay from './pay.js';
+import * as St from './staff.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as Eco from './economics.js';
@@ -25,7 +26,10 @@ const SAY = {
     const got = Mk.all(h); if (got.missed > got.want * 0.08 && got.missed > 10 && !g) add('stock', 'out', got.missed / got.want, `We ran out of shoes in ${name(h.m)}`, `${pairs(got.missed)} were ordered but not there. ${full ? `${E.buys(s) ? 'The storage holds' : 'We can make'} ${E.fmt(most)} a month, and I count on about ${E.fmt(r(now / 10) * 10)} orders.` : (ranOut(h)?.text || 'A larger safety stock would help.')}`, full ? E.buys(s) ? ['edit', 'place'] : h.workers * h.output < s.lines * C.line.capacity ? ['edit', 'workers'] : ['edit', 'lines'] : ['edit', 'buffer']);
     if (s.units > now * 2 && s.units > 60) add('stock', 'pile', s.units / Math.max(1, now) / 3, 'Too much is standing on the shelves', `${pairs(s.units)} are in stock, and I count on about ${E.fmt(r(now / 10) * 10)} orders this month. A promotion would bring some of the money back.`, ['edit', 'promo']);
     else if (s.units > E.storage(s) * 0.85) add('stock', 'full', s.units / E.storage(s), 'The storage is nearly full', `${E.fmt(s.units)} of ${E.fmt(E.storage(s))} places are taken, so there is little room for new pairs.`, E.buys(s) ? ['edit', 'place'] : ['edit', 'promo']);
-    const wages = h.workers * Pay.worker(s); if (wages && -h.pl.idle > wages * 0.25 && now < E.makes(s) * 0.75) add('production', 'idle', -h.pl.idle / wages, 'We are paid for hours we don\u2019t use', `${kr(-h.pl.idle)} went to idle time in ${name(h.m)}. We can make ${E.fmt(E.makes(s))} pairs a month, and I count on about ${E.fmt(r(now / 10) * 10)} orders.`, ['edit', 'workers']);
+    const wages = h.workers * Pay.worker(s); if (wages && -h.pl.idle > wages * 0.25 && now < E.makes(s) * 0.75 && s.plan.workers >= St.staying(s, 'workers')) { // those already on notice need no reminder
+      const keep = Adv.crewNeed(s) >= Math.min(s.workers, s.plan.workers), gone = s.workers - St.staying(s, 'workers');
+      if (!gone || !keep) add('production', 'idle', -h.pl.idle / wages, 'We are paid for hours we don\u2019t use', `${kr(-h.pl.idle)} went to idle time in ${name(h.m)}. We can make ${E.fmt(E.makes(s))} pairs a month, and I count on about ${E.fmt(r(now / 10) * 10)} orders. ${keep ? 'But it gets busier soon after anyone let go now would have left, so I would keep them.' : `Whoever gets notice now stays ${St.months(St.newest(s, 'workers'), s.month) > 1 ? `${St.months(St.newest(s, 'workers'), s.month)} months` : 'one month'} more.`}`, ['edit', keep ? 'make' : 'workers']);
+    }
     const dear = s.materials.factor * Y.goods(s); if (dear > 1.08) add('production', 'cost', dear - 1, `${E.buys(s) ? 'The supplier charges' : 'Material costs'} ${r((dear - 1) * 100)}% more than usual`, `A pair costs ${kr(E.materialCost(s))} now. ${s.materials.months ? `It lasts ${s.materials.months > 1 ? `about ${s.materials.months} more months` : 'one more month'}. ` : ''}Either the price goes up or each pair contributes less.`, ['edit', 'price']);
     if (next > now * 1.08 && next > most * 1.05 && !['grow', 'costly', 'season'].includes(g?.kind)) add('production', 'peak-' + (s.month + 1) % 12, next / most, `${name(s.month + 1)} is usually busier than we can handle`, `I count on about ${E.fmt(r(next / 10) * 10)} orders then, and ${E.buys(s) ? 'there is storage for' : 'we can make'} ${E.fmt(most)}. ${s.plan.follow ? 'I build stock early, as far as it goes.' : 'Some pairs have to be ready before that.'}`, E.buys(s) ? ['edit', 'place'] : ['edit', 'make']);
   },

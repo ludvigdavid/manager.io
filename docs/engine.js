@@ -3,6 +3,7 @@
 import * as P from './people.js';
 import { COMPANY as C } from './company.js';
 import * as Pay from './pay.js';
+import * as St from './staff.js';
 import * as Bon from './bonus.js';
 import * as Ads from './ads.js';
 import * as B from './budget.js';
@@ -14,7 +15,7 @@ import * as Y from './economy.js';
 import * as Pn from './planning.js';
 import * as Mk from './markets.js';
 
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 export const TAX = 0.206;
 export const OVERDRAFT_RATE = 0.18;
 export const FACTORING = 0.06; // what a finance company usually keeps when it buys your invoices
@@ -117,6 +118,7 @@ export function upgrade(s) {
   }
   if (s?.v === 16) { s.people = P.fromBefore(s); s.v = 17; } // 0.33: managers were all the same
   if (s?.v === 17) { s.markets = []; s.world = Mk.world(s.seed, s.month); for (const h of s.history) for (const k of ['abroad', 'goodsAbroad', 'export', 'adsAbroad', 'officeAbroad']) h.pl[k] = 0; s.v = 18; } // 0.37: Sweden was the only market
+  if (s?.v === 18) { s.staff = St.fromHistory(s); s.v = 19; } // 0.42: whoever was let go left at once, so nobody kept count of who had been there longest
   return s?.v === SAVE_VERSION ? s : null;
 }
 /** Results per level. The three levels are the same in the reports and in the budget. */
@@ -205,7 +207,7 @@ export const shelfPrice = s => r(s.plan.price * (1 - promo(s).cut));
 
 /** Office and management. Grows as the team does. */
 /** Office and bookkeeping. Managers come on top. */
-export const officeCost = s => placeOf(s).admin + Math.max(0, s.workers + s.reps + S.choice(s, 'service').people - C.overhead.freeHeads) * Pay.cost(s, C.overhead.perHead);
+export const officeCost = s => placeOf(s).admin + Math.max(0, s.workers + s.reps + St.serving(s).people - C.overhead.freeHeads) * Pay.cost(s, C.overhead.perHead);
 /** Retailers a sales team can look after. The easy ones are won first, so each new person adds a little less. */
 export const retailerRoom = (reps, led, k = 1) => r(C.rep.retailers * Math.pow(reps, 0.88) * (led ? 1 + (manager('sales').room - 1) * k : 1));
 
@@ -313,6 +315,12 @@ export const fmt = n => r(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0
 /** Shops order from a price list, so the price and the shoe itself stay the same for a while after a change. */
 export const locked = s => !!s.held && s.month < s.held.until;
 
+const TEAM = { workers: 'the production staff', reps: 'the sales team', service: 'customer service' };
+/** Who leaves when, as in \u201c2 leave after March and 1 after May\u201d. */
+export const goWhen = l => l.map((g, i) => `${g.n}${i ? '' : g.n > 1 ? ' leave' : ' leaves'} after ${monthName(g.out)}`).join(', ').replace(/, ([^,]*)$/, ' and $1');
+const staffNotes = res => St.TEAMS.flatMap(k => { const o = res[k], n = o.fresh.reduce((a, g) => a + g.n, 0);
+  return [...(n ? [`${n > 1 ? n : 'One'} in ${TEAM[k]} got notice. ${goWhen(o.fresh)}`] : []), ...(o.back ? [`${o.back > 1 ? `${o.back} notices` : 'One notice'} in ${TEAM[k]} taken back`] : []), ...(o.left ? [`${o.left > 1 ? o.left : 'One'} in ${TEAM[k]} left after their notice`] : [])]; });
+
 /** Keeps every choice inside what is possible right now. */
 export function cleanPlan(s) {
   const p = s.plan;
@@ -331,7 +339,7 @@ export function cleanPlan(s) {
   if (p.place === 'factory') {
     const room = seats(s), most = p.lines < 0 ? room : Math.max(room, Math.min(s.workers, p.workers));
     if (p.lines < 0 && p.workers > most) p.cut = Math.max(p.cut || 0, p.workers); else if (p.lines >= 0 && p.cut) { p.workers = Math.max(p.workers, Math.min(p.cut, Math.max(room, s.workers))); delete p.cut; }
-    p.workers = clamp(p.workers, 0, p.lines < 0 ? room : Math.max(room, s.workers));
+    p.workers = clamp(p.workers, 0, p.lines < 0 ? room : Math.max(room, St.staying(s, 'workers')));
   } else delete p.cut;
   p.loan = clamp(p.loan, -s.b.loan, Math.max(0, loanLimit(s) - s.b.loan));
   if (s.model) p.model = false;
@@ -435,7 +443,7 @@ export function step(old, { noise = true } = {}) {
   // 5. Running costs
   spend('marketing', 'marketing', Ads.total(plan.ads));
   spend('salesStaff', 'staff', s.reps * Pay.rep(s));
-  spend('service', 'staff', S.choice(s, 'service').cost);
+  spend('service', 'staff', St.serving(s).cost);
   spend('rent', 'running', placeOf(s).rent);
   spend('lineRent', 'running', s.lines * C.line.rent);
   spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s));
@@ -460,13 +468,13 @@ export function step(old, { noise = true } = {}) {
   if (plan.place !== s.place) { if (C.move[plan.place]) spend('other', 'running', C.move[plan.place]); notes.push({ home: 'You are moving everything home', store: 'The small warehouse is ready next month', depot: 'The large warehouse is ready next month', factory: 'Your own production is ready next month' }[plan.place]); }
   if (plan.enter) { const x = Mk.info(plan.enter), n = Mk.entry(s, plan.enter); spend('officeAbroad', 'running', n); s.markets.push({ ...Mk.enter(s, plan.enter), total: -n, fresh: true }); notes.push(`Started preparing for ${x.in}. The shop opens in ${monthName(s.month + x.wait + 1)}`); }
   if (plan.exit) { const x = Mk.info(plan.exit), mk = Mk.get(s, plan.exit), n = Mk.closing(s, plan.exit); spend('officeAbroad', 'running', n); s.markets = s.markets.filter(y => y !== mk); s.left = [...(s.left || []), { id: mk.id, since: mk.since, m: s.month, total: mk.total - n }].slice(-8); notes.push(`Left ${x.in}. Closing cost ${fmt(n)} kr`); }
-  const leaving = Math.max(0, s.workers - plan.workers) * Pay.worker(s) + Math.max(0, s.reps - plan.reps) * Pay.rep(s) + C.managers.reduce((a, x) => a + (P.leaves(s, x.id) ? role(s, x.id).wage * P.notice(s, x.id) : 0), 0);
-  if (leaving) { spend('other', 'staff', leaving); notes.push(`Paid ${fmt(leaving)} kr in notice pay`); }
+  const quits = {}, leaving = C.managers.reduce((a, x) => a + (P.leaves(s, x.id) ? role(s, x.id).wage * P.notice(s, x.id) : 0), 0);
+  if (leaving) { spend('other', 'staff', leaving); notes.push(`Paid ${fmt(leaving)} kr to the managers who leave, for their notice`); }
 
   // People who earn less than they would elsewhere may leave by themselves
   if (noise && Pay.quits(s)) {
     const n = s.workers + s.reps;
-    if (n && rnd(s) < Pay.quits(s)) { const k = rnd(s) * n < s.workers ? 'workers' : 'reps'; if (plan[k] > 0 && plan[k] >= s[k]) { const n = r((k === 'workers' ? Pay.worker(s) : Pay.rep(s)) / 1000) * 1000; plan[k]--; spend('other', 'staff', n); notes.push(`${k === 'workers' ? 'One of the production staff' : 'Someone in the sales team'} left for a better paid job. Overtime and advertising for a new one cost ${fmt(n)} kr`); } }
+    if (n && rnd(s) < Pay.quits(s)) { const k = rnd(s) * n < s.workers ? 'workers' : 'reps'; if (plan[k] > 0 && plan[k] >= s[k]) { const n = r((k === 'workers' ? Pay.worker(s) : Pay.rep(s)) / 1000) * 1000; plan[k]--; quits[k] = 1; spend('other', 'staff', n); notes.push(`${k === 'workers' ? 'One of the production staff' : 'Someone in the sales team'} left for a better paid job. Overtime and advertising for a new one cost ${fmt(n)} kr`); } }
     if (rnd(s) < Pay.quits(s) / 3) { const l = C.managers.filter(x => s.managers[x.id] && plan.managers[x.id]), x = l[Math.floor(rnd(s) * l.length)]; if (x) { delete plan.managers[x.id]; notes.push(`Your ${x.name === 'CFO' ? 'CFO' : role(s, x.id).name.toLowerCase()} left for a better paid job`); } }
   }
 
@@ -534,7 +542,7 @@ export function step(old, { noise = true } = {}) {
   for (const mk of s.markets) if (mk.fresh) delete mk.fresh; else if (mk.wait && !--mk.wait) notes.push(`${Mk.info(mk.id).name} opens now. Nobody knows the brand there yet`);
   if (plan.managers.production && !has(s, 'production')) plan.follow = true; // a new production manager takes over the number of pairs
   if (plan.managers.marketing && !has(s, 'marketing')) { plan.adsBy = true; plan.adTotal = Ads.total(plan.ads); } // and a marketing manager the division of the ad budget
-  s.place = plan.place; s.workers = plan.workers; s.reps = plan.reps; P.change(s); s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
+  s.place = plan.place; notes.push(...staffNotes(St.close(s, quits, s.month - 1))); P.change(s); s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
   delete plan.cut; plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0; plan.enter = plan.exit = null;
   if (back !== undefined) plan.make = back;
   s.offer = null; s.accepted = false; s.news = null; delete s.notice;

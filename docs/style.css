@@ -198,3 +198,4 @@ input[type=text]{width:100%;min-height:52px;border:0;border-radius:16px;backgrou
 .sumup h2{margin-bottom:4px}.sumup p{color:var(--mute);line-height:1.35}.dec{align-items:center}.dec .t>small:first-child{margin:0}.mini.yes{background:var(--accent);color:#fff}
 .list.icons .row .t{min-width:min-content}
 .row:disabled:not([aria-checked=true]){cursor:default}.row:disabled:not([aria-checked=true])>:first-child{opacity:.4}.row:disabled:not([aria-checked=true])>.t{color:var(--mute)}
+[data-go]{display:contents}
