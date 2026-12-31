@@ -47,7 +47,7 @@ export function pass(e, month) {
   const t = e.trend ||= { seed: (e.seed ^ 0x51ed270b) | 0, v: 0, to: 0, left: 0 }; if (--t.left <= 0) aim(t); t.v = clamp(t.v + (t.to - t.v) * 0.05, -1, 1);
   e.slow += (e.level - e.slow) * 0.14; // interest and goods follow later
   e.hist = [...e.hist, look(e, month)].slice(-24);
-  if (e.tell && !--e.tell) { const [title, text] = HEADS[e.phase][Math.floor(rnd(e) * 2)]; e.head = { title, text }; }
+  if (e.tell && !--e.tell) { const [title, text] = HEADS[e.phase][Math.floor(rnd(e) * 2)]; e.head = { title, text, eco: true }; }
 }
 
 /* ---------- What it does ---------- */

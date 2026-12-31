@@ -140,6 +140,6 @@ export function answer(s, how, notes = []) {
 /** What the CFO says about it on Home and in the meeting. */
 export function invite(s) {
   const d = due(s); if (!d) return null; const y = E.yearOf(s.month);
-  return d.why === 'first' ? { ...d, title: 'I have a budget for you to approve', text: `It covers the rest of year ${y}, from the months we have closed and the costs we have.` }
-    : d.why === 'year' ? { ...d, title: `The budget for year ${y} needs your approval`, text: 'Until you decide, last year\u2019s result is the budget.' } : { ...d, title: 'The budget no longer fits', text: `${d.text}. I have a new one for the rest of the year.` };
+  return d.why === 'first' ? { ...d, title: 'I have a budget for you to approve', text: `It covers the rest of ${E.fy(y)}, from the months we have closed and the costs we have.` }
+    : d.why === 'year' ? { ...d, title: `The budget for ${E.fy(y)} needs your approval`, text: 'Until you decide, last year\u2019s result is the budget.' } : { ...d, title: 'The budget no longer fits', text: `${d.text}. I have a new one for the rest of the year.` };
 }

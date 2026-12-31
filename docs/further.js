@@ -6,7 +6,7 @@ import * as Ord from './orders.js';
 import * as Mk from './markets.js';
 import * as Adv from './advice.js';
 export const STAGES = [
-  { id: 0, name: 'Now', note: 'The company opens in January, year 1. Every decision is yours from the start.' },
+  { id: 0, name: 'Now', note: 'The company opens in January 2027. Every decision is yours from the start.' },
   { id: 12, name: '1 year in', note: 'Others have run it for a year. It has customers, a year of reports and perhaps its first managers.' },
   { id: 24, name: '2 years in', note: 'Two years of reports, and usually a larger company with more people.' },
   { id: 36, name: '3 years in', note: 'The largest start, with three years of reports.' },

@@ -799,3 +799,16 @@ test('a demand report can be had before anything is bought, costs what it says a
   s.help = 'learn'; assert.equal(Dm.cost(s, 'quick'), 0); assert(Dm.cost(s, 'survey') > 0);
   const old = En.upgrade(JSON.parse(JSON.stringify(s))); assert.deepEqual(Dm.reports(old), []);
 });
+
+import * as Mail from '../docs/mail.js';
+test('everything people have to say comes to the inbox once a month, and offers are answered there', () => {
+  assert.equal(En.dated(0), 'January 2027'); assert.equal(En.dated(13), 'February 2028'); assert.equal(En.fy(1), 'FY2027');
+  let offers = 0, said = 0; for (const [seed, place, help] of [[3, 'factory', 'normal'], [8, 'factory', 'learn'], [5, 'home', 'real'], [12, 'factory', 'normal']]) {
+    let s = newGame({ seed, level: 'normal', setup: { place } }); s.help = help; assert(Mail.collect(s)); assert(!Mail.collect(s)); assert(Mail.unread(s) >= 1);
+    for (let i = 0; i < 20 && !s.over; i++) { bots.careful(s); if (s.month === 4 && place === 'factory') s.plan.managers = { sales: true, cfo: true }; const had = Mail.list(s).find(x => Mail.open(s, x)); s.accepted = false; Mail.answer(s); s = step(s); if (had) { assert.equal(Mail.find(s, had.id).yes, false); assert(!Mail.open(s, Mail.find(s, had.id))); }
+      if (s.over) break; assert(Mail.collect(s, () => [null, { id: 'x', s: 'Extra', b: 'Text', l: [] }])); const now = Mail.list(s).filter(x => x.m === s.month); assert.equal(now.length, new Set(now.map(x => x.id)).size); assert(Mail.list(s).length <= 40);
+      assert.equal(now.some(x => Mail.open(s, x)), !!s.offer); assert.equal(now.some(x => x.s === s.news?.title), !!s.news); offers += !!s.offer; for (const x of now) { assert(x.f?.n && x.b.length && x.s); assert(!/undefined|NaN|null/.test(JSON.stringify([x.s, x.b, x.f]))); if (help === 'real') assert(x.f.n !== 'Your advisor'); }
+      const v = now.find(x => x.v); if (v) { said++; Mail.read(s, v.id); assert.equal(s.heard[v.v].m, s.month); assert(v.r); } }
+  }
+  assert(offers > 2 && said > 2);
+});

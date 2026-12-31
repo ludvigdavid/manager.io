@@ -3,7 +3,7 @@
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 
-const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', k0 = n => kr(r(n / 1000) * 1000), sum = (l, f) => l.reduce((a, x) => a + f(x), 0), avg = (l, f) => (l.length ? sum(l, f) / l.length : 0), when = m => `${E.monthName(m)}, year ${E.yearOf(m)}`;
+const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', k0 = n => kr(r(n / 1000) * 1000), sum = (l, f) => l.reduce((a, x) => a + f(x), 0), avg = (l, f) => (l.length ? sum(l, f) / l.length : 0), when = m => `${E.monthName(m)} ${E.calendar(m)}`;
 const own = h => h.b.capital + h.b.retained, kind = id => C.qualities.find(q => q.id === id), placeOf = id => C.places.find(p => p.id === id), rev = h => h.pl.revenue, left = h => h.pl.revenue + h.pl.material + h.pl.making + h.pl.shipping + (h.pl.goodsAbroad || 0) + (h.pl.export || 0);
 const fixed = h => -(h.pl.idle + h.pl.lineRent + h.pl.salesStaff + h.pl.service + h.pl.rent + h.pl.admin + (h.pl.bonus || 0) + (h.pl.officeAbroad || 0));
 const adsOf = h => -h.pl.marketing, space = h => -(h.pl.rent + h.pl.lineRent + h.pl.idle), a_ = n => (/^own/i.test(n) ? n : `a ${n}`).toLowerCase();

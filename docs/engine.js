@@ -48,6 +48,10 @@ export const quality = s => { const q = C.qualities.find(q => q.id === s.plan.qu
 export const promo = s => C.promos.find(p => p.id === s.plan.promo);
 export const monthName = m => MONTHS[m % 12];
 export const yearOf = m => Math.floor(m / 12) + 1;
+/** The game starts in January 2027. yearOf counts the company's years from 1 and is what everything is stored under. */
+export const calendar = m => C.firstYear - 1 + yearOf(m);
+export const fy = y => `FY${C.firstYear - 1 + y}`;
+export const dated = m => `${monthName(m)} ${calendar(m)}`;
 
 // Small seeded generator, so a saved game continues the same way after a reload.
 function rnd(s) {
@@ -311,7 +315,7 @@ const OFFERS = {
     ok: s => s.month > 1 && usual(s) >= 20,
     // Mostly a part of an ordinary month, now and then more than you can deliver. A known brand gets larger orders and a better price, and a large order a lower one
     make: s => { const size = Math.pow(rnd(s), 1.5) * 1.5 + 0.25; return { units: Math.min(storage(s), Math.max(10, r(usual(s) * size * (0.6 + s.brand / 125) / 10) * 10)), price: r(s.plan.price * clamp(between(s, 0.36, 0.68) + (s.brand - 50) / 1000 - size * 0.03, 0.3, 0.68) / 5) * 5, whole: true, wait: 1 + Math.floor(rnd(s) * 3), extra: rnd(s) < 0.4 ? r(usual(s) * size * s.plan.price * between(s, 0.02, 0.12) / 500) * 500 : 0 }; },
-    text: o => `They want ${o.units} pairs at ${o.price} kr each and pay after ${(o.wait || 2) * 30} days.${o.extra ? ` They want their own boxes and labels, which costs you ${fmt(o.extra)} kr.` : ''} The pairs are taken from stock first.${o.whole ? ' If you deliver fewer, they pay for fewer, and your reputation suffers.' : ''}`,
+    text: o => `We want ${o.units} pairs at ${o.price} kr each and pay after ${(o.wait || 2) * 30} days.${o.extra ? ` We also want our own boxes and labels, which costs you ${fmt(o.extra)} kr.` : ''} The pairs are taken from stock first.${o.whole ? ' If you deliver fewer, we pay for fewer, and we will tell others about it.' : ''}`,
   },
   fair: {
     title: 'Stand at the spring trade fair', yes: 'Book the stand', no: 'Skip it',
@@ -321,7 +325,7 @@ const OFFERS = {
   machine: {
     title: 'Used production line for sale', yes: 'Buy the line', no: 'Pass',
     ok: s => s.month > 3 && !buys(s) && s.lines < 4, make: s => ({ cost: r(C.line.cost * between(s, 0.4, 0.95) / 5000) * 5000 }),
-    text: o => `A closing factory sells a line for ${fmt(o.cost)} kr instead of ${fmt(C.line.cost)} kr. You pay now and can use it from next month. It needs staff to run.`,
+    text: o => `Our factory is closing, and we sell a line for ${fmt(o.cost)} kr instead of ${fmt(C.line.cost)} kr. You pay now and can use it from next month. It needs staff to run.`,
   },
   prepay: {
     title: 'Discount from your supplier', yes: 'Take the deal', no: 'Keep normal terms',
@@ -332,12 +336,12 @@ const OFFERS = {
     title: 'Leftover pairs from your supplier', yes: 'Buy the pairs', no: 'Decline',
     ok: s => s.month > 1 && buys(s) && space(s) >= 20 && large(s),
     make: s => { const units = Math.max(10, Math.floor(Math.min(space(s), Math.max(20, usual(s)) * between(s, 0.4, 4)) / 10) * 10); return { units, price: r(materialCost(s) * between(s, 0.6, 1.25) / 5) * 5 }; },
-    text: o => `Another customer cancelled. You can buy all ${fmt(o.units)} pairs for ${fmt(o.price)} kr each, with your name on them. You pay on delivery, and they take room in your storage.`,
+    text: o => `Another customer has cancelled. You can buy all ${fmt(o.units)} pairs for ${fmt(o.price)} kr each, with your name on them. You pay on delivery, and they take room in your storage.`,
   },
   factoring: {
     title: 'Get paid early for your invoices', yes: 'Sell the invoices', no: 'Wait for payment',
     ok: s => s.b.receivables > 60000 && s.b.cash < 350000, make: s => ({ amount: s.b.receivables, fee: r(s.b.receivables * between(s, 0.02, 0.1)) }),
-    text: o => `A finance company pays out your ${fmt(o.amount)} kr in unpaid invoices now, for a fee of ${fmt(o.fee)} kr.`,
+    text: o => `We pay out your ${fmt(o.amount)} kr in unpaid invoices now, for a fee of ${fmt(o.fee)} kr.`,
   },
 };
 const NEWS = [

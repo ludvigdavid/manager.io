@@ -1,5 +1,6 @@
 // Everything that is specific to the company. Swap this file to play another business.
 export const COMPANY = {
+  firstYear: 2027, // the first January is in this year
   defaultName: 'Nord Sneakers', country: 'Sweden',
   product: 'sneakers', unit: 'pair', units: 'pairs',
   // January to December
