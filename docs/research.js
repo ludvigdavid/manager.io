@@ -20,7 +20,7 @@ const KEYS = {
 };
 const now = v => v.hist[v.hist.length - 1], made = v => r((M.matter(v).material + E.labour()) * (v.p || 1));
 /** Always the same for the same company, figure and quarter, so a range doesn't move when you look again. 0 to 1. */
-function chance(s, id, key, every = 3) { let h = 2166136261; for (const c of `${s.id || s.name}|${id}|${key}|${Math.floor(s.month / every)}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+export function chance(s, id, key, every = 3) { let h = 2166136261; for (const c of `${s.id || s.name}|${id}|${key}|${Math.floor(s.month / every)}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
 /* ---------- How much is known ---------- */
 const mem = (s, id) => s.know?.[id] || {};
@@ -82,7 +82,7 @@ export function warnings(s, v) {
 
 /* ---------- Finding out ---------- */
 const study = s => (s.plan.study ||= {});
-export const COSTS = { tear: (s, v) => M.shelf(v) + Pay.cost(s, R.tear.cost), ask: s => Pay.cost(s, R.ask.cost), report: s => Pay.cost(s, R.report.cost) };
+export const COSTS = { tear: (s, v) => M.shelf(v) + Pay.cost(s, R.tear.cost), ask: s => Pay.cost(s, R.ask.cost), report: s => Pay.cost(s, R.report.cost), demand: (s, kind) => (kind === 'quick' && help(s) === 'learn' ? 0 : Pay.cost(s, C.demand.kinds[kind].cost)) };
 /** id is a competitor for tear, and a country ('se' at home) for ask and report. */
 export const chosen = (s, kind, id) => !!s.plan.study?.[kind]?.includes(id);
 export function toggle(s, kind, id) { const l = study(s)[kind] ||= []; if (l.includes(id)) l.splice(l.indexOf(id), 1); else l.push(id); }
@@ -91,7 +91,7 @@ const everyone = s => [s.rivals, ...(s.markets || []).map(mk => mk.rivals)].flat
 /** What the studies chosen for this month cost, without the monthly budget. */
 export function ordered(s) {
   const p = s.plan.study; if (!p) return 0; const all = everyone(s);
-  return (p.tear || []).reduce((a, id) => { const v = all.find(x => x.id === id && !x.closed); return a + (v ? COSTS.tear(s, v) : 0); }, 0) + ['ask', 'report'].reduce((a, k) => a + (p[k] || []).filter(l => listOf(s, l).length).length * COSTS[k](s), 0);
+  return (p.tear || []).reduce((a, id) => { const v = all.find(x => x.id === id && !x.closed); return a + (v ? COSTS.tear(s, v) : 0); }, 0) + (p.demand || []).reduce((a, n) => a + n, 0) + ['ask', 'report'].reduce((a, k) => a + (p[k] || []).filter(l => listOf(s, l).length).length * COSTS[k](s), 0);
 }
 /** The month's work: what was known fades, the budget and the studies add to it. Runs after the competitors have played the month. */
 export function month(s) {

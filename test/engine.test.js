@@ -781,3 +781,21 @@ test('a company that has gone bankrupt gets a story that adds up and names what 
   for (const [k, s] of Object.entries(cases)) { const x = Ending.story(s), t = x.road; assert(x.weights.some(w => w.id === k), k + ' ' + x.weights.map(w => w.id)); assert(Math.abs(t.start + t.rows.reduce((a, r) => a + r[1], 0) - t.end) < 2, k);
     assert.equal(x.curve.length, s.history.length + 1); assert(x.signs.length > 1 && x.signs.every((y, i, l) => !i || y.m >= l[i - 1].m)); for (const w of x.weights) { assert(w.cost > 0 && w.m <= x.m); assert(!/NaN|undefined|Infinity/.test(w.title + w.text + w.instead)); } }
 });
+
+import * as Dm from '../docs/demand.js';
+test('a demand report can be had before anything is bought, costs what it says and is close to what is ordered', () => {
+  let inside = 0, n = 0;
+  for (let seed = 1; seed <= 12; seed++) for (const place of ['home', 'factory']) {
+    let s = newGame({ seed: seed * 17, level: 'normal', name: 'T' + seed, setup: { place } }); const before = JSON.stringify({ ...s, demand: 0, plan: 0 }), x = Dm.order(s, 'survey');
+    assert.equal(JSON.stringify({ ...s, demand: 0, plan: 0 }), before); assert.equal(Dm.order(s, 'survey'), undefined); assert.equal(Rs.ordered(s), Dm.cost(s, 'survey')); assert.deepEqual(Object.keys(x.by), Co.qualities.map(q => q.id));
+    for (const l of Object.values(x.by)) for (const v of ['first', 'known']) l.forEach((p, i) => { assert(p[v].all[0] <= p[v].all[1]); if (i) assert(p[v].all[1] <= l[i - 1][v].all[1], 'fewer at a higher price'); });
+    const row = x.by[s.plan.quality].find(p => p.price === s.plan.price), cost = Rs.ordered(s); assert(row); if (place === 'home') assert.deepEqual(row.first.shops, [0, 0]);
+    const office = step({ ...structuredClone(s), plan: { ...structuredClone(s.plan), study: undefined } }, { noise: false }).history.at(-1).pl.admin; assert.equal(step(s, { noise: false }).history.at(-1).pl.admin, office - cost);
+    let sum = 0; for (let i = 0; i < 3; i++) { s.offer = null; s.units += 20000; s.b.inventory += 20000; s.b.capital += 20000; s.plan.make = 0; s.b.cash += 1e6; s.b.capital += 1e6; s = step(s); assert(En.balances(s.b)); assert(!s.plan.study); sum += s.history.at(-1).want / 3; }
+    n++; if (sum >= row.first.all[0] && sum <= row.first.all[1]) inside++;
+  }
+  assert(inside / n > 0.7, `${inside} of ${n}`);
+  const s = newGame({ seed: 3, level: 'normal' }), w = k => { const p = Dm.make(s, k).by[s.plan.quality].find(p => p.price === s.plan.price).first.all; return (p[1] - p[0]) / (p[1] + p[0]); }; assert(w('quick') > w('survey') && w('survey') > w('test'));
+  s.help = 'learn'; assert.equal(Dm.cost(s, 'quick'), 0); assert(Dm.cost(s, 'survey') > 0);
+  const old = En.upgrade(JSON.parse(JSON.stringify(s))); assert.deepEqual(Dm.reports(old), []);
+});

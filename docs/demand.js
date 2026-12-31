@@ -1,0 +1,58 @@
+// The demand report: how many pairs people would order at different prices, also before the company has sold anything.
+// The figures come from the game's own demand, played on a copy of the company that never runs out of pairs, and are told as a range. Pure functions, except order().
+import { COMPANY as C } from './company.js';
+import * as E from './engine.js';
+import * as K from './customers.js';
+import * as Ads from './ads.js';
+import * as Pay from './pay.js';
+import * as Pc from './prices.js';
+import { chance, COSTS } from './research.js';
+import { help } from './coach.js';
+
+const R = C.demand, r = Math.round, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), MANY = 20000;
+export const KINDS = Object.keys(R.kinds), PERIODS = [['first', 'Next 3 months'], ['known', 'If well known']], WHO = [...Object.entries(C.crowd.groups).map(([k, x]) => [k, x.name, x.note]), ['shops', 'Shops', 'Order for their own customers, at the price to shops']];
+export const cost = (s, kind) => COSTS.demand(s, kind);
+export const reports = s => s.demand || [];
+export const latest = s => reports(s).at(-1);
+/** One of each kind a month: asking the same people again gives the same answer. */
+export const done = (s, kind) => reports(s).some(x => x.m === s.month && x.kind === kind);
+
+/** The prices asked about, from cheap to dear for that shoe, and the player's own. */
+export function prices(s, quality) {
+  const ref = C.qualities.find(q => q.id === quality).ref * Pay.prices(s) * (s.dear || 1), l = R.steps.map(x => clamp(r(ref * x / 50) * 50, C.price.min, E.topPrice(s))), own = s.plan.price;
+  if (quality !== s.plan.quality) return l; const i = l.findIndex(p => Math.abs(p / own - 1) < 0.05); if (i < 0) l.push(own); else l[i] = own; return l.sort((a, b) => a - b);
+}
+/** Three months with this price and shoe, with today's ads and sales team, no luck and enough pairs in stock. known: as if many already knew the brand and thought what the shoe deserves. */
+function play(s, price, quality, known = false) {
+  let t = structuredClone({ ...s, history: s.history.slice(-12), reviews: [], budgets: {} }), out = []; Object.assign(t.plan, { price, quality, promo: 'none', follow: false, adsBy: false, make: 0, loan: 0, payout: 0, lines: 0, model: false, buy: null, enter: null, exit: null }); delete t.plan.study;
+  t.offer = t.news = null; t.accepted = false; t.grace = 0;
+  for (let i = 0; i < 3; i++) {
+    const add = (k, n) => { t.b[k] += n; t.b.capital += n; }; add('inventory', (MANY - t.units) * E.materialCost(t)); t.units = MANY; add('cash', 1e8 - t.b.cash); t.under = 0; t.over = false;
+    if (known) { t.awareness = Math.max(R.known, s.awareness); t.brand = Math.max(s.brand, C.qualities.find(q => q.id === quality).target); }
+    const d = E.demand(t), draw = Pc.drawn(price, quality), mix = Pc.crowd(t).mix, part = known ? (s.seasons || C.season)[t.month % 12] : 1; t = E.step(t, { noise: false }); const h = t.history.at(-1), again = d.online ? d.again / d.online : 0, online = h.want - h.wholesale;
+    out.push(Object.fromEntries([['shops', h.wholesale], ...Object.keys(draw).map(k => [k, online * ((1 - again) * draw[k] + again * mix[k])])].map(([k, v]) => [k, v / part])));
+  }
+  return mean(out);
+}
+const mean = l => Object.fromEntries(Object.keys(l[0]).map(k => [k, l.reduce((a, x) => a + x[k], 0) / l.length])), total = x => Object.values(x).reduce((a, b) => a + b, 0);
+/** Rounded so that the figure looks as uncertain as it is. */
+export function range(n, half) { const w = n * half, step = w * 2 < 12 ? 1 : w * 2 < 40 ? 5 : w * 2 < 150 ? 10 : 50, lo = Math.max(0, Math.floor((n - w) / step) * step); return [lo, Math.max(lo + (n >= 0.5 ? 1 : 0), Math.ceil((n + w) / step) * step)]; }
+
+/** What a report of this kind says today. */
+export function make(s, kind) {
+  const X = R.kinds[kind], q3 = X.all ? C.qualities.map(q => q.id) : [s.plan.quality], miss = help(s) === 'real' ? R.real : R.miss, by = {};
+  const season = (s.seasons || C.season).map((x, i) => x * (1 + (chance(s, kind, 'm' + i) * 2 - 1) * X.wide * 0.25)), top = season.reduce((a, b) => a + b, 0) / 12;
+  for (const q of q3) {
+    const off = (chance(s, kind, 'level' + q) * 2 - 1) * X.wide * miss, tilt = (chance(s, kind, 'tilt' + q) * 2 - 1) * X.wide * 0.4;
+    by[q] = prices(s, q).map((price, i, l) => { const f = 1 + clamp(off + tilt * (i / (l.length - 1) * 2 - 1), -0.7, 1.2), tell = (m, w) => ({ ...Object.fromEntries(Object.entries(m).map(([k, v]) => [k, range(v * f, w)])), all: range(total(m) * f, w) });
+      return { price, first: tell(play(s, price, q), X.wide), known: tell(play(s, price, q, true), X.wide * R.later) }; });
+  }
+  const out = { m: s.month, kind, price: s.plan.price, quality: s.plan.quality, ads: Ads.total(s.plan.ads), reps: s.plan.reps, by, season: season.map(x => r(x / top * 100)) };
+  if (X.model && s.history.length) { const up = C.model.usual / s.fresh - 1, w = C.model.spread + X.wide, at = up + (chance(s, kind, 'model') * 2 - 1) * X.wide; out.model = [r((at - w) * 20) * 5, r((at + w) * 20) * 5]; }
+  return out;
+}
+/** Ordered and read at once. The bill is paid when the month closes, like the other studies. */
+export function order(s, kind) {
+  if (done(s, kind)) return; const n = cost(s, kind), x = make(s, kind);
+  s.demand = [...reports(s), x].slice(-R.kept); ((s.plan.study ||= {}).demand ||= []).push(n); return x;
+}
