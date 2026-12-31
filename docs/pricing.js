@@ -30,6 +30,13 @@ export function costs(s) {
 /** Average total cost at another volume, with the same fixed costs. */
 export const atc = (c, q) => c.avc + c.fixed / q;
 
+/** The volumes that matter on the cost curve. A point that can't be reached is null: even when the price doesn't cover the variable cost, scale when there is no fixed cost to share. */
+export const NEAR = 0.05; // how close to the lowest average cost counts as an efficient size
+export function points(c) {
+  const each = c.price - c.avc, even = each > 0 ? Math.max(1, Math.ceil(c.fixed / each)) : null, low = atc(c, c.room), scale = c.fixed > 0 ? Math.min(c.room, Math.max(1, Math.ceil(c.fixed / (low * (1 + NEAR) - c.avc)))) : null;
+  return { even, fits: even !== null && even <= c.room, scale, low, room: c.room, safety: even !== null && c.q > 0 ? (c.q - even) / c.q * 100 : null, shut: c.avc };
+}
+
 /** Price elasticity at the latest price, from the clear price changes of the last two years weighed together. Large changes tell more, and those where the ads changed too tell less. */
 export function elasticity(s) {
   const l = Eco.elasticities(s).filter(x => x.m > s.month - 25); if (!l.length) return null;

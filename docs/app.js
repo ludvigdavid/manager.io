@@ -9,7 +9,7 @@ import * as Ceo from './ceo.js';
 import * as Pn from './planning.js';
 import * as Mk from './markets.js';
 import * as De from './deals.js';
-import { esc, ic, ck, seg, chart, curves, short, num, roll, setNum, formats } from './parts.js';
+import { esc, ic, ck, seg, chart, curves, costPicture, short, num, roll, setNum, formats } from './parts.js';
 import * as R from './reports.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
@@ -37,7 +37,7 @@ import * as Guide from './guide.js';
 import * as Further from './further.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.48.0';
+export const VERSION = '0.49.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -470,24 +470,34 @@ const priceWord = () => { const x = last() && Price.advice(s); return !x ? 'Afte
 const priceRow = () => row({ ...PRICE, sub: priceWord(), v: '' });
 function pricingSheet() {
   const x = last() && Price.advice(s), c = x?.c; if (!c) return open(`${title('Costs and price')}${say('This needs a month with pairs sold.')}`);
-  const w = seller() && Price.words(s, x), want = seller() && Price.wants(s, x), el = seller() && x.el, q = Math.round(c.q), room = Math.max(c.room, q), two = c.web && c.shop, own = !buys();
+  const w = seller() && Price.words(s, x), want = seller() && Price.wants(s, x), el = seller() && x.el, q = Math.round(c.q), two = c.web && c.shop, own = !buys();
   const pair = (name, f) => { const a = c.web && kr(f(c.web)), b = c.shop && kr(f(c.shop)); return two ? `<div class="row"><span class="t">${name}</span><span class="a">${a}</span><span class="bd">${b}</span></div>` : `<div class="row"><span class="t">${name}</span><span class="a">${a || b || '\u2013'}</span></div>`; };
   const sum = f => pair('Contribution per pair', f).replace('class="row"', 'class="row sum"');
+  const pt = Price.points(c), pcs = n => `${fmt(n)}${NB}pairs`, marks = [
+    { id: 'even', n: 1, name: 'Break-even volume', q: pt.fits ? pt.even : null, v: pt.even === null ? 'None' : pcs(pt.even), sub: pt.even === null ? 'The price doesn\u2019t cover the variable cost, so no volume is enough' : `The smallest volume without a loss. Price meets ATC${pt.fits ? '' : ', but there is no room for that many'}` },
+    { id: 'scale', n: 2, name: 'Minimum efficient scale', q: pt.scale, v: pt.scale === null ? 'None' : pcs(pt.scale), sub: `From here ATC is within ${Price.NEAR * 100}% of its lowest, ${kr(pt.low)}. More pairs hardly make each one cheaper` },
+    { id: 'room', n: 3, name: 'Capacity limit', q: c.room, v: pcs(c.room), sub: `${own ? 'What staff and lines can make' : 'What the storage holds'}. More than this takes ${own ? 'more staff or another line' : 'larger premises'}` },
+    { id: 'you', n: 0, name: 'You', q: Math.min(c.room, c.q), v: pcs(q), sub: pt.safety === null ? 'Pairs sold a month' : pt.safety >= 0 ? `Margin of safety ${pctf(pt.safety)}. Sales can fall that much before there is a loss` : `${pcs(Math.max(1, pt.even - q))} short of break-even` },
+    { id: 'shut', n: 4, name: 'Shutdown point', q: null, v: kr(pt.shut), sub: c.price < c.avc ? 'You are below it. Each pair sold makes the loss larger' : 'Price equals AVC. Below this price it is better to sell nothing at all' }];
   open(`${title('Costs and price')}${w ? `<section class="pan"><p class="mut sm">Your sales manager\u2019s view</p><h2>${w.title}</h2><p style="margin-top:4px">${w.why}</p>${want && !want.locked ? `<button class="sec" data-a="useprice" data-id="${want.to}" style="margin-top:12px">Set the price to ${kr(want.to)}</button>` : ''}</section>` : ''}
-    <h3>Costs for a pair, ${c.months > 1 ? `${E.monthName(c.from)} to ${E.monthName(c.to)}` : E.monthName(c.to)}</h3><section class="pan"><p class="mut sm" id="pr-t"></p><p class="val" id="pr-n" style="text-align:left"></p><div class="chart" id="pr-c"></div></section>
-    ${say('Average total cost at different volumes, with the fixed costs you have now. The dot is you. Drag to see another volume.')}
+    <h3>Costs for a pair, ${c.months > 1 ? `${E.monthName(c.from)} to ${E.monthName(c.to)}` : E.monthName(c.to)}</h3><section class="pan"><p class="mut sm" id="pr-t"></p><p class="val" id="pr-n" style="text-align:left"></p><div class="chart" id="pr-c"></div><div id="pr-s" style="margin-top:14px"></div></section>
+    <h3>Points on the curve</h3><section class="pan list" style="--in:50px">${marks.map(m => `<button class="row" data-a="prpoint" data-id="${m.id}" aria-pressed="false"><span class="ptn ${m.n ? '' : 'dot'}">${m.n || ''}</span><span class="t">${m.name}<small>${m.sub}</small></span><span class="a">${m.v}</span></button>`).join('')}</section>
+    ${say('Touch a point to see it in the chart, or drag along the curve. The shaded box is what you earn before interest and tax: the pairs times the distance between price and ATC. It turns red when that is a loss.')}
+    <h3>What a pair costs</h3>
     <section class="pan list">${fig('Average fixed cost (AFC)', kr(c.afc), `${kr(c.fixed)} a month over ${fmt(q)} pairs`)}${fig('Average variable cost (AVC)', kr(c.avc), 'Goods and delivery', own ? 'Your staff are paid by the month whatever they make, so their wages count as fixed here.' : '')}${fig('Average total cost (ATC)', kr(c.atc), c.price ? `You get ${kr(c.price)} on average` : '', '', 'sum')}</section>
     ${say(c.price < c.avc ? 'The price is below the average variable cost. Every pair makes the loss larger.' : c.price < c.atc ? 'The price is between AVC and ATC. Each pair helps to pay the fixed costs, but not enough to cover them. That works for a while, not for years.' : 'The price is above ATC, so there is a profit before interest.')}
     <h3>One more pair</h3><section class="pan list">${el?.clear ? fig('Marginal revenue', kr(x.mr), `At an elasticity of ${x.el.e.toFixed(1)}`) : ''}${fig('Marginal cost', kr(x.mc), x.wage ? 'Goods, delivery and the staff and line it takes' : 'Goods and delivery')}</section>
     ${say(!seller() ? 'A sales manager weighs the marginal cost against the marginal revenue, and suggests a price.' : el?.clear ? `The elasticity comes from ${x.el.n === 1 ? 'your last price change' : `your last ${x.el.n} price changes`}, weighed with what is usual for shoes, about 2.3. Customers need time to come and go, so the manager counts on them reacting somewhat more over the years.` : 'The marginal revenue needs a price elasticity, and that is measured from your own price changes.')}
     ${two ? `<h3>Online and to shops</h3><div class="cols bcols"><span></span><span>Online</span><span>Shops</span></div>` : ''}${two ? `<section class="pan list">${pair('Price', y => y.price)}${pair('Variable cost', y => y.avc)}${sum(y => y.left)}</section>${say(`Shops pay ${Math.round(C.wholesaleShare * 100)}% of your price, but there is no delivery to a customer. One price list decides both.`)}` : ''}
-    <h3>The most efficient volume</h3><section class="pan list"><div class="row"><span class="t">You sell<small>Pairs a month</small></span><span class="a">${fmt(q)}</span></div><div class="row"><span class="t">There is room for<small>${own ? 'What staff and lines can make' : 'What the storage holds'}</small></span><span class="a">${fmt(c.room)}</span></div><div class="row"><span class="t">ATC with all of it used</span><span class="a">${kr(Price.atc(c, room))}</span></div></section>
-    ${say(`The average cost is lowest when everything you pay for is used, and you use ${Math.min(100, Math.round(c.use * 100))}%. Beyond that you need ${own ? 'more staff or another line' : 'larger premises'}, and the fixed costs take a step up.`)}
     <h3>Decisions</h3>${linkRows([LINK.price(), LINK.promo(), { a: 'detail', id: 'supply', icon: 'bars', t: 'Supply and demand', v: marketState() }])}`);
-  const from = Math.max(1, Math.round(room * 0.08)), at = Math.max(from, c.q);
-  curves($('pr-c'), { from, to: room, at, top: Math.max(c.price * 2.2, Price.atc(c, at) * 1.6), label: `Average total cost falls from ${kr(Price.atc(c, from))} at ${fmt(from)} pairs to ${kr(Price.atc(c, room))} at ${fmt(room)}. You sell ${fmt(q)} pairs at ${kr(c.atc)}.`,
-    list: [{ name: 'ATC', of: v => Price.atc(c, v), c: 'accent' }, { name: 'AVC', of: () => c.avc, c: 'mute' }, { name: 'Price', of: () => c.price, c: 'ink', dash: true }],
-    onPick: v => { slot('pr-n', kr(Price.atc(c, v ?? c.q))); slot('pr-t', v === null ? `ATC now, at ${fmt(q)} pairs a month` : `ATC at ${fmt(v)} pairs a month`); } });
+  const at = Math.max(1, Math.min(c.room, c.q)), more = x.mc > c.avc + 1, name = id => dlg.querySelectorAll('[data-a=prpoint]').forEach(e => e.setAttribute('aria-pressed', e.dataset.id === id));
+  let chosen = null; const light = n => dlg.querySelectorAll('.pt').forEach(e => e.classList.toggle('on', +e.dataset.n === n));
+  const move = costPicture($('pr-c'), { of: v => Price.atc(c, v), price: c.price, room: c.room, at, even: pt.even, unit: pcs, label: `Average total cost against volume. You sell ${fmt(q)} pairs at an average cost of ${kr(c.atc)} and a price of ${kr(c.price)}. ${marks.map(m => `${m.name}: ${m.v}`).join('. ')}.`,
+    lines: [{ name: 'Price', v: c.price, c: 'ink', dash: true }, ...(more ? [{ name: 'MC', v: x.mc, c: 'warn' }] : []), { name: more ? 'AVC' : 'AVC, MC', v: c.avc, c: 'mute' }],
+    dots: [...marks.filter(m => m.n && m.q !== null).map(m => ({ n: m.n, q: m.q, v: Price.atc(c, m.q) })), { n: 4, q: c.room * 0.06, v: c.avc }],
+    onPick: v => { if (!chosen) { name(null); light(0); } const n = v ?? c.q, a = Price.atc(c, n), each = c.price - a; slot('pr-n', kr(a)); slot('pr-t', v === null ? `ATC now, at ${fmt(q)} pairs a month` : `ATC at ${fmt(Math.round(n))} pairs a month`);
+      slot('pr-s', strip([[each < 0 ? 'Loss per pair' : 'Profit per pair', kr(Math.abs(each))], [each < 0 ? 'Loss a month' : 'Profit a month', kr(Math.abs(each * n))]])); } });
+  sheet.point = id => { const m = marks.find(y => y.id === id); chosen = id; name(id); light(m.n); move(m.q === null ? null : m.q); chosen = null; $('pr-t').scrollIntoView({ block: 'center', behavior: calmly() }); };
 }
 
 /* The DuPont formula: where the return on equity comes from, and which factor moved it. */
@@ -1599,6 +1609,7 @@ const A = {
   myvision: () => visionSheet(), watch: () => watchSheet(), rival: id => abroad(landOf(id), () => rivalSheet(id)), risk: () => riskSheet(), figures: at => figuresSheet(at), dupont: at => dupontSheet(at), numbers: () => numbersSheet(), finding: (id, n) => findingSheet(id, n), estimate: () => estimateSheet(), back: () => result(), position: () => positionSheet(), pressure: () => abroad(shownLand(), pressureSheet),
   gomarket: () => { ui.page = 'market'; tab = 'strategy'; draw(true); toTop(); },
   earlier: () => earlierSheet(), bring: at => { const x = Keep.fetchBack(at); if (x?.state === 'ok') { stored = 'ok'; show(x.s); } else open(`${title('It can\u2019t be opened yet')}${say('It was saved by a later version of the app. Get the latest version and try again.')}<button class="pri" data-a="latest">Get the latest version</button>`); },
+  prpoint: id => sheet?.point?.(id),
   latest: (_, __, el) => { el.disabled = true; el.textContent = 'Getting it'; Keep.refresh(); }, online: () => { const x = online; Keep.aside(); online = null; stored = 'ok'; Keep.load(); show(x.s); },
   again: () => againSheet(), hello: () => { shut(); welcome(true); }, enter: () => { enter(); if (s.over) ending(); else { draw(); greet(); } },
   doagain: () => launch(E.newGame({ name: s.name, owner: s.owner, level: s.level, setup: { vision: s.vision, ...s.setup } })),

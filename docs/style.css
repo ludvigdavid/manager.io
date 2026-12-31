@@ -47,6 +47,7 @@ button.row:active{background:var(--fill)}
 /* Main figure */
 .hero .big{font-size:44px;line-height:1.1;letter-spacing:-.03em;font-weight:700;margin-top:14px;font-variant-numeric:tabular-nums;white-space:nowrap}.big small{font-size:.5em;font-weight:600;color:var(--mute);letter-spacing:0;margin-left:5px}
 .chart{margin-top:12px;position:relative;touch-action:pan-y;border-radius:8px;-webkit-user-select:none;user-select:none}.chart svg{width:100%;overflow:visible}
+.chart .gain{opacity:.16}.chart text.on{fill:var(--accent);font-weight:600}.chart .pt text{font-size:12px;font-weight:700;fill:var(--ink)}.chart .pt.on circle{fill:var(--ink)}.chart .pt.on text{fill:var(--panel)}.ptn{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--ink);display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}.row[aria-pressed=true] .ptn{background:var(--ink);color:var(--panel)}.ptn.dot{border:0;background:var(--accent);width:12px;height:12px;margin:0 5px}.row[aria-pressed=true] .ptn.dot{background:var(--accent)}
 .chart text{font-size:13px;fill:var(--mute);font-variant-numeric:tabular-nums}
 .meter{height:6px;border-radius:3px;background:var(--fill);overflow:hidden;margin-top:8px}.meter i{display:block;height:100%;border-radius:3px;background:var(--accent);transition:width .7s var(--spring)}
 .est{display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:4px 12px}.est>span{font-size:14px;color:var(--mute);grid-row:1}.est b{font-size:20px;letter-spacing:-.015em;font-variant-numeric:tabular-nums;white-space:nowrap}

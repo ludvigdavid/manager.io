@@ -676,3 +676,10 @@ test('customer service grows with the orders, a bonus helps those who can reach 
   let n = 0, back = 0; for (let k = 0; k < 6; k++) { let c = newGame({ seed: k * 31 + 1, level: 'easy' }); c.b.cash += 2e7; c.b.capital += 2e7; for (let i = 0; i < 20; i++) { c.plan.make = 600; if (i === 6) { c.plan.price = 790; c.held = null; } if (i === 13) { c.plan.price = 1040; c.held = null; } c = step(c); if (i === 11) { n += c.rivals.list.some(v => v.moves.some(m => /to answer yours/.test(m.text))); assert(M.norm(c) <= 1); } } back += c.rivals.list.some(v => v.moves.some(m => /when yours went up/.test(m.text))); }
   assert(n >= 5 && back >= 2, `${n} ${back}`);
 });
+
+test('the points on the cost curve: break-even, efficient scale, margin of safety and shutdown', () => {
+  const c = { price: 850, avc: 592, fixed: 9667, q: 108, room: 120 }, p = Pr.points(c), profit = q => q * (c.price - c.avc) - c.fixed;
+  assert.equal(p.even, 38); assert(profit(p.even) >= 0 && profit(p.even - 1) < 0); assert(p.fits && Math.abs(p.safety - 64.8) < 0.1); assert.equal(p.shut, 592);
+  assert(p.scale <= 120 && Pr.atc(c, p.scale) <= p.low * 1.05 + 1e-9 && Pr.atc(c, p.scale - 1) > p.low * 1.05);
+  const low = Pr.points({ ...c, price: 500 }); assert.equal(low.even, null); assert.equal(low.safety, null); assert.equal(Pr.points({ ...c, price: 600 }).fits, false); assert.equal(Pr.points({ ...c, fixed: 0 }).scale, null);
+});

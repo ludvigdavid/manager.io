@@ -55,6 +55,35 @@ export function curves(el, { list, from, to, at, top, label, onPick, right = 46 
   el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); mark(Math.max(from, Math.min(to, cur + d * (to - from) / 24))); } };
   mark(null);
 }
+/** The cost picture: average cost against price, with the volumes that matter as numbered points, what is earned at the volume under the finger as a shaded box, and how far it is down to break-even.
+    lines: [{ name, v, c, dash }] flat ones. dots: [{ n, q, v }]. room is where the capacity ends. Returns a function that moves the reading to a volume. */
+export function costPicture(el, { of, price, lines, dots, room, at, even, unit, label, onPick }) {
+  const W = el.clientWidth || 320, H = 292, base = H - 46, left = 42, right = 50, end = Math.max(room * 1.06, 2), X = W - right, vals = [price, ...lines.map(l => l.v), of(Math.max(1, at))], lowest = Math.min(...vals), highest = Math.max(...vals), span = Math.max(highest - lowest, highest * 0.12);
+  const rough = (span * 2.3) / 4, mag = Math.pow(10, Math.floor(Math.log10(rough))), step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= rough), lo = Math.max(0, Math.floor((lowest - span * 0.3) / step) * step), hi = Math.ceil((highest + span * 0.9) / step) * step;
+  const x = q => left + q / end * (X - left), y = v => 24 + (hi - Math.min(hi, Math.max(lo, v))) / (hi - lo) * (base - 24), f = n => n.toFixed(1), path = (a, b) => { let d = ''; for (let i = 0; i <= 80; i++) { const q = a + (b - a) * i / 80, v = of(q); if (v <= hi) d += `${d ? 'L' : 'M'}${f(x(q))} ${f(y(v))}`; } return d; };
+  const first = Math.max(1, end / 400), ticks = []; for (let v = lo; v <= hi + 1e-6; v += step) ticks.push(v);
+  const ends = [{ name: 'ATC', v: of(end), c: 'accent' }, ...lines].map(l => ({ ...l, y: y(l.v) + 4 })).sort((a, b) => a.y - b.y); ends.forEach((e, i) => { if (i && e.y < ends[i - 1].y + 15) e.y = ends[i - 1].y + 15; });
+  for (let i = ends.length - 1, most = base; i >= 0; i--, most -= 15) ends[i].y = Math.min(ends[i].y, most);
+  // A number that would cover another one, or the player's own point, is lifted above the curve
+  const spots = [], busy = [[x(at), y(of(at)), 16]]; for (const d of dots) { let a = x(d.q), b = y(d.v), up = 0; while (busy.some(([p, q, r]) => Math.hypot(p - a, q - b) < r) && up < 90) { b -= 3; up += 3; } busy.push([a, b, 21]); spots.push({ ...d, x: a, y: b, up }); }
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${ticks.map(v => `<path d="M${left} ${f(y(v))}H${X}" stroke="var(--line)"/><text x="${left - 6}" y="${f(y(v) + 4)}" text-anchor="end">${String(Math.round(v)).replace(/(?=(\d{3})+$)(?!^)/g, '\u00a0')}</text>`).join('')}<text x="${left - 6}" y="11" text-anchor="end">kr</text>
+    <rect x="${f(x(room))}" y="24" width="${f(X - x(room))}" height="${base - 24}" fill="var(--fill)"/><path d="M${f(x(room))} 24V${base}" stroke="var(--mute)"/><rect class="gain"/>
+    ${lines.map(l => `<path d="M${left} ${f(y(l.v))}H${X}" stroke="var(--${l.c})" stroke-width="${l.dash ? 1.5 : 2}" ${l.dash ? 'stroke-dasharray="5 5"' : ''}/>`).join('')}<path d="${path(first, room)}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    ${ends.map(e => `<text x="${X + 6}" y="${f(e.y)}" ${e.c === 'accent' ? 'class="on"' : ''}>${e.name}</text>`).join('')}<path class="cross" stroke="var(--mute)" stroke-opacity=".5"/>
+    ${spots.reverse().map(d => `<g class="pt" data-n="${d.n}" transform="translate(${f(d.x)} ${f(d.y)})">${d.up ? `<path d="M0 0V${d.up}" stroke="var(--ink)" stroke-width="1.5"/>` : ''}<circle r="9.5" fill="var(--panel)" stroke="var(--ink)" stroke-width="1.5"/><text y="4.5" text-anchor="middle">${d.n}</text></g>`).join('')}
+    <circle class="here" r="6" fill="var(--accent)" stroke="var(--panel)" stroke-width="2.5"/><g class="gap"></g><text x="${left}" y="${H - 4}">0</text><text x="${X}" y="${H - 4}" text-anchor="end">${unit(room)}</text></svg>`;
+  el.tabIndex = 0; el.setAttribute('role', 'img'); el.setAttribute('aria-label', label); let cur = at;
+  const box = el.querySelector('.gain'), gap = el.querySelector('.gap');
+  const mark = (q, held = q !== null) => { cur = q ?? at; const v = of(cur), a = y(price), b = y(v), up = price >= v; el.querySelector('.here').setAttribute('transform', `translate(${f(x(cur))} ${f(b)})`); el.querySelector('.cross').setAttribute('d', `M${f(x(cur))} 24V${base}`);
+    for (const [k, n] of [['x', left], ['y', Math.min(a, b)], ['width', x(cur) - left], ['height', Math.abs(a - b)]]) box.setAttribute(k, f(n)); box.setAttribute('fill', `var(--${up ? 'ok' : 'neg'})`);
+    // The distance from break-even to here, under the axis
+    const w = even === null ? 0 : x(cur) - x(even), text = even === null || even > room ? '' : cur >= even ? 'Safety' : 'Short'; gap.innerHTML = Math.abs(w) < 6 || !text ? '' : `<path d="M${f(x(even))} ${base + 5}v7M${f(x(even))} ${base + 8.5}H${f(x(cur))}M${f(x(cur))} ${base + 5}v7" fill="none" stroke="var(--${cur >= even ? 'ok' : 'neg'})" stroke-width="2"/>${Math.abs(w) > 50 ? `<text x="${f((x(even) + x(cur)) / 2)}" y="${base + 24}" text-anchor="middle">${text}</text>` : ''}`;
+    onPick(q === null ? null : cur, held); };
+  const pick = e => mark(Math.max(1, Math.min(room, Math.round((e.clientX - el.getBoundingClientRect().left - left) / (X - left) * end))));
+  el.onpointerdown = el.onpointermove = pick; el.onpointerleave = el.onpointercancel = el.onblur = () => mark(null);
+  el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); mark(Math.max(1, Math.min(room, Math.round(cur + d * Math.max(1, room / 24))))); } };
+  mark(null); return q => mark(q);
+}
 export function chart(el, { type, data, label, onPick, axis = short, at: rest = data.length - 1 }) {
   const W = el.clientWidth || 320, H = 150, right = 44, base = H - 22;
   const ys = data.map(d => d.y); let lo = Math.min(0, ...ys), hi = Math.max(0, ...ys);
