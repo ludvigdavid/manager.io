@@ -10,6 +10,7 @@ import * as E from './engine.js';
 import * as Mk from './markets.js';
 import { strategic, choice } from './strategy.js';
 import { fixedCosts } from './insights.js';
+import { copy } from './copy.js';
 
 // How each budget line is planned: the year's sales, a share of sales, or an amount per month.
 export const LINES = {
@@ -77,7 +78,7 @@ export const total = b => { const t = add(months(b)); delete t.m; return t; };
 
 /** Plays the rest of the year with today's plan, without chance. Only used to set the first requirements of a new company, never shown. */
 export function project(s) {
-  let t = structuredClone(s); t.history = []; t.offer = null; t.accepted = false; t.reviews = []; t.budgets = {};
+  let t = copy(s); t.history = []; t.offer = null; t.accepted = false; t.reviews = []; t.budgets = {};
   const out = [], n = 12 - s.month % 12;
   for (let i = 0; i < n; i++) {
     const d = E.demand(t); t.plan.make = Math.max(0, Math.round((d.online + d.wholesale) * (1 + t.strategy.buffer / 100)) - t.units);

@@ -1051,3 +1051,14 @@ test('a company that lost its books in 0.72.0 gets them back, and a sound one is
   assert(balances(s.b) && balances(s.history.at(-1).b)); assert(Math.abs(s.b.retained - kept) < Math.abs(s.shares.midtown.book) * 0.2); assert.equal(s.ytd, JSON.parse(sound).ytd); assert.equal(s.history.at(-1).pl.net, PL.reduce((a, k) => a + s.history.at(-1).pl[k], 0));
   for (let i = 0; i < 3; i++) { s = step(s); assert(balances(s.b) && Object.values(s.b).every(Number.isFinite)); }
 });
+test('the managers’ advice is quick to read again, also after a new price', () => {
+  let s = newGame({ seed: 23, level: 'normal', setup: { place: 'factory', position: 'premium', sales: 'both' } }); s.b.cash += 1e7; s.b.capital += 1e7;
+  for (let i = 0; i < 43; i++) { if (i < 9) { s.plan.workers = 4; s.plan.reps = 1; s.plan.ads = { social: 60000, creators: 20000 }; s.plan.make = Math.max(300, Math.round(En.expected(s) * 1.15)); } if (i === 8) s.plan.managers = { cfo: true, production: true, sales: true, marketing: true }; En.cleanPlan(s); if (s.plan.follow) s.plan.make = En.followed(s); s = step(s); }
+  assert.equal(s.month % 3, 1); Voice.voices(s); const all = Voice.voices(s); assert.deepEqual(Voice.news(s, 'sales', all), Voice.news(s, 'sales')); assert.deepEqual(Voice.shown(s, 'sales', all), Voice.shown(s, 'sales'));
+  let n = 0; const t = performance.now(); for (let i = 0; i < 20; i++) { s.plan.price += 10; Voice.voices(s); n++; } assert((performance.now() - t) / n < 60);
+});
+test('a country is seen with the company’s own costs and yearly reports', () => {
+  let s = newGame({ seed: 23, level: 'normal', setup: { place: 'factory', position: 'premium', sales: 'both' } }); s.b.cash += 1e7; s.b.capital += 1e7;
+  for (let i = 0; i < 26; i++) { s.plan.workers = 4; s.plan.make = 500; if (i === 7) s.plan.enter = 'no'; En.cleanPlan(s); s = step(s); }
+  const mk = s.markets[0]; assert(mk); const v = Mk.view(s, mk); assert(Number.isFinite(En.materialCost(v))); assert.deepEqual(An.yours(v, 2), An.yours(s, 2)); assert(An.yours(v, 2));
+});

@@ -8,6 +8,7 @@ import * as Adv from './advice.js';
 import * as K from './customers.js';
 import * as Pay from './pay.js';
 import { fixedCosts } from './insights.js';
+import { copy } from './copy.js';
 
 const r = Math.round, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), D = C.deals, kr = n => E.fmt(n) + '\u00a0kr', sum = (l, f) => l.reduce((a, x) => a + f(x), 0);
 export const find = (s, id) => s.rivals.list.find(v => v.id === id);
@@ -70,7 +71,7 @@ function absorb(s, v, g) {
 /** The CFO's sums, on the careful side because the others answer and customers can leave later too: more pairs, less the new costs, for as many years as a company usually is paid for. */
 export function advise(s, v) {
   if (!E.has(s, 'cfo') && !s.mna) return null; const u = Adv.normal(s); if (!u) return null;
-  const t = terms(s, v), g = t.gets, a = structuredClone(s), before = E.demand(s), all = d => d.online + d.wholesale; absorb(a, find(a, v.id), g); a.lines += g.lines; a.workers = a.plan.workers = s.plan.workers + g.people; a.reps = a.plan.reps = s.plan.reps + g.reps; a.awareness = s.awareness; a.retailers = Math.min(a.retailers, Math.max(s.retailers, E.retailerRoom(a.reps, E.has(s, 'sales'))));
+  const t = terms(s, v), g = t.gets, a = { ...copy({ ...s, history: null, mail: null, reviews: null, budgets: null, markets: null }), history: s.history, markets: s.markets }, before = E.demand(s), all = d => d.online + d.wholesale; absorb(a, find(a, v.id), g); a.lines += g.lines; a.workers = a.plan.workers = s.plan.workers + g.people; a.reps = a.plan.reps = s.plan.reps + g.reps; a.awareness = s.awareness; a.retailers = Math.min(a.retailers, Math.max(s.retailers, E.retailerRoom(a.reps, E.has(s, 'sales'))));
   const more = u.want * Rs.off(s, v, 'deal') * Math.max(0, all(E.demand(a)) / Math.max(1, all(before)) - 1), room = x => E.buys(x) ? E.storage(x) : E.makes(x), b = { ...s, workers: s.plan.workers, lines: s.lines + s.plan.lines };
   const sold = Math.min(u.want + more, room(a)) - Math.min(u.want, room(b)), cost = x => sum(fixedCosts({ ...x, plan: { ...x.plan } }), y => y[1]), wear = g.lines * C.line.cost / C.line.life, fixed = r(cost(a) - cost({ ...s, workers: s.plan.workers, reps: s.plan.reps }) + wear), gives = r(sold * Math.max(0, u.left) * 0.7), gain = gives - fixed, worth = r(gain * 12 * D.ours + t.assets - t.joining - (t.flaw?.cost || 0)), rate = worth / Math.max(1, ask(s, v));
   const left = Adv.afford(s) + s.plan.loan - (Adv.booked(s) - planned(s)) - t.price - t.joining + g.cash + g.sold, back = gain > 0 ? Math.ceil(Math.max(0, t.price + t.joining - g.cash - g.sold + g.loan) / gain) : null;

@@ -8,6 +8,7 @@ import * as Pay from './pay.js';
 import * as Pc from './prices.js';
 import { chance as luck, slip, COSTS } from './research.js';
 import { help } from './coach.js';
+import { copy } from './copy.js';
 
 // The same people answer the same way for half a year, so a second report of the same kind doesn't give the first one away
 const chance = (s, kind, key) => luck(s, kind, key, 6), R = C.demand, r = Math.round, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), MANY = 20000;
@@ -25,7 +26,7 @@ export function prices(s, quality) {
 }
 /** Three months with this price and shoe, with today's ads and sales team, no luck and enough pairs in stock. A real month also closes the year, and that needs all of the history. seen: looks at the other companies too, which only move in a real month. known: as if many already knew the brand and thought what the shoe deserves. */
 function play(s, price, quality, known = false, seen = null, months = 3) {
-  let t = structuredClone({ ...s, history: seen ? s.history : s.history.slice(-12), reviews: [], budgets: {} }), out = []; Object.assign(t.plan, { price, quality, promo: 'none', follow: false, adsBy: false, make: 0, loan: 0, payout: 0, lines: 0, model: false, buy: null, enter: null, exit: null }); delete t.plan.study;
+  let t = copy({ ...s, history: seen ? s.history : s.history.slice(-12), reviews: [], budgets: {} }), out = []; Object.assign(t.plan, { price, quality, promo: 'none', follow: false, adsBy: false, make: 0, loan: 0, payout: 0, lines: 0, model: false, buy: null, enter: null, exit: null }); delete t.plan.study;
   t.offer = t.news = null; t.accepted = false; t.grace = 0;
   for (let i = 0; i < months; i++) {
     const add = (k, n) => { t.b[k] += n; t.b.capital += n; }; add('inventory', (MANY - t.units) * E.materialCost(t)); t.units = MANY; add('cash', 1e8 - t.b.cash); t.under = 0; t.over = false;

@@ -3,6 +3,7 @@
 import { COMPANY as C } from './company.js';
 import * as K from './customers.js';
 import * as Pay from './pay.js';
+import { copy } from './copy.js';
 
 const X = C.crowd, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), IDS = Object.keys(X.groups), kind = id => C.qualities.find(q => q.id === id), sum = f => IDS.reduce((a, k) => a + f(k), 0);
 export const GROUPS = X.groups;
@@ -44,7 +45,7 @@ export function mood(s) {
 }
 /** The month's end: some leave for good, new ones change the mix, and everybody gets a little more used to the price. gone is how many left because of it. fresh: new customers this month. */
 export function month(s, fresh, price) {
-  const c = structuredClone(crowd(s)), j = jump(s), n = Math.max(1, K.size(s.customers) - fresh), stay = Object.fromEntries(IDS.map(k => [k, Math.exp(-GROUPS[k].quits * over(s, k, j))])), kept = sum(k => c.mix[k] * stay[k]), old = { ...c.mix }, gone = {};
+  const c = copy(crowd(s)), j = jump(s), n = Math.max(1, K.size(s.customers) - fresh), stay = Object.fromEntries(IDS.map(k => [k, Math.exp(-GROUPS[k].quits * over(s, k, j))])), kept = sum(k => c.mix[k] * stay[k]), old = { ...c.mix }, gone = {};
   for (const k of IDS) gone[k] = n * old[k] * (1 - stay[k]);
   const to = drawn(price / real(s) * promo(s), s.plan.quality), all = n * kept + fresh; for (const k of IDS) c.mix[k] = Math.round((n * old[k] * stay[k] + fresh * to[k]) / all * 1e4) / 1e4;
   const now = price / real(s), cut = now * promo(s), slow = now > c.used ? X.up : X.down; c.used += (now - c.used) * slow; if (cut < c.used && cut < now) c.used += (cut - c.used) * X.promo; // people learn to wait for the sale
@@ -55,6 +56,6 @@ export function month(s, fresh, price) {
 }
 /** Kept with the company when a new price or material starts to apply. from and to are the prices; way is the direction of the last change that was felt. */
 export function changed(s, from = 0, to = from) {
-  const c = s.crowd = structuredClone(crowd(s)), way = Math.abs(to / from - 1) >= X.felt ? Math.sign(to - from) : 0;
+  const c = s.crowd = copy(crowd(s)), way = Math.abs(to / from - 1) >= X.felt ? Math.sign(to - from) : 0;
   if (way) { if (c.way === -way && s.month - c.last < X.memory) c.times.push(s.month); c.way = way; c.last = s.month; }
 }

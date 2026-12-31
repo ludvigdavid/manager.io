@@ -1,1 +1,1 @@
-{"name":"manager","version":"0.72.3","type":"module","private":true,"scripts":{"test":"node --test test/*.test.js"}}
+{"name":"manager","version":"0.72.4","type":"module","private":true,"scripts":{"test":"node --test test/*.test.js"}}

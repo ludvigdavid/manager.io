@@ -18,6 +18,7 @@ import * as Price from './pricing.js';
 import * as Ch from './change.js';
 import * as After from './after.js';
 import * as Meet from './meeting.js';
+import { copy } from './copy.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', of = (k, id) => C[k].find(x => x.id === id);
 const next = (k, id, by = 1) => C[k][C[k].findIndex(x => x.id === id) + by];
@@ -83,7 +84,7 @@ const CEO = s => ({ id: 'ceo', name: E.role(s, 'ceo').name, icon: E.role(s, 'ceo
 /** With a CEO: the managers suggest, the CEO decides, and only what they said yes to is done. Without one, everyone does their own. */
 function lead(s, ids, rule) {
   if (!E.has(s, 'ceo') || !s.plan.managers.ceo) return act(s, ids);
-  const all = act(structuredClone(s), ids, rule || null), x = Ceo.judge(s, all.done, rule), no = {};
+  const all = act(copy(s), ids, rule || null), x = Ceo.judge(s, all.done, rule), no = {};
   for (const g of x.list) if (g.no) for (const i of g.items) no[all.done[i].key] = g.no;
   const o = act(s, ids, rule || null, no); return { ...o, by: [CEO(s), ...o.by], ceo: { used: x.used, limit: rule?.limit ?? null, yes: x.list.filter(g => !g.no).length, no: x.list.filter(g => g.no).length } };
 }
@@ -91,7 +92,7 @@ function lead(s, ids, rule) {
 export function brief(s) {
   if (!E.has(s, 'ceo') || !s.history.length) return null;
   if (s.brief?.m === s.month) return s.brief;
-  const all = act(structuredClone(s), null), x = Ceo.judge(s, all.done), one = g => ({ id: g.id, who: g.who, title: Ceo.name(s, g), no: g.no || null, why: [all.done[g.items[0]].why, g.no ? '' : Ceo.because(g)].filter(Boolean).join(' '), items: g.items.map(i => ({ ...all.done[i] })), cost: g.cost });
+  const all = act(copy(s), null), x = Ceo.judge(s, all.done), one = g => ({ id: g.id, who: g.who, title: Ceo.name(s, g), no: g.no || null, why: [all.done[g.items[0]].why, g.no ? '' : Ceo.because(g)].filter(Boolean).join(' '), items: g.items.map(i => ({ ...all.done[i] })), cost: g.cost });
   const list = x.list.map(one);
   const splits = Meet.differ(s).map(d => ({ ...d, ...Ceo.choose(s, d, x.list) }));
   return s.brief = { m: s.month, list, splits, keep: all.keep };
@@ -99,7 +100,7 @@ export function brief(s) {
 /** The player follows the CEO on one decision, or takes it back. */
 export function follow(s, i) {
   const b = s.brief?.m === s.month && s.brief.list[i]; if (!b) return;
-  if (b.done) { for (const x of b.items.slice().reverse()) if (KEYS[x.key].get(s) === x.to) { if (x.key === 'ads') { s.plan.ads = structuredClone(s.brief.keep.ads); s.plan.adTotal = s.brief.keep.total; } else KEYS[x.key].put(s, x.from); if (x.key === 'follow') s.plan.make = s.brief.keep.make; } if (b.lent) { s.plan.loan -= b.lent; b.lent = 0; } b.done = false; }
+  if (b.done) { for (const x of b.items.slice().reverse()) if (KEYS[x.key].get(s) === x.to) { if (x.key === 'ads') { s.plan.ads = copy(s.brief.keep.ads); s.plan.adTotal = s.brief.keep.total; } else KEYS[x.key].put(s, x.from); if (x.key === 'follow') s.plan.make = s.brief.keep.make; } if (b.lent) { s.plan.loan -= b.lent; b.lent = 0; } b.done = false; }
   else {
     for (const x of b.items) { KEYS[x.key].put(s, x.to); E.cleanPlan(s); }
     const lack = s.brief.list.reduce((n, y) => n + (y.done || y === b ? y.cost : 0), 0) - Adv.afford(s) - s.plan.loan, was = s.plan.loan; if (b.cost && lack > 0 && E.has(s, 'cfo')) { s.plan.loan += Math.ceil(lack / 10000) * 10000; E.cleanPlan(s); b.lent = s.plan.loan - was; }
@@ -112,7 +113,7 @@ export const stands = (s, b) => b.items.every(x => KEYS[x.key].get(s) === x.to) 
 /** What the managers in only do, or all of them. Changes the plan and returns what was done, stopped and said. under: the limits belong to the CEO. no: what the CEO has said no to. */
 function act(s, only, under = null, no = {}) {
   const list = Meet.agenda(s, 1, true).filter(x => !only || only.includes(x.id)), h = s.history[s.history.length - 1], done = [], held = [], notes = [], has = id => E.has(s, id) && (!only || only.includes(id)), boss = E.has(s, 'cfo'), bold = P.style(s, 'sales');
-  const keep = { ads: structuredClone(s.plan.ads), total: s.plan.adTotal, make: s.plan.make };
+  const keep = { ads: copy(s.plan.ads), total: s.plan.adTotal, make: s.plan.make };
   const said = (who, ...ids) => list.some(x => x.id === who && (x.bad.some(b => ids.includes(b.id)) || x.heard.some(v => ids.some(k => v.id === `${who}-${k}` || v.id.startsWith(`${who}-${k}-`)))));
   // What is left when this month's bills are paid, with what the bank still lends. The CFO wants a month of fixed costs on top
   const due = () => E.due(s), booked = Adv.booked(s), free = () => Adv.afford(s) - booked + s.plan.loan + Math.max(0, E.loanLimit(s) - s.b.loan - s.plan.loan) - spent;

@@ -48,7 +48,7 @@ export function enter(s, id) {
 export function view(s, mk) {
   const x = info(mk.id), w = s.world[mk.id];
   return { ...s, abroad: mk.id, rivals: mk.rivals, crowd: mk.crowd || null, held: null, life: s.life, eco: w.eco, brand: mk.brand, awareness: mk.aware, sat: mk.sat, customers: mk.customers, retailers: mk.shops / x.size, scale: 0.5 * x.size, wide: x.size * x.adCost * 1.6, dear: x.dear, taste: x.taste, seasons: x.season, market: { factor: 1, months: 0 },
-    plan: { ...s.plan, price: felt(mk), promo: 'none', ads: split(s, mk) }, history: past(s, mk.id) };
+    plan: { ...s.plan, price: felt(mk), promo: 'none', ads: split(s, mk) }, history: past(s, mk.id), own: s.history };
 }
 /** The closed months in one country, in the shape the rest of the game reads. */
 export const past = (s, id) => s.history.flatMap(h => { const x = h.abroad?.find(y => y.id === id); return x ? [{ ...x, m: h.m, pl: { revenue: x.rev, pretax: x.left } }] : []; });

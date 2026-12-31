@@ -26,6 +26,7 @@ import * as Life from './model.js';
 import * as De from './deals.js';
 import * as Sa from './shares.js';
 import * as Mn from './mna.js';
+import { copy } from './copy.js';
 
 export const SAVE_VERSION = 21;
 export const TAX = 0.206;
@@ -267,7 +268,7 @@ export const labour = s => buys(s) ? 0 : r(Pay.worker(s) / output(s));
 /** What a pair costs before staff time: the material, or the supplier's price for a finished pair. */
 /** Large orders are cheaper per pair. The supplier looks at the pairs a month over the last half year, after the first thousand. A small customer gets nothing, whoever asks. */
 export const large = s => joint(s) >= C.volume.from;
-export const volume = s => { const l = s.history.slice(-6); return l.length < 3 ? 0 : l.reduce((a, h) => a + h.made, 0) / l.length; };
+export const volume = s => { const l = (s.own || s.history).slice(-6); return l.length < 3 ? 0 : l.reduce((a, h) => a + h.made, 0) / l.length; };
 /** With the pairs that companies you control order together with you. */
 export const joint = s => volume(s) + (s.shares ? Mn.volume(s) : 0);
 export const bulkCut = (s, q = quality(s), v = joint(s)) => q.bulk * (1 - Math.exp(-Math.max(0, v - C.volume.from) / C.volume.wide));
@@ -449,7 +450,7 @@ export function cleanPlan(s) {
 
 /** Plays one month. Returns a new state; the old one is left alone. noise = false gives the forecast, and rivals lets the other companies move in it. */
 export function step(old, { noise = true, rivals = noise } = {}) {
-  const s = cleanPlan(structuredClone(old));
+  const s = cleanPlan(copy(old));
   if (s.over) return s;
   if (noise) { Change.note(s); After.note(s); }
   const pl = zero(PL), cf = zero(CF), open = { ...s.b }, plan = s.plan, notes = [], count = Pn.note(s), ads = plan.ads;

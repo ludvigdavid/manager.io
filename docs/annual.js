@@ -37,7 +37,7 @@ function whole(x, b) {
 export const theirs = v => (v.books || []).map(k => ({ y: k.y, months: k.n, ...whole({ rev: k.rev, goods: -k.goods, other: -k.other, staff: -k.staff, wear: -k.wear, interest: -k.interest, tax: -k.tax }, k.b) })).sort((a, b) => b.y - a.y);
 /** The player's own, for a whole year that has been closed. */
 export function yours(s, y) {
-  const l = s.history.filter(h => E.yearOf(h.m) === y); if (l.length < 12) return null; const p = k => l.reduce((a, h) => a + (h.pl[k] || 0), 0), b = l[11].b, sum = (...k) => k.reduce((a, x) => a + p(x), 0);
+  const l = (s.own || s.history).filter(h => E.yearOf(h.m) === y); if (l.length < 12) return null; const p = k => l.reduce((a, h) => a + (h.pl[k] || 0), 0), b = l[11].b, sum = (...k) => k.reduce((a, x) => a + p(x), 0);
   const rev = sum('online', 'wholesale', 'abroad'), goods = sum('material', 'goodsAbroad', 'making'), staff = sum('idle', 'salesStaff', 'service', 'bonus'), wear = sum('depreciation', 'impairment'), interest = p('interest'), tax = p('tax'), net = p('net') || rev + goods + staff + wear + interest + tax + sum('shipping', 'export', 'lineRent', 'marketing', 'adsAbroad', 'rent', 'admin', 'officeAbroad', 'design', 'other', 'disposal');
   return { y, months: 12, ...whole({ rev, goods, other: net - rev - goods - staff - wear - interest - tax, staff, wear, interest, tax }, { gear: b.equipment + (b.goodwill || 0) + (b.shares || 0), stock: b.inventory, owed: b.receivables, cash: b.cash, cap: b.capital, loan: b.loan, bills: b.payables + b.taxDebt + (b.bonusDebt || 0) }) };
 }

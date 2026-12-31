@@ -7,6 +7,7 @@ import * as P from './people.js';
 import * as Coach from './coach.js';
 import * as Sh from './stores.js';
 import { range } from './demand.js';
+import { copy } from './copy.js';
 
 const r = Math.round, X = C.change, ten = v => r(v / 10) * 10, sum = (l, f) => l.reduce((a, x) => a + f(x), 0);
 /** Who works it out: the sales manager when there is one, since it is about what people buy. */
@@ -15,7 +16,7 @@ export const by = s => ['sales', 'ceo', 'marketing', 'production', 'cfo'].find(i
 const crew = (t, orders) => Math.max(1, Math.min((t.lines + Math.min(0, t.plan.lines)) * C.line.seats, Math.ceil(Math.min(orders, t.lines * C.line.capacity) / E.output(t))));
 /** The company a year ahead with a shoe and a price: the pairs follow the orders and the staff follow the pairs. */
 function play(s, quality, price, months = X.months) {
-  const t0 = structuredClone({ ...s, history: s.history.slice(-14).map(({ market, ...h }) => h), reviews: [], mail: [], demand: [], budgets: {}, rivals: { ...s.rivals, list: s.rivals.list.map(v => ({ ...v, hist: v.hist.slice(-2), moves: [] })) }, stores: s.stores ? { ...s.stores, mail: [] } : s.stores }), out = []; let t = t0, low = Infinity;
+  const t0 = copy({ ...s, history: s.history.slice(-14).map(({ market, ...h }) => h), reviews: [], mail: [], demand: [], budgets: {}, rivals: { ...s.rivals, list: s.rivals.list.map(v => ({ ...v, hist: v.hist.slice(-2), moves: [] })) }, markets: (s.markets || []).map(m => (m.rivals ? { ...m, rivals: { ...m.rivals, list: m.rivals.list.map(v => ({ ...v, hist: v.hist.slice(-2), moves: [] })) } } : m)), stores: s.stores ? { ...s.stores, mail: [] } : s.stores }), out = []; let t = t0, low = Infinity;
   Object.assign(t.plan, { quality, price, promo: 'none', model: false, buy: null, enter: null, exit: null, payout: 0 }); delete t.plan.study; t.offer = t.news = null; t.accepted = false;
   for (let i = 0; i < months && !t.over; i++) {
     t.plan.follow = false; const d = E.demand(t), want = d.online + d.wholesale + Sh.promised(t, t.month);
@@ -47,7 +48,10 @@ const better = (s, x) => { const stay = plan(s, s.plan.quality); return !stay ||
 /** The change the managers would recommend today, or null: only one that pays with everything counted. */
 export function advice(s) {
   if (!by(s) || s.history.length < X.wait || s.shift && s.month - s.shift.m < X.rest || s.model || s.plan.model) return null;
-  return once(s, ['advice'], () => C.qualities.filter(q => q.id !== s.plan.quality).map(q => plan(s, q.id)).filter(x => x?.yes).sort((a, b) => b.gain - a.gain).filter(x => better(s, x))[0] || null);
+  // Once a month: it is about the shoe, so a new price or ad budget in between doesn't start it over
+  const h = s.history.at(-1), key = JSON.stringify(['advice', s.id || s.seed, s.month, s.plan.quality, s.lines, s.managers, h.b.cash, h.pl.net]);
+  if (!kept.has(key)) kept.set(key, C.qualities.filter(q => q.id !== s.plan.quality).map(q => plan(s, q.id)).filter(x => x?.yes).sort((a, b) => b.gain - a.gain).filter(x => better(s, x))[0] || null);
+  return kept.get(key);
 }
 /** What the plan sets, one by one: the shoe, the price, the staff and the pairs. who: the manager whose area it is. */
 export function steps(s, x) {
@@ -55,7 +59,7 @@ export function steps(s, x) {
   if (E.has(s, 'production')) l.push({ who: 'production', key: 'follow', to: true }); else l.push({ who: 'production', key: 'make', to: pairs(s, x) }); return l;
 }
 /** The pairs for the first month: the new orders less what is in stock. */
-const pairs = (s, x) => { const t = structuredClone(s); Object.assign(t.plan, { quality: x.quality, price: x.price }); return E.whole(t, Math.max(0, Math.min(E.capacity(t), ten(x.want * (1 + E.extra(s) / 100)) - s.units))); };
+const pairs = (s, x) => { const t = copy(s); Object.assign(t.plan, { quality: x.quality, price: x.price }); return E.whole(t, Math.max(0, Math.min(E.capacity(t), ten(x.want * (1 + E.extra(s) / 100)) - s.units))); };
 const free = (s, who) => { const f = s.people?.rein || {}; return E.has(s, 'ceo') && f.ceo !== undefined || E.has(s, who) && f[who] !== undefined; };
 /** Carries it out. only: just the areas where somebody has free rein. Gives back what was done. */
 export function apply(s, x, only = false) {

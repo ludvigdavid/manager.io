@@ -127,9 +127,9 @@ const stuck = s => (s.auto?.m !== s.month ? [] : s.auto.held.filter(x => x.ask))
 const OPENS = { adtips: ['edit', 'channels'], capital: ['edit', 'loan'], assets: ['edit', 'lines'] };
 /** What is new: not said before, or clearly worse than when it was. heard keeps what you have read, and stays silent for half a year. */
 const fresh = (s, x) => { const h = s.heard?.[x.id]; return !h || !x.once && x.level > h.level * 1.5 + 0.05 || s.month - h.m > (x.once ? 36 : x.rest ?? 6); };
-export const news = (s, area) => voices(s).filter(x => (!area || x.area === area) && fresh(s, x));
+export const news = (s, area, list = voices(s)) => list.filter(x => (!area || x.area === area) && fresh(s, x));
 /** What an open bar shows: the new things, and those you read this month. At most two. */
 export const shown = (s, area, list = voices(s)) => list.filter(x => x.area === area && (fresh(s, x) || s.heard[x.id].m === s.month)).slice(0, 2);
-export function hear(s, area) { for (const x of shown(s, area)) s.heard[x.id] = { level: x.level, m: s.month }; }
+export function hear(s, area, list) { for (const x of shown(s, area, list)) s.heard[x.id] = { level: x.level, m: s.month }; }
 /** Everything said in a meeting is heard, wherever on Home it belongs. */
 export function heardAll(s, list) { for (const x of list) if (fresh(s, x)) s.heard[x.id] = { level: x.level, m: s.month }; }

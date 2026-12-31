@@ -52,7 +52,7 @@ import * as Sh from './stores.js';
 import * as Up from './upcoming.js';
 import * as Ch from './change.js';
 
-export const VERSION = '0.72.3';
+export const VERSION = '0.72.4';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -182,7 +182,7 @@ function meetingSheet(n = 1) {
     ${s.over || !list.length || list.every(x => x.free) ? '' : s.orders?.m === s.month && !s.orders.undone ? '<button class="sec" data-a="mad">See what they changed</button>' : s.orders?.m === s.month ? '' : `<p class="mut sm" style="padding-inline:16px">${ceo ? 'Get mad, and the CEO makes sure that it gets done, except what they say no to.' : 'Get mad, and they carry out their own suggestions.'} You can still change everything.</p><button class="sec" data-a="mad">Get mad</button>`}
     <button class="pri" data-a="shut">End the meeting</button>`);
   tip('meeting', dlg.querySelector('.top')); Ord.told(s); sheet.meet = n; s.met = s.month; Meet.met(s, split); Voice.heardAll(s, list.flatMap(x => x.heard)); save();
-  for (const id of areasNow()) if (!Voice.news(s, id).length) $('area-' + id)?.querySelector('.ping')?.remove(); // said here, so the dot is done
+  const left = Voice.voices(s); for (const id of areasNow()) if (!Voice.news(s, id, left).length) $('area-' + id)?.querySelector('.ping')?.remove(); // said here, so the dot is done
 }
 function findingSheet(id, months) {
   const x = I.findings(s, +months).find(y => y.id === id), meet = sheet?.meet; if (!x) return;
@@ -498,11 +498,16 @@ AREAS.stock = { name: 'Inventory', icon: 'box', v: () => `${fmt(s.units)} pairs`
   rows: () => itemsOf().flatMap(x => { const f = x.months[x.months.length - 1]; return [...(f ? [['', `In stock when ${E.monthName(f.m)} began`, fmt(f.open)], ['', cameIn(f), '+' + fmt(f.made)], ['', 'Sold', '\u2212' + fmt(f.sold), soldTo(f)], ...(f.missed > 0 ? [['', 'Orders missed', fmt(f.missed), 'There were no pairs left']] : [])] : []), ['stock', x.name, fmt(x.units), f ? 'In stock now. See month by month' : 'In stock now']]; }) };
 const lands = () => Mk.list(s), opensIn = x => E.monthName(s.month + x.wait), abroadOn = () => lands().length > 0 || !!s.plan.enter;
 const areasNow = () => ['production', 'stock', 'product', 'sales', 'abroad', 'marketing', 'management', 'money'].filter(k => k !== 'abroad' || abroadOn()).filter(k => k !== 'management' || count(s.plan.managers) + count(s.managers));
-function areaBar(id) {
-  const x = AREAS[id], on = ui.areas.has(id), says = Voice.shown(s, id), dot = Voice.news(s, id).length > 0;
+/** What is inside a bar. Only worked out when it is open, so that Home is quick to show. */
+function areaBody(id, says) {
+  const x = AREAS[id];
   const one = k => { const c = CTL[k], t = c.t(); return `<div class="ctl">${t ? `<div class="ch"><span class="t">${t}<small id="h-n-${k}">${c.n()}</small></span>${c.side ? c.side() : `<b id="h-v-${k}">${c.v()}</b>`}</div>` : ''}${c.c?.() || ''}</div>`; };
+  return `${says.map(v => `<button class="row adv said" data-a="${v.link[0]}" data-id="${v.link[1]}"><span class="tile">${ic(by(v.who).icon)}</span><span class="t"><small>${by(v.who).name}</small><b class="fb">${v.title}</b><small>${v.text}</small></span>${ic('go', 'go')}</button>`).join('')}${x.ctl().map(one).join('')}${x.rows().map(r => !r[0] && !r[4] ? `<div class="row"><span class="t">${r[1]}${r[3] ? `<small>${r[3]}</small>` : ''}</span><span class="a">${r[2]}</span></div>` : `<button class="row" data-a="${r[4] || 'detail'}" data-id="${r[0]}"><span class="t">${r[1]}<small>${r[3]}</small></span><span class="v">${r[2]}</span>${ic('go', 'go')}</button>`).join('')}`;
+}
+function areaBar(id, all) {
+  const x = AREAS[id], on = ui.areas.has(id), says = Voice.shown(s, id, all), dot = Voice.news(s, id, all).length > 0;
   return `<section class="pan area${on ? ' on' : ''}" id="area-${id}"><button class="row" data-a="area" data-id="${id}" aria-expanded="${on}" aria-controls="ab-${id}"><span class="tile">${ic(x.icon)}${dot ? `<i class="ping" role="img" aria-label="New from your ${by(says[0].who).name}"></i>` : ''}</span><span class="t"><b>${x.name}</b><small id="h-s-${id}">${x.sub()}</small></span><span class="k" id="h-k-${id}">${x.v()}</span>${ic('go', 'go')}</button>
-    <div class="fold" id="ab-${id}" ${on ? '' : 'inert'}><div>${says.map(v => `<button class="row adv said" data-a="${v.link[0]}" data-id="${v.link[1]}"><span class="tile">${ic(by(v.who).icon)}</span><span class="t"><small>${by(v.who).name}</small><b class="fb">${v.title}</b><small>${v.text}</small></span>${ic('go', 'go')}</button>`).join('')}${x.ctl().map(one).join('')}${x.rows().map(r => !r[0] && !r[4] ? `<div class="row"><span class="t">${r[1]}${r[3] ? `<small>${r[3]}</small>` : ''}</span><span class="a">${r[2]}</span></div>` : `<button class="row" data-a="${r[4] || 'detail'}" data-id="${r[0]}"><span class="t">${r[1]}<small>${r[3]}</small></span><span class="v">${r[2]}</span>${ic('go', 'go')}</button>`).join('')}</div></div></section>`;
+    <div class="fold" id="ab-${id}" ${on ? '' : 'inert'}><div>${on ? areaBody(id, says) : ''}</div></div></section>`;
 }
 /** Paints figures and notes after a change, and leaves the controls alone so a slider can be dragged. */
 function paintAreas() {
@@ -518,15 +523,16 @@ function paintAreas() {
 }
 function openArea(id, on = !ui.areas.has(id)) {
   ui.areas[on ? 'add' : 'delete'](id); const e = $('area-' + id); if (!e) return;
-  Voice.hear(s, id); Mail.heard(s); save(); e.querySelector(".ping")?.remove(); // read
+  const all = Voice.voices(s), in_ = $('ab-' + id).firstElementChild; if (on && !in_.childElementCount) { in_.innerHTML = areaBody(id, Voice.shown(s, id, all)); roll(in_); paintAreas(); paintAds(); in_.offsetHeight; }
+  Voice.hear(s, id, all); Mail.heard(s); save(); e.querySelector(".ping")?.remove(); // read
   e.classList.toggle('on', on); e.querySelector('[aria-expanded]').setAttribute('aria-expanded', on); $('ab-' + id).inert = !on;
 }
 
 const V = {
   home() {
-    Mail.heard(s); return `<h1>${E.dated(s.month)}</h1>
+    Mail.heard(s); const all = Voice.voices(s); return `<h1>${E.dated(s.month)}</h1>
     ${bankCard()}${prodCard()}${inboxRow()}${insightView()}
-    ${last() || helped() === 'real' ? '' : '<h3>Decisions</h3>'}<div class="areas">${areasNow().map(areaBar).join('')}</div>
+    ${last() || helped() === 'real' ? '' : '<h3>Decisions</h3>'}<div class="areas">${areasNow().map(id => areaBar(id, all)).join('')}</div>
     <p class="mut sm" style="text-align:center" id="kept">${keptText()}</p>`;
   },
   plan() { return planView(); },
@@ -1213,7 +1219,7 @@ function tour(i) {
   $('tour-t').focus({ preventScroll: true });
 }
 /* A new player gets the tour in the first company, once the setup is out of the way. */
-const greet = () => setTimeout(() => { if (set.tips && !set.toured && touring < 0 && s.begun && (!s.history.length || s.further) && !dlg.open && ($('welcome').hidden || $('welcome').classList.contains('out'))) tour(0); }, 450);
+const greet = () => setTimeout(() => { if (set.tips && !set.toured && touring < 0 && s.begun && (!s.history.length || s.further) && !up() && ($('welcome').hidden || $('welcome').classList.contains('out'))) tour(0); }, 450);
 function draw(enter) {
   if (!V[tab]) tab = 'home';
   const v = $('view');
@@ -1244,7 +1250,7 @@ function researchBody() {
 /* What people would buy at different prices, also before the first order. */
 const again = f => { const y = dlg.scrollTop; f(); dlg.scrollTop = y; };
 /* Another tab in the same sheet: the sheet, its title and the tabs stay where they are, and only the content below changes. */
-const turn = (id, f) => setTimeout(() => { if (!dlg.open) return; again(f); dlg.querySelector(`[data-a=seg][data-id="${id}"][aria-pressed=true]`)?.focus({ preventScroll: true }); }, 240);
+const turn = (id, f) => setTimeout(() => { if (!up()) return; again(f); dlg.querySelector(`[data-a=seg][data-id="${id}"][aria-pressed=true]`)?.focus({ preventScroll: true }); }, 240);
 const pairsIn = ([a, b]) => (a === b ? fmt(a) : `${fmt(a)}\u2013${fmt(b)}`);
 const demandWord = () => { const x = Dm.latest(s), p = x?.by[s.plan.quality]?.reduce((a, b) => (Math.abs(b.price - s.plan.price) < Math.abs(a.price - s.plan.price) ? b : a)); return p ? `${pairsIn(p.first.all)} pairs a month at ${kr(p.price)}` : x ? `From ${E.monthName(x.m)} ${E.calendar(x.m)}` : (n => n ? `What people would pay, from ${kr(n)}` : 'A quick study is free')(Dm.cost(s, 'quick')); };
 const demandRow = icon => row({ a: 'demand', id: '', icon, t: Dm.latest(s) ? 'Demand report' : 'Find out the demand', sub: demandWord() });
@@ -1279,7 +1285,7 @@ const effect = f => { const n = Math.round((f - 1) * 100); return Math.abs(n) < 
 const homeMarket = () => { const m = Rs.market(s) && last()?.market; if (!m) return `${rivalsOn().length} companies sell to the same customers`; return `You are ${nth(m.rank)} of ${rivalsOn().length + 1} in sales`; };
 const nearPrices = () => { const l = rivalsOn().filter(v => Rs.quality(s, v) === s.plan.quality).map(v => `${M.about(v).name} asks ${kr(M.shelf(v))}`); return l.length ? ` For a similar shoe, ${l.join(' and ')}.` : ''; };
 /* Another country, dressed up as the company, so the same views can show it. */
-const abroad = (id, f) => { const mk = id && Mk.get(s, id); if (!mk) return f(); const home = s; s = Mk.view(s, mk); try { return f(); } finally { s = home; } };
+let mine = null; const abroad = (id, f) => { const mk = id && Mk.get(s, id); if (!mk) return f(); const home = mine = s; s = Mk.view(s, mk); try { return f(); } finally { s = home; mine = null; } };
 const landOf = id => C.markets.find(x => [...x.rivals, ...x.newcomers].some(y => y.id === id))?.id, landNow = () => { const mk = Mk.get(s, ui.land); return mk && !mk.wait ? ui.land : ''; }, shownLand = () => tab === 'strategy' && ui.page === 'market' && landNow();
 const landSeg = () => { const l = lands().filter(x => !x.wait); return l.length ? seg('land', [['', C.country], ...l.map(x => [x.id, { uk: 'UK', us: 'USA' }[x.id] || Mk.info(x.id).name])], landNow(), 'Country') : ''; };
 const times10 = v => v >= 0.995 ? `${v.toFixed(1).replace('.0', '')} times` : `${Math.round(v * 100)}%`;
@@ -1465,7 +1471,7 @@ function rivalSheet(id) {
     ${v.bought !== undefined ? `<section class="pan list icons">${row({ a: 'deal', id, icon: 'store', t: 'Bought by you', sub: `${E.monthName(v.bought)} ${E.calendar(v.bought)}` })}</section>` : v.closed ? '<section class="pan"><h2>Closed</h2><p class="mut" style="margin-top:4px">It no longer sells shoes. Someone may buy the name and start again.</p></section>' : `<h3>What you know</h3><section class="pan list"><div class="row"><span class="t">${knows(id).name}<small>${knows(id).note}</small></span>${pips(id)}</div></section><div class="cols bcols"><span></span><span>Them</span><span>You</span></div><section class="pan list">
       ${line('Price online', kr(M.shelf(v)), kr(E.shelfPrice(s)))}${lv > 1 || q ? line('Material', q ? M.matter(v).name : '\u2013', E.quality(s).name) : ''}${lv > 1 ? line('Shops', guess('shops' + id, v.shops, lv > 2 ? 0.08 : 0.2, 2), Math.round(s.retailers)) : ''}
       ${lv < 2 && !(s.know?.[id]?.told || s.know?.[id]?.asked || torn) ? '' : `${live ? `${line('Pairs sold' + when('sold'), rng(g('sold')), fmt(l.sold))}${line('Sales' + when('rev'), money('rev'), short(l.pl.revenue) + NB + 'kr')}` : ''}${line('Ad spend', money('ads'), short(Ads.total(s.plan.ads)) + NB + 'kr')}
-      ${line('Reputation' + when('brand'), rng(g('brand'), Math.round), Math.round(s.brand))}${line('Customer satisfaction' + when('sat'), rng(g('sat'), Math.round), Math.round(s.sat))}${line('Cost per pair' + when('unit'), money('unit', fmt), kr(E.materialCost(s)))}
+      ${line('Reputation' + when('brand'), rng(g('brand'), Math.round), Math.round(s.brand))}${line('Customer satisfaction' + when('sat'), rng(g('sat'), Math.round), Math.round(s.sat))}${line('Cost per pair' + when('unit'), money('unit', fmt), kr(E.materialCost(mine || s)))}
       ${live ? line('Margin, 12 months', rng(g('margin'), Math.round, '%'), pctf(me.margin)) : ''}${line('Solidity', rng(g('solidity'), Math.round, '%'), pctf(E.solidity(s.b)))}`}</section>
     <h3>Yearly reports</h3>${books.length ? `<section class="pan list icons">${books.slice(0, 3).map(k => row({ a: 'annual', id: `${id}.${k.y}`, icon: 'doc', t: k.y ? `${E.fy(k.y)}` : 'The year before you started', sub: 'Income statement and balance sheet' })).join('')}</section>` : say('None yet. The first one comes when the year is over.')}
     ${plans.length ? `<h3>What they seem to be planning</h3><section class="pan list icons">${plans.map(y => row({ icon: y.icon, t: y.text })).join('')}</section><p class="mut sm wnote">Heard from suppliers and shops. Some of it never happens.</p>` : ''}
@@ -1568,7 +1574,8 @@ const title = (t, x = true) => `<div class="top"><h2 id="sheet-title" tabindex="
 /* The page stays where it is while a sheet or the welcome screen covers it. iOS scrolls a body with overflow: hidden anyway, so the body is pinned and put back. */
 let pinned = null;
 const toTop = () => { if (pinned === null) scrollTo(0, 0); else { pinned = 0; document.body.style.top = '0px'; } };
-function pin(on = dlg.open || !$('welcome').hidden && !$('welcome').classList.contains('out')) {
+let sliding = 0; const up = () => dlg.open && !sliding; // open, and not on its way out
+function pin(on = up() || !$('welcome').hidden && !$('welcome').classList.contains('out')) {
   const h = document.documentElement, b = document.body.style; if (on === (pinned !== null)) return;
   if (on) { pinned = scrollY; h.style.setProperty('--hh', document.querySelector('header').offsetHeight + 'px'); h.classList.add('held'); b.top = -pinned + 'px'; }
   else { const y = pinned; pinned = null; h.classList.remove('held'); b.top = ''; scrollTo({ top: y, behavior: 'instant' }); }
@@ -1576,15 +1583,18 @@ function pin(on = dlg.open || !$('welcome').hidden && !$('welcome').classList.co
 { // A drag that the sheet can't use must not reach the page behind it, or the app around the page. Sliders and charts look after sideways drags themselves
   let x0 = 0, y0 = 0; addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
   addEventListener('touchmove', e => {
-    if (pinned === null || !e.cancelable || e.touches.length > 1) return; const box = dlg.open ? dlg : $('welcome'), dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
+    if (pinned === null || !e.cancelable || e.touches.length > 1) return; const box = up() ? dlg : $('welcome'), dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0;
     if (Math.abs(dx) > Math.abs(dy) && e.target !== box) return;
     const inside = box.contains(e.target) && (e.target !== dlg || dy === 0), most = box.scrollHeight - box.clientHeight;
     if (!inside || most < 1 || dy > 0 && box.scrollTop <= 0 || dy < 0 && box.scrollTop >= most - 1) e.preventDefault();
   }, { passive: false }); }
-function open(html, after = sheet?.after) { sheet = { after }; dlg.style.setProperty('--dy', '0px'); dlg.classList.toggle('tabs', /data-id="(tool|annual|dmview|mspan|owns)"/.test(html)); $('sheet-body').innerHTML = html; roll($('sheet-body')); if (!dlg.open) dlg.showModal(); pin(); dlg.scrollTop = 0; $('sheet-title')?.focus({ preventScroll: true }); }
-const shut = () => { if (dlg.open) { dlg.close(); pin(); } };
-// The browser tells about a close a moment later. If another sheet has opened by then, as from an email, that one stays as it is.
-dlg.addEventListener('close', () => { if (dlg.open) return draw(); pin(); const f = sheet?.after; sheet = null; w = null; dlg.classList.remove('wiz'); draw(); if (!$('welcome').hidden) welcome(); f?.(); });
+function open(html, after = sheet?.after) { sheet = { after }; dlg.style.setProperty('--dy', '0px'); dlg.classList.toggle('tabs', /data-id="(tool|annual|dmview|mspan|owns)"/.test(html)); $('sheet-body').innerHTML = html; roll($('sheet-body')); const back = sliding; stopLeaving(); if (!dlg.open) dlg.showModal(); if (back) draw(); pin(); dlg.scrollTop = 0; $('sheet-title')?.focus({ preventScroll: true }); }
+/* The sheet slides away before it is really closed. Safari takes a closed one off the screen at once, so it can't be left to the browser. What was under it is drawn first, and nothing waits for the slide. */
+const stopLeaving = () => { clearTimeout(sliding); sliding = 0; dlg.classList.remove('bye'); };
+const gone = () => { const f = sheet?.after; sheet = null; w = null; draw(); if (!$('welcome').hidden) welcome(); f?.(); };
+const shut = () => { if (!up()) return; dlg.classList.add('bye'); sliding = setTimeout(() => { stopLeaving(); dlg.close(); }, calmly() === 'auto' ? 0 : 300); pin(); setTimeout(() => { if (sliding) gone(); }, 0); };
+dlg.addEventListener('close', () => { dlg.classList.remove('wiz'); pin(); });
+dlg.addEventListener('cancel', e => { e.preventDefault(); shut(); });
 dlg.addEventListener('click', e => { if (e.target === dlg) shut(); });
 { let y0 = null; const g = $('grab');
   g.onpointerdown = e => { y0 = e.clientY; g.setPointerCapture(e.pointerId); dlg.classList.add('drag'); };
@@ -1674,7 +1684,7 @@ const facts = {
 const rule = () => 'Notice is one month, and one more for each full year somebody has worked here, at most three. They work and are paid until they leave, and you can take a notice back until then.';
 function edit(key) { requestAnimationFrame(paintAds); const [t, body] = EDIT[key](); open(`${title(t)}${body}<button class="pri" data-a="shut">Done</button>`); sheet.key = key; paintEdit(); paintCrew(); tip(key, dlg.querySelector('.top')); }
 function paintEdit() {
-  if (!dlg.open) return; paintOne();
+  if (!up()) return; paintOne();
   const f = facts[sheet?.key]; if (f) { const [v, t] = f(); slot('val', v); slot('say', ['place', 'source'].includes(sheet.key) && s.plan.lines < 0 ? `${saleText()}. ${goText('workers', 'Nobody works in production')}. ${t}` : t); }
   const r = dlg.querySelector('input[data-k],input[data-st],input[data-tg]'); if (r && $('val')) { r.style.setProperty('--p', (r.value - r.min) / Math.max(1, r.max - r.min) * 100 + '%'); r.setAttribute('aria-valuetext', $('val').textContent); }
 }
@@ -2063,7 +2073,7 @@ const A = {
   bidgo: (id, v) => { const n = Sh.info(id).name; if (v === 'yes') Sh.agree(s, id, Sh.at(s, id).offer); else Sh.propose(s, id, sheet.bid); sheet.wide = !!dlg.querySelector('details.fd[open]'); const at = Sh.at(s, id); if (at.at !== 'talk') sheet = { after: sheet.after }; changed(); storeSheet(id, at.at === 'deal' ? `You have an agreement with ${n}. The first pairs go out this month.` : ''); },
   markets: () => marketsSheet(), country: id => countrySheet(id), farmarket: id => { ui.land = id; ui.page = 'market'; tab = 'strategy'; shut(); draw(true); toTop(); },
   study: (kind, id) => { Rs.toggle(s, kind, id); stay(() => (kind === 'tear' ? A.rival(id) : edit('research'))); },
-  trybuy: (p, n) => { s.plan.price = +p; if (n !== '') { s.plan.follow = false; s.plan.make = +n; } changed(); }, tool: k => { if (!dlg.open) { delete ui.tp; delete ui.pairs; } toolSheet(k); }, account: () => accountSheet(), worth: () => worthSheet(), inbox: () => { delete ui.mail; inboxSheet(); }, mailread: () => { Mail.readAll(s); save(); inboxSheet(); mailSeen(); }, mailaway: () => { ui.mail = { m: s.month, ids: Mail.tidy(s) }; save(); inboxSheet(); mailSeen(); }, mailback: () => { if (ui.mail) Mail.put(s, ui.mail.ids); delete ui.mail; save(); inboxSheet(); mailSeen(); }, archive: () => { delete ui.mail; archiveSheet(); },
+  trybuy: (p, n) => { s.plan.price = +p; if (n !== '') { s.plan.follow = false; s.plan.make = +n; } changed(); }, tool: k => { if (!up()) { delete ui.tp; delete ui.pairs; } toolSheet(k); }, account: () => accountSheet(), worth: () => worthSheet(), inbox: () => { delete ui.mail; inboxSheet(); }, mailread: () => { Mail.readAll(s); save(); inboxSheet(); mailSeen(); }, mailaway: () => { ui.mail = { m: s.month, ids: Mail.tidy(s) }; save(); inboxSheet(); mailSeen(); }, mailback: () => { if (ui.mail) Mail.put(s, ui.mail.ids); delete ui.mail; save(); inboxSheet(); mailSeen(); }, archive: () => { delete ui.mail; archiveSheet(); },
   mailput: (id, away) => { Mail.put(s, [id], !!away); if (away) ui.mail = { m: s.month, ids: [id] }; else delete ui.mail; save(); inboxSheet(); mailSeen(); }, mail: id => { mailSheet(id); mailSeen(); }, mailsee: (id, i) => { const y = Mail.find(s, id)?.list[+i]?.l; if (!y) return; shut(); A[y[1]](y[2]); }, mailgo: (id, i) => { const y = Mail.find(s, id)?.l[+i]; if (!y) return; shut(); A[y[1]](y[2], y[3]); },
   demand: i => { ui.dm = i === '' ? Dm.reports(s).length - 1 : +i; ui.dmq = ui.dmp = null; demandSheet(); }, dmkind: k => { ui.dmkind = k; again(demandSheet); }, dmprice: p => { ui.dmp = +p; again(demandSheet); },
   dmorder: () => { Dm.order(s, ui.dmkind); ui.dm = Dm.reports(s).length - 1; ui.dmq = ui.dmp = null; changed(); draw(); demandSheet(); },
@@ -2107,7 +2117,7 @@ const A = {
   },
   explain: (_, __, el) => { const on = el.getAttribute('aria-expanded') !== 'true'; el.setAttribute('aria-expanded', on); el.nextElementSibling.hidden = !on; },
   bonusall: (_, __, el) => { s.strategy.bonusAll = !s.strategy.bonusAll; el.setAttribute('aria-checked', s.strategy.bonusAll); changed(); },
-  adsby: () => { s.plan.adsBy = !s.plan.adsBy; if (s.plan.adsBy) { s.plan.adTotal = Math.min(AD_TOTAL, Ads.total(s.plan.ads)); s.plan.ads = Ads.divide(s, s.plan.adTotal); } changed(); if (dlg.open) edit('channels'); draw(); },
+  adsby: () => { s.plan.adsBy = !s.plan.adsBy; if (s.plan.adsBy) { s.plan.adTotal = Math.min(AD_TOTAL, Ads.total(s.plan.ads)); s.plan.ads = Ads.divide(s, s.plan.adTotal); } changed(); if (up()) edit('channels'); draw(); },
   ownposts: (_, __, el) => { s.plan.ads.own = s.plan.ads.own ? 0 : 1; el.setAttribute('aria-checked', !!s.plan.ads.own); changed(); },
   model: (_, __, el) => { s.plan.model = !s.plan.model; el.setAttribute('aria-checked', s.plan.model); changed(); },
   growdo: () => { const g = Adv.growth(Coach.coached(s)); if (!g?.next) return; Adv.take(s, g); changed(); shut(); },
@@ -2141,8 +2151,9 @@ const A = {
     if (g.over) { const back = w; open(`${title('The company didn\u2019t last')}${say(`With these choices it went bankrupt in ${whenOf(g.month - 1)}, before you could take over. Try another price or strategy, or start it yourself in the first January.`)}<button class="pri" data-a="wgo" data-id="${STEPS.length - 1}">Change the choices</button>`); w = back; return; }
     launch(g); if (g.further) takeover(); },
 };
-document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && !el.disabled) A[el.dataset.a]?.(el.dataset.id, el.dataset.v, el); });
+document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (sliding && dlg.contains(e.target)) return; if (el && !el.disabled) A[el.dataset.a]?.(el.dataset.id, el.dataset.v, el); });
 document.addEventListener('input', e => {
+  if (sliding && dlg.contains(e.target)) return;
   const k = e.target.dataset.k;
   if (k === 'try') { ui.pairs = +e.target.value; paintTool(); }
   else if (k === 'tryp') { ui.tp = +e.target.value; paintTool(); }
@@ -2167,11 +2178,11 @@ document.addEventListener('input', e => {
   if (e.target.id === 'name') { s.name = e.target.value.trim() || C.defaultName; save(); }
 });
 document.addEventListener('toggle', e => { const id = e.target.dataset?.th; if (id) { if (e.target.open) { ui.theory.add(id); paintTheory(e.target); } else { ui.theory.delete(id); if (e.target.getBoundingClientRect().top < 0) e.target.scrollIntoView({ block: 'start' }); } } if (e.target.matches?.('.more')) ui.more = e.target.open; }, true);
-let rw = innerWidth; addEventListener('resize', () => { if (innerWidth !== rw) { rw = innerWidth; if (!dlg.open) draw(); } });
+let rw = innerWidth; addEventListener('resize', () => { if (innerWidth !== rw) { rw = innerWidth; if (!up()) draw(); } });
 
 /* ---------- Boot ---------- */
 let met = false;
-const rewelcome = () => { const e = $('welcome'); if (!e.hidden && !e.classList.contains('out') && !dlg.open) welcome(false); };
+const rewelcome = () => { const e = $('welcome'); if (!e.hidden && !e.classList.contains('out') && !up()) welcome(false); };
 function boot(kept) {
   const got = Keep.load(); let live = null; try { live = kept?.s?.begun && E.upgrade(kept.s); } catch (e) { console.error(e); }
   // A page that was open when the app was updated hands over its company. The stored one wins if another tab has played further with it
@@ -2190,7 +2201,7 @@ function boot(kept) {
   document.documentElement.dataset.up = '1'; try { sessionStorage.removeItem('manager-again'); } catch { /* private mode */ } // the page works, so index.html needn't fetch it again
 }
 // Two tabs: the one you come back to goes on from what was saved last, instead of saving its own older company over it
-function rejoin() { if (document.hidden || busy || w || !Keep.moved()) return; const x = Keep.load(); if (x.state === 'ok') { if (dlg.open) shut(); s = x.s; stored = 'ok'; E.cleanPlan(s); draw(); if (!$('welcome').hidden) welcome(false); } else if (x.state === 'newer') Keep.refresh(); }
+function rejoin() { if (document.hidden || busy || w || !Keep.moved()) return; const x = Keep.load(); if (x.state === 'ok') { if (up()) shut(); s = x.s; stored = 'ok'; E.cleanPlan(s); draw(); if (!$('welcome').hidden) welcome(false); } else if (x.state === 'newer') Keep.refresh(); }
 document.addEventListener('visibilitychange', rejoin); addEventListener('visibilitychange', () => { if (document.hidden && s?.begun && !online) Keep.send(s, true); }); addEventListener('pageshow', rejoin); addEventListener('focus', rejoin); addEventListener('storage', rejoin);
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ s, tab, w, hi: !$('welcome').hidden }));
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
