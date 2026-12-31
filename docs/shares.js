@@ -15,8 +15,8 @@ export const round = n => r(n / 10000) * 10000;
 export const held = (s, id) => De.held(s, id); // percent of the company that is owned
 export const kindOf = p => (p > 50 ? 'sub' : p >= 20 ? 'assoc' : p > 0 ? 'hold' : null);
 export const list = s => Object.entries(s.shares || {}).map(([id, x]) => ({ id, ...x, v: De.find(s, id), name: M.about({ id }).name, kind: kindOf(x.own) }));
-/** What the whole company is priced at when small parts change hands. Less than for all of it at once, because a small part decides nothing. */
-export const market = v => { const x = De.value(v); return Math.max(x.worth * X.minor, Math.min(x.own, x.worth)) * (1 + (v.hot || 0)); };
+/** What the whole company is priced at when small parts change hands. Less than for all of it at once, because a small part decides nothing. Never under a small part of its sales: the owners can't lose more than the shares, and it may recover. */
+export const market = v => { const x = De.value(v); return Math.max(1000, x.sales * X.floor, x.worth * X.minor, Math.min(x.own, x.worth)) * (1 + (v.hot || 0)); };
 /** What it takes to go from what you have to another part, in percent. The main owner has the shares that give control, and wants more for them. Selling a lot at once lowers the price. */
 export function price(s, v, to) {
   const from = held(s, v.id); if (to === from) return 0;
@@ -49,14 +49,14 @@ export function earn(s, { cash, result }) {
     if (div) { cash('shares', div); x.got = (x.got || 0) + div; notes.push(`${name} paid a dividend. Your part is ${E.fmt(div)} kr`); }
     let n = got; if (x.book + got - div < 0) n = div - x.book; // the part can't be worth less than nothing
     // Twice a year: is it still worth what it stands for in the books?
-    const low = r(Math.max(kindOf(x.own) === 'sub' ? De.value(v).worth : market(v), worth(v)) * share); if (kindOf(x.own) !== 'hold' && s.month % 6 === 5 && x.book + n - div > low * 1.15) { const down = x.book + n - div - low; x.down = (x.down || 0) + down; n -= down; notes.push(`Your shares in ${name} were written down by ${E.fmt(down)} kr, because the company earns less than when you bought them`); }
+    const low = r(Math.max(0, kindOf(x.own) === 'sub' ? De.value(v).worth : market(v), worth(v)) * share); if (kindOf(x.own) !== 'hold' && s.month % 6 === 5 && x.book + n - div > low * 1.15) { const down = x.book + n - div - low; x.down = (x.down || 0) + down; n -= down; notes.push(`Your shares in ${name} were written down by ${E.fmt(down)} kr, because the company earns less than when you bought them`); }
     result('shares', n); x.book += n - div; s.b.shares += n - div; x.year = [...(x.year || []), n].slice(-12);
   } return notes;
 }
 /** The planned change, when the month closes. */
 export function trade(s, { cash, result }) {
   const { id, to } = s.plan.stake, v = De.find(s, id), from = held(s, id), n = price(s, v, to), name = M.about({ id }).name, x = (s.shares ||= {})[id] ||= { own: 0, book: 0, paid: 0, got: 0, since: s.month }; let note;
-  cash('deals', -n); if (n > 0) { x.book += n; x.paid += n; s.b.shares += n; v.hot = Math.min(X.hot, (v.hot || 0) + X.notice * (to - from) / 100); note = `Bought ${to - from}% of ${name} for ${E.fmt(n)} kr`; }
+  cash('deals', -n); if (to > from) { x.book += n; x.paid += n; s.b.shares += n; v.hot = Math.min(X.hot, (v.hot || 0) + X.notice * (to - from) / 100); note = `Bought ${to - from}% of ${name} for ${E.fmt(n)} kr`; }
   else { const part = r(x.book * (from - to) / from), gain = -n - part; x.book -= part; s.b.shares -= part; x.paid = r(x.paid * to / from); result('shares', gain); note = `Sold ${from - to}% of ${name} for ${E.fmt(-n)} kr, ${E.fmt(Math.abs(gain))} kr ${gain < 0 ? 'less' : 'more'} than it stood for in the books`; }
   x.own = to; if (!to) delete s.shares[id];
   // Whoever decides there: no more copies and no price answers against the owner. What nobody told comes up when the books are opened
