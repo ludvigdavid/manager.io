@@ -222,7 +222,7 @@ test('economic figures agree with the books',()=>{
 test('stock and new pairs fit in the storage together, everywhere, and too much stock is kept but not added to',()=>{
  let s=newGame({seed:5,level:'easy',setup:{place:'home',position:'value',sales:'online'}});s.plan.price=2400;s.plan.ads={};
  for(let i=0;i<8;i++){s.plan.make=120;s=step(s);assert(s.units<=En.storage(s));assert(s.plan.make<=En.space(s));}
- assert(s.history.some(h=>h.notes.some(n=>/room for|storage is full/.test(n))));
+ assert(s.history.some(h=>h.notes.some(n=>/pairs you chose fit|Nothing more fits/.test(n))));
  s.units=600;s.b.inventory+=300000;s.b.capital+=300000;s.plan.make=120;const n=step(s);assert.equal(n.history.at(-1).made,0);assert(n.units>400);assert(balances(n.b));
  for(const b in bots)for(const h of play(b,12).history)assert(h.units+h.sold<=1000+1000*h.lines+1,b)});
 import * as Adv from '../docs/advice.js';
@@ -879,4 +879,13 @@ test('the same shoe and price do well in one country and badly in another', () =
 });
 test('companies saved before the real market keep their orders at first', () => {
   let n = 0; for (const file of ['0.45', '0.55', '0.2', '0.6', '0.15', '0.17']) { let t; try { t = readFileSync(new URL(`./save-${file}.json`, import.meta.url)); } catch { continue; } const s = En.upgrade(JSON.parse(t)), h = s.history.at(-1); if (!h?.market?.factor) continue; n++; const p = En.pulls(s), all = M.shared(s, p), now = Ch.total(Ch.times(p, all.all)) / Ch.total(p); assert(Math.abs(now * (1 - all.lost) / h.market.factor - 1) < 0.03, `${file} ${now} ${h.market.factor}`); assert(step(s).month === s.month + 1); } assert(n > 1, n);
+});
+test('an order that was cut because the storage was full goes back up when there is room, unless another number is chosen', () => {
+  const s = newGame({ seed: 3, level: 'normal', setup: { place: 'home' } }), top = En.storage(s), clean = (f, x = structuredClone(s)) => { f(x); return En.cleanPlan(x); };
+  s.plan.make = 100; En.cleanPlan(s); assert(!s.plan.wish);
+  const full = clean(x => { x.units = top - 30; }); assert.equal(full.plan.make, 30); assert.equal(full.plan.wish, 100);
+  const none = clean(x => { x.units = top; }, structuredClone(full)); assert.equal(none.plan.make, 0); const back = clean(x => { x.units = 0; }, structuredClone(none)); assert.equal(back.plan.make, 100); assert(!back.plan.wish);
+  const other = clean(x => { x.plan.make = 20; }, structuredClone(full)); assert(!other.plan.wish); assert.equal(clean(x => { x.units = 0; }, other).plan.make, 20);
+  const most = structuredClone(s); most.units = top - 40; En.atMost(most); En.cleanPlan(most); assert.equal(most.plan.make, 40); assert.equal(clean(x => { x.units = 0; }, most).plan.make, top);
+  let g = structuredClone(s), cut = 0, up = 0; g.plan.make = 90; for (let i = 0; i < 14 && !g.over; i++) { g.b.cash += 0; g.plan.ads = i > 5 ? { social: 20000 } : {}; g.plan.price = i > 5 ? 700 : 1400; g = step(g); if (g.plan.make < 90) { cut++; assert.equal(g.plan.wish, 90); } else if (cut) up++; assert(g.plan.make <= En.space(g)); } assert(cut && up, `${cut} ${up}`);
 });

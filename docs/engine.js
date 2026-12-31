@@ -183,6 +183,9 @@ export function sale(s, n = -s.plan.lines) {
 export const storage = s => placeOf(s).room + (placeOf(s).perLine || 0) * s.lines;
 export const space = s => Math.max(0, storage(s) - s.units - (s.accepted && s.offer?.id === 'surplus' ? s.offer.units : 0));
 /** What staff and lines can make in a month. */
+/** The most there can ever be room or hands for in a month, with an empty storage. Choosing the most means this. */
+export const fullest = s => buys(s) ? storage(s) : Math.min(makes(s), storage(s));
+export const atMost = s => { const n = capacity(s), top = fullest(s); s.plan.make = n; if (top > n) { s.plan.wish = top; s.plan.held = n; } };
 export const makes = s => Math.min(s.lines * C.line.capacity, s.workers * output(s));
 /** The most that can be ordered or made this month. Stock and new pairs have to fit together. */
 export const capacity = s => buys(s) ? space(s) >= supplier(s).min ? space(s) : 0 : Math.min(makes(s), space(s));
@@ -385,7 +388,8 @@ export function cleanPlan(s) {
   p.watch = C.research.watch.includes(p.watch) ? p.watch : 0;
   if (!C.drops.some(x => x.id === p.drop)) p.drop = 'none';
   if (!C.suppliers.some(x => x.id === p.supplier)) p.supplier = C.suppliers[0].id;
-  p.make = whole(s, clamp(p.make, 0, capacity(s)));
+  // What doesn't fit now is only put off: the number that was chosen comes back when there is room for it, unless another one has been chosen since
+  { if (p.follow || p.wish && p.make !== p.held) delete p.wish; const want = p.wish || p.make; p.make = whole(s, clamp(want, 0, capacity(s))); if (p.make < want && !p.follow) { p.wish = want; p.held = p.make; } else { delete p.wish; delete p.held; } }
   if (!has(s, 'production')) p.follow = false;
   if (!has(s, 'marketing')) p.adsBy = false;
   p.reps = clamp(p.reps, 0, 12);
@@ -634,8 +638,10 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (noise && !s.over) { surprise(s); if (fresh && !s.news) { const x = M.about(fresh[0]); s.news = { title: `${x.name} enters the market`, text: 'It sells to the same customers as you. You can see its price under Strategy and Market.' }; } if (last) s.news = { title: 'The bank gives you one month', bank: true, text: `The account is ${fmt(-s.b.cash)} kr below zero, and the limit is ${fmt(overdraft(s))}. If it is still past the limit when ${monthName(s.month)} closes, the company is over. The bank can lend up to ${fmt(loanLimit(s))} kr in all this month. You can also sell what you have, or cut the costs.` }; else if (s.under === 1 || s.under === 9) s.news = { title: 'The company owes more than it owns', text: `Equity is ${fmt(equity(s))} kr. The bank accepts that for ${C.bank.under} months in a row${s.under > 1 ? `, and ${C.bank.under - s.under} are left` : ''}. A profit brings it back.` }; if (s.month % 12 === 0) B.newBudget(s); }
   if (noise && plan.adsBy && has(s, 'marketing')) plan.ads = Ads.divide(s, plan.adTotal);
   if (noise && plan.follow && has(s, 'production')) plan.make = followed(s);
-  if (!plan.follow && plan.make > space(s)) notes.push(space(s) ? `There is only room for ${fmt(space(s))} more pairs, so the next order was lowered to that` : 'The storage is full, so nothing more fits until you have sold some');
-  return cleanPlan(s);
+  const wasMake = plan.make, chosen = plan.wish; cleanPlan(s);
+  if (!plan.follow && plan.wish && plan.make !== wasMake) notes.push(plan.make ? `Only ${fmt(plan.make)} of the ${fmt(plan.wish)} pairs you chose fit now. The rest is back when there is room` : `Nothing more fits until you have sold some. Then it is back to ${fmt(plan.wish)} pairs`);
+  else if (!plan.follow && chosen && !plan.wish && plan.make === chosen) notes.push(`There is room again, so it is back to ${fmt(chosen)} pairs`);
+  return s;
 }
 
 function surprise(s) {
