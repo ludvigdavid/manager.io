@@ -33,10 +33,11 @@ import { TERMS } from './terms.js';
 import * as U from './update.js';
 import * as W from './watch.js';
 import * as T from './theory.js';
+import * as Guide from './guide.js';
 import * as Further from './further.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.46.0';
+export const VERSION = '0.47.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -46,7 +47,7 @@ const share = (a, b) => (b ? a / b * 100 : 0);
 
 // Saved on this device. Everything still works if storage is blocked.
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
-const set = { theme: 'auto', ...store.get('manager-settings') };
+const set = { theme: 'auto', tips: true, toured: false, seen: {}, ...store.get('manager-settings') };
 let s, tab = 'home', busy = false, sheet = null;
 const ui = { hero: 'cash', report: 'bs', span: 'month', at: null, budget: 'follow', undo: null, page: 'aims', rank: 'share', areas: new Set(), theory: new Set() };
 // stored: how the company was found when the page opened. online: the one in the preview's database, when it isn't the one shown
@@ -158,7 +159,7 @@ function meetingSheet(n = 1) {
     ${none.length ? `<p class="mut sm" style="padding-inline:16px">Nobody here speaks for ${listed(none)}.</p>` : ''}
     ${s.over || !list.length ? '' : s.orders?.m === s.month && !s.orders.undone ? '<button class="sec" data-a="mad">See what they changed</button>' : s.orders?.m === s.month ? '' : `<p class="mut sm" style="padding-inline:16px">${ceo ? 'Get mad, and the CEO makes sure that it gets done, except what they say no to.' : 'Get mad, and they carry out their own suggestions.'} You can still change everything.</p><button class="sec" data-a="mad">Get mad</button>`}
     <button class="pri" data-a="shut">End the meeting</button>`);
-  Ord.told(s); sheet.meet = n; s.met = s.month; Meet.met(s, split); Voice.heardAll(s, list.flatMap(x => x.heard)); save();
+  tip('meeting', dlg.querySelector('.top')); Ord.told(s); sheet.meet = n; s.met = s.month; Meet.met(s, split); Voice.heardAll(s, list.flatMap(x => x.heard)); save();
   for (const id of areasNow()) if (!Voice.news(s, id).length) $('area-' + id)?.querySelector('.ping')?.remove(); // said here, so the dot is done
 }
 function findingSheet(id, months) {
@@ -880,6 +881,22 @@ function ownerSheet() {
 }
 
 /* ---------- Drawing ---------- */
+/* Tips the first time something is opened, and the short tour of the tabs. What has been seen belongs to the player, not the company. */
+let touring = -1;
+const keepSet = () => store.set('manager-settings', set), place = () => (tab === 'home' ? (last() ? 'after' : 'home') : tab === 'money' ? ui.report : tab === 'strategy' ? ui.page : tab);
+function tip(id, after) {
+  if (!set.tips || touring >= 0 || !after || !s.begun || !$('welcome').hidden && !$('welcome').classList.contains('out')) return; const now = `${Keep.idOf(s)}-${s.month}`; if (!Guide.due(set.seen, id, now)) return;
+  if (!set.seen[id]) { set.seen[id] = now; keepSet(); }
+  after.insertAdjacentHTML('afterend', `<aside class="tip" data-tip="${id}">${ic('info')}<p>${esc(Guide.TIPS[id](s))}</p><button data-a="tipok" data-id="${id}">Got it</button></aside>`);
+}
+function tour(i) {
+  touring = i; $('tour')?.remove(); $('dock').classList.toggle('touring', i >= 0); if (i < 0) { set.toured = true; keepSet(); return draw(); }
+  const [id, name, text] = Guide.TOUR[i], n = Guide.TOUR.length; tab = id; draw(true); toTop();
+  $('tabs').insertAdjacentHTML('beforebegin', `<section id="tour" style="--i:${i}" aria-labelledby="tour-t"><p class="sm">${i + 1} of ${n}</p><h2 id="tour-t" tabindex="-1">${name}</h2><p>${esc(text(s))}</p><div><button data-a="tour" data-id="-1">${i < n - 1 ? 'Skip' : ''}</button><button class="go1" data-a="tour" data-id="${i < n - 1 ? i + 1 : 'end'}">${i < n - 1 ? 'Next' : 'Start playing'}</button></div></section>`);
+  $('tour-t').focus({ preventScroll: true });
+}
+/* A new player gets the tour in the first company, once the setup is out of the way. */
+const greet = () => setTimeout(() => { if (set.tips && !set.toured && touring < 0 && s.begun && (!s.history.length || s.further) && !dlg.open && ($('welcome').hidden || $('welcome').classList.contains('out'))) tour(0); }, 450);
 function draw(enter) {
   if (!V[tab]) tab = 'home';
   const v = $('view');
@@ -889,6 +906,7 @@ function draw(enter) {
   $('close').hidden = tab !== 'home';
   if (!busy) $('close').firstChild.textContent = s.over ? 'See how it ended' : `Close ${E.monthName(s.month)}`;
   if (tab === 'home') { drawHero(); paintAreas(); paintAds(); } else if (tab === 'strategy') { drawShare(); openTheories(); }
+  tip(place(), v.querySelector('h1 + .segs') || v.querySelector('h1'));
 }
 
 /* ---------- Market and competitors ---------- */
@@ -1173,7 +1191,7 @@ const facts = {
   loan: () => { const v = s.b.loan + s.plan.loan; return [`${fmt(v)}<small>kr</small>`, `${s.plan.loan > 0 ? `You borrow ${kr(s.plan.loan)} more. ` : s.plan.loan < 0 ? `You pay back ${kr(-s.plan.loan)}. ` : ''}Interest is ${(E.rate(s) * 100).toFixed(1)}% a year, about ${kr(v * E.rate(s) / 12)} a month. ${limitText()} An overdraft costs ${E.OVERDRAFT_RATE * 100}%.`]; },
 };
 const rule = () => 'Notice is one month, and one more for each full year somebody has worked here, at most three. They work and are paid until they leave, and you can take a notice back until then.';
-function edit(key) { requestAnimationFrame(paintAds); const [t, body] = EDIT[key](); open(`${title(t)}${body}<button class="pri" data-a="shut">Done</button>`); sheet.key = key; paintEdit(); paintCrew(); }
+function edit(key) { requestAnimationFrame(paintAds); const [t, body] = EDIT[key](); open(`${title(t)}${body}<button class="pri" data-a="shut">Done</button>`); sheet.key = key; paintEdit(); paintCrew(); tip(key, dlg.querySelector('.top')); }
 function paintEdit() {
   if (!dlg.open) return;
   const f = facts[sheet?.key]; if (f) { const [v, t] = f(); slot('val', v); slot('say', sheet.key === 'place' && s.plan.lines < 0 ? `${saleText()}. ${goText('workers', 'Nobody works in production')}. ${t}` : t); }
@@ -1334,6 +1352,7 @@ function settings() {
    <h3>Appearance</h3>${seg('theme', [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], set.theme, 'Appearance')}
    <h3>Game</h3><section class="pan list"><div class="row"><span class="t">Difficulty</span><span class="v">${E.LEVELS[s.level].name}</span></div><div class="row"><span class="t">Three-year run</span><span class="v">${s.month < E.RUN_MONTHS ? `Month ${s.month + 1} of ${E.RUN_MONTHS}` : 'Done'}</span></div></section>
    <section class="pan list icons">${s.history.length ? row({ a: 'again', icon: 'again', t: 'Restart this company', sub: 'Same choices, from January in year 1' }) : ''}${row({ a: 'restart', icon: 'plus', t: 'Start a new company', sub: 'Go through the setup again' })}${Keep.earlier().length ? row({ a: 'earlier', icon: 'doc', t: 'Earlier companies', sub: 'Open one you have played before' }) : ''}${row({ a: 'hello', icon: 'home', t: 'Welcome screen' })}</section>
+   <h3>Help</h3><section class="pan list icons"><button class="row" role="switch" aria-checked="${set.tips}" data-a="tipson"><span class="tile">${ic('info')}</span><span class="t">Tips<small>A short explanation the first time you open something. Turn them off and on to see them again</small></span><span class="sw"></span></button>${row({ a: 'taketour', icon: 'go', t: 'Take the tour', sub: 'The four tabs in half a minute' })}</section>
    <h3>App</h3><section class="pan list icons" id="upd" aria-live="polite"></section>
    <p class="mut sm" style="text-align:center">Manager ${VERSION}. <span id="kept2">${savedText()}</span></p>`);
   paintUpdate();
@@ -1380,14 +1399,14 @@ function enter() {
   e.classList.add('out'); pin(); setTimeout(() => { if (e.classList.contains('out')) { e.hidden = true; e.innerHTML = ''; } }, matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 420);
 }
 function launch(game) { Keep.aside(); if (online) { Keep.aside(online.text); online = null; } stored = 'ok'; Keep.load(); show(game); }
-function show(game) { s = game; s.begun = true; Object.assign(ui, { at: null, undo: null, budget: 'follow', page: 'aims', rank: 'share', seen: {}, areas: new Set() }); tab = 'home'; save(); enter(); shut(); draw(true); toTop(); }
+function show(game) { s = game; s.begun = true; Object.assign(ui, { at: null, undo: null, budget: 'follow', page: 'aims', rank: 'share', seen: {}, areas: new Set() }); tab = 'home'; save(); enter(); shut(); draw(true); toTop(); greet(); }
 /* A company that already existed when the player came in: what there is to take over, from its own books. */
 function takeover() {
   const y = s.history.slice(-12), sum = k => y.reduce((a, h) => a + h.pl[k], 0), who = C.managers.filter(x => E.has(s, x.id)), team = [s.workers && `${s.workers} in production`, s.reps && `${s.reps} in sales`].filter(Boolean).join(', ');
   open(`${title(`You take over ${esc(s.name)}`)}${say(`It is ${E.monthName(s.month)}, year ${E.yearOf(s.month)}. From now on every decision is yours.`)}
     <h3>The last twelve months</h3><section class="pan list">${fig('Revenue', kr(sum('revenue')))}${fig('Net profit', kr(sum('net')))}</section>
     <h3>Today</h3><section class="pan list">${fig('Cash', kr(s.b.cash))}${fig('Loan', kr(s.b.loan))}${fig('Premises', E.placeOf(s).name, s.lines ? `${s.lines} production ${s.lines > 1 ? 'lines' : 'line'}` : 'You buy finished pairs from a supplier')}${team ? fig('Staff', s.workers + s.reps, team) : ''}${fig('Managers', who.length || 'None', who.map(x => E.role(s, x.id).name).join(', '))}</section>
-    ${say('Reports has every month since the start. The managers decide nothing on their own unless you give them free rein.')}<button class="pri" data-a="shut">Go to the company</button>`);
+    ${say('Reports has every month since the start. The managers decide nothing on their own unless you give them free rein.')}<button class="pri" data-a="shut">Go to the company</button>`, greet);
 }
 function againSheet() {
   const n = s.history.length, k = s.setup, name = x => Setup.pickOf(k, x).name;
@@ -1504,7 +1523,9 @@ function theme() { const d = document.documentElement; if (set.theme === 'auto')
 
 /* ---------- Actions: one listener, one table ---------- */
 const A = {
-  tab: (id) => { if (busy) return; const same = tab === id; tab = id; draw(!same); scrollTo({ top: 0, behavior: same ? 'smooth' : 'auto' }); },
+  tour: id => { if (id === 'end') { tour(-1); tab = 'home'; draw(true); toTop(); } else tour(+id); }, tipok: (id, _, el) => { set.seen[id] = true; keepSet(); el.closest('.tip').remove(); },
+  tipson: (_, __, el) => { set.tips = !set.tips; if (set.tips) set.seen = {}; keepSet(); el.setAttribute('aria-checked', set.tips); }, taketour: () => { shut(); tour(0); },
+  tab: (id) => { if (busy) return; if (touring >= 0) return tour(Guide.TOUR.findIndex(x => x[0] === id)); const same = tab === id; tab = id; draw(!same); scrollTo({ top: 0, behavior: same ? 'smooth' : 'auto' }); },
   check: () => lookForUpdate(), update: () => update(),
   settings, edit, restart: () => start(), shut, next: shut, close: closeMonth,
   stockm: i => sheet?.month?.(i), detail: id => DETAIL[id](), area: id => openArea(id),
@@ -1539,7 +1560,7 @@ const A = {
   advice: () => adviceSheet(), economy: () => abroad(shownLand(), economySheet), evenprice: p => { s.plan.price = +p; changed(); paintEven(); }, useprice: p => { s.plan.price = +p; changed(); pricingSheet(); }, usebudget: v => { Ads.budget(s, +v); changed(); tipsSheet(); },
   seg: (id, v, el) => {
     const g = el.parentNode, b = [...g.children]; g.style.setProperty('--i', b.indexOf(el)); b.forEach(x => x.setAttribute('aria-pressed', x === el));
-    if (id === 'theme') { set.theme = v; store.set('manager-settings', set); theme(); } else if (id === 'q-kind') { sheet.need.kind = v; paintEven(); } else if (id === 'months') { w.months = +v; slot('w-stage', stageOf().note); } else if (id === 'level') { w.level = v; paintPrice(); }
+    if (id === 'theme') { set.theme = v; keepSet(); theme(); } else if (id === 'q-kind') { sheet.need.kind = v; paintEven(); } else if (id === 'months') { w.months = +v; slot('w-stage', stageOf().note); } else if (id === 'level') { w.level = v; paintPrice(); }
     else if (id === 'w-sales' || id === 'w-money') { w[id.slice(2)] = v; w.own[id.slice(2)] = true; paintPrice(); }
     else if (id === 'mspan') setTimeout(() => { if (sheet?.meet) meetingSheet(v); }, 240);
     else if (id === 'h-promo') { s.plan.promo = v; changed(); }
@@ -1579,7 +1600,7 @@ const A = {
   gomarket: () => { ui.page = 'market'; tab = 'strategy'; draw(true); toTop(); },
   earlier: () => earlierSheet(), bring: at => { const x = Keep.fetchBack(at); if (x?.state === 'ok') { stored = 'ok'; show(x.s); } else open(`${title('It can\u2019t be opened yet')}${say('It was saved by a later version of the app. Get the latest version and try again.')}<button class="pri" data-a="latest">Get the latest version</button>`); },
   latest: (_, __, el) => { el.disabled = true; el.textContent = 'Getting it'; Keep.refresh(); }, online: () => { const x = online; Keep.aside(); online = null; stored = 'ok'; Keep.load(); show(x.s); },
-  again: () => againSheet(), hello: () => { shut(); welcome(true); }, enter: () => { enter(); if (s.over) ending(); },
+  again: () => againSheet(), hello: () => { shut(); welcome(true); }, enter: () => { enter(); if (s.over) ending(); else { draw(); greet(); } },
   doagain: () => launch(E.newGame({ name: s.name, owner: s.owner, level: s.level, setup: { vision: s.vision, ...s.setup } })),
   begin: async (_, __, el) => {
     if (w.months) { el.disabled = true; el.textContent = 'Going through the years'; await new Promise(r => setTimeout(r, 60)); if (!w) return; } // up to a second on an older phone

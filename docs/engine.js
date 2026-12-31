@@ -174,7 +174,7 @@ export const makes = s => Math.min(s.lines * C.line.capacity, s.workers * output
 export const capacity = s => buys(s) ? space(s) : Math.min(makes(s), space(s));
 export const manager = id => C.managers.find(x => x.id === id);
 /** What a manager is called, costs and does where the company is now. Without own production, the production manager is a purchasing manager. */
-export const role = (s, id) => { const x = manager(id), y = x.buying && buys(s) ? { ...x, output: 0, waste: 0, ...x.buying } : x; const w = P.get(s, id)?.w ?? 1; return Pay.own(s) === 1 && w === 1 ? y : { ...y, wage: Pay.wage(s, Math.round(y.wage * w)) }; };
+export const role = (s, id) => { const x = manager(id), y = x.buying && buys(s) ? { ...x, output: 0, waste: 0, ...x.buying, ...(large(s) ? {} : { saving: 0 }) } : x; const w = P.get(s, id)?.w ?? 1; return Pay.own(s) === 1 && w === 1 ? y : { ...y, wage: Pay.wage(s, Math.round(y.wage * w)) }; };
 /** What a candidate would cost a month. */
 export const wageOf = (s, id, who) => role({ ...s, people: { ...s.people, list: { [id]: who } } }, id).wage;
 export const has = (s, id) => !!s?.managers?.[id];
@@ -203,7 +203,8 @@ export const managerCost = (s, on = s.managers) => C.managers.reduce((a, x) => a
 export const equity = s => s.b.capital + s.b.retained;
 export const labour = s => buys(s) ? 0 : r(Pay.worker(s) / output(s));
 /** What a pair costs before staff time: the material, or the supplier's price for a finished pair. */
-/** Large orders are cheaper per pair. The supplier looks at the pairs a month over the last half year, after the first six hundred. */
+/** Large orders are cheaper per pair. The supplier looks at the pairs a month over the last half year, after the first thousand. A small customer gets nothing, whoever asks. */
+export const large = s => volume(s) >= C.volume.from;
 export const volume = s => { const l = s.history.slice(-6); return l.length < 3 ? 0 : l.reduce((a, h) => a + h.made, 0) / l.length; };
 export const bulkCut = (s, q = quality(s), v = volume(s)) => q.bulk * (1 - Math.exp(-Math.max(0, v - C.volume.from) / C.volume.wide));
 /** Profit before tax as a share of sales over the last year, as in the yearly accounts everyone can read. */
@@ -297,12 +298,12 @@ const OFFERS = {
   },
   prepay: {
     title: 'Discount from your supplier', yes: 'Take the deal', no: 'Keep normal terms',
-    ok: s => s.materials.months === 0, make: s => ({ cut: r(between(s, 3, 18)) / 100, months: 3, min: rnd(s) < 0.6 ? Math.max(10, r(usual(s) * between(s, 0.6, 3.5) / 10) * 10) : 0 }),
+    ok: s => s.materials.months === 0 && large(s), make: s => ({ cut: r(between(s, 3, 18)) / 100, months: 3, min: rnd(s) < 0.6 ? Math.max(10, r(usual(s) * between(s, 0.6, 3.5) / 10) * 10) : 0 }),
     text: o => `What you buy gets ${r(o.cut * 100)}% cheaper for ${o.months} months, but you pay on delivery instead of a month later.${o.min ? ` You have to take at least ${fmt(o.min)} pairs this month, and pay also for those you have no room for.` : ''}`,
   },
   surplus: {
     title: 'Leftover pairs from your supplier', yes: 'Buy the pairs', no: 'Decline',
-    ok: s => s.month > 1 && buys(s) && space(s) >= 20,
+    ok: s => s.month > 1 && buys(s) && space(s) >= 20 && large(s),
     make: s => { const units = Math.max(10, Math.floor(Math.min(space(s), Math.max(20, usual(s)) * between(s, 0.4, 4)) / 10) * 10); return { units, price: r(materialCost(s) * between(s, 0.6, 1.25) / 5) * 5 }; },
     text: o => `Another customer cancelled. You can buy all ${fmt(o.units)} pairs for ${fmt(o.price)} kr each, with your name on them. You pay on delivery, and they take room in your storage.`,
   },

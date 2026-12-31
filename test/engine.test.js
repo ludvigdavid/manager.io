@@ -143,7 +143,7 @@ test('the production manager sets the pairs from last month, for bought and made
     const wage = En.role(s, 'production').wage, before = En.materialCost(s);
     assert.equal(En.role(s, 'production').name, place === 'store' ? 'Purchasing manager' : 'Production manager');
     s.plan.managers.production = true; s = step(s);
-    assert.equal(s.plan.follow, true); assert.equal(s.plan.make, En.followed(s)); assert.equal(En.managerCost(s), wage); assert(En.materialCost(s) < before || s.materials.factor !== 1);
+    assert.equal(s.plan.follow, true); assert.equal(s.plan.make, En.followed(s)); assert.equal(En.managerCost(s), wage); assert(place === 'store' && !En.large(s) || En.materialCost(s) < before || s.materials.factor !== 1);
     s.plan.follow = false; s.plan.make = 40; s = step(s);
     assert.equal(s.plan.follow, false); assert.equal(s.plan.make, 40); // taken over: the manager stays out of it
     s.plan.follow = true; s.plan.managers.production = false; s = step(s);
@@ -226,7 +226,7 @@ test('stock and new pairs fit in the storage together, everywhere, and too much 
  for(const b in bots)for(const h of play(b,12).history)assert(h.units+h.sold<=1000+1000*h.lines+1,b)});
 import * as Adv from '../docs/advice.js';
 test('offers are both good and bad, the books balance when you take them, and only the right manager gives advice', () => {
-  const seen = {}, kinds = {};
+  const seen = {}, kinds = {}, from = Co.volume.from; Co.volume.from = 1; // also for this small company, to see every kind of offer
   for (const place of ['home', 'factory']) for (let seed = 1; seed < 45; seed++) {
     let s = newGame({ seed, level: 'easy', setup: { place, position: 'value', sales: place === 'home' ? 'online' : 'both' } }); s.b.cash += 2e6; s.b.capital += 2e6; if (place === 'home') s.plan.place = 'store'; s.plan.make = 110; s.plan.ads = { social: 60000 };
     for (let i = 0; i < 14; i++) {
@@ -240,7 +240,7 @@ test('offers are both good and bad, the books balance when you take them, and on
       s = step(s); const h = s.history.at(-1); assert(balances(s.b)); assert.equal(CF.reduce((a, k) => a + h.cf[k], 0), h.b.cash - h.open.cash); assert(h.units + h.sold <= En.storage({ ...h, plan: {} }) + 1); assert.equal(s.accepted, false);
     }
   }
-  assert(kinds.fair); for (const id of ['bulk', 'surplus', 'prepay', 'machine']) { assert(kinds[id], id); assert.equal(seen[id].size, 2, `${id} is always the same answer`); }
+  Co.volume.from = from; assert(kinds.fair); for (const id of ['bulk', 'surplus', 'prepay', 'machine']) { assert(kinds[id], id); assert.equal(seen[id].size, 2, `${id} is always the same answer`); }
 });
 test('an accepted offer changes the number of pairs for one month only, and a minimum you have no room for is still paid', () => {
   let s = newGame({ seed: 5, level: 'easy', setup: { place: 'home', position: 'value', sales: 'online' } }); for (let i = 0; i < 2; i++) { s.plan.make = 40; s = step(s); }
@@ -642,4 +642,16 @@ test('every theory can be written about every kind of company, from the first da
 test('the theories agree with the reports', () => {
   const s = Fu.further({ level: 'normal', setup: { place: 'factory', position: 'premium', vision: 'steady' } }, 24, 3), b = Th.here(s, 'chain').find(x => x.bars).bars; assert(Math.abs(b.reduce((a, x) => a + x[1], 0) - 100) < 0.01);
   const w = Th.swot(Th.facts(s)); for (const k of 'swot') assert(w[k].length <= 4); assert(w.w.length && w.o.length && w.t.length); assert.equal(Th.forces(Th.facts(s)).length, 5);
+});
+
+import * as Gu from '../docs/guide.js';
+test('tips and tour: one step for each tab, every tip has words, and each is shown once', () => {
+  assert.deepEqual(Gu.TOUR.map(x => x[0]), ['home', 'plan', 'money', 'strategy']);
+  for (const place of ['home', 'factory']) { const s = newGame({ seed: 1, setup: { place } }); for (const [, , f] of Gu.TOUR) assert(f(s).length > 20 && !/undefined/.test(f(s))); for (const k in Gu.TIPS) assert(Gu.TIPS[k](s).length > 20 && !/undefined/.test(Gu.TIPS[k](s)), k); }
+  assert(Gu.due({}, 'plan', 'a-1')); assert(Gu.due({ plan: 'a-1' }, 'plan', 'a-1')); assert(!Gu.due({ plan: 'a-1' }, 'plan', 'a-2')); assert(!Gu.due({ plan: true }, 'plan', 'a-1')); assert(!Gu.due({}, 'nothing', 'a-1'));
+});
+test('a supplier gives no discount of any kind until the company buys a thousand pairs a month', () => {
+  let s = newGame({ seed: 9, level: 'easy', setup: { place: 'home' } }); s.b.cash += 5e6; s.b.capital += 5e6; s.plan.place = 'store'; s = step(s); s.plan.managers = { production: true };
+  for (let i = 0; i < 40; i++) { s.plan.make = 200; s = step(s); assert(!En.large(s)); assert.equal(En.bulkCut(s), 0); assert.equal(En.role(s, 'production').saving || 0, 0); assert(!['prepay', 'surplus'].includes(s.offer?.id), String(i)); }
+  const b = structuredClone(s); b.history.slice(-6).forEach(h => { h.made = 1500; }); assert(En.large(b)); assert(En.bulkCut(b) > 0); assert.equal(En.role(b, 'production').saving, 0.05); assert(En.materialCost(b) < En.materialCost(s));
 });
