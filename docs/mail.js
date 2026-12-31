@@ -46,6 +46,11 @@ export function collect(s, extra = () => []) {
 }
 /** Opening a mail from a manager counts as having heard them, also in their area on Home. */
 export function read(s, id) { const x = find(s, id); if (!x) return; x.r = 1; if (x.v) s.heard[x.v] = { level: x.lv, m: s.month }; return x; }
+export const readAll = s => { for (const x of list(s)) if (!x.r) read(s, x.id); };
+/** What still waits for the owner stays when the inbox is cleared: an offer, the budget and a warning from the bank. */
+export const waits = (s, x) => open(s, x) || (x.m === s.month && /-(budget|bank)$/.test(x.id));
+/** Empties the inbox and gives back what was in it, so that it can be undone. */
+export const clear = s => { const was = list(s); s.mail = was.filter(x => waits(s, x)); return was; };
 /** What was heard on Home needs no reading in the inbox. */
 export const heard = s => { for (const x of list(s)) if (x.v && x.m === s.month && s.heard[x.v]?.m === s.month) x.r = 1; };
 /** Before the month closes: what the answer to its offer was. */

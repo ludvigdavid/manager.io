@@ -391,8 +391,8 @@ export function cleanPlan(s) {
   return s;
 }
 
-/** Plays one month. Returns a new state; the old one is left alone. noise = false gives the forecast. */
-export function step(old, { noise = true } = {}) {
+/** Plays one month. Returns a new state; the old one is left alone. noise = false gives the forecast, and rivals lets the other companies move in it. */
+export function step(old, { noise = true, rivals = noise } = {}) {
   const s = cleanPlan(structuredClone(old));
   if (s.over) return s;
   const pl = zero(PL), cf = zero(CF), open = { ...s.b }, plan = s.plan, notes = [], count = Pn.note(s), ads = plan.ads;
@@ -598,7 +598,7 @@ export function step(old, { noise = true } = {}) {
     s.loss = Math.max(0, s.loss - s.ytd); s.ytd = 0; s.taxYtd = 0;
   }
   if (noise && s.month % 12 === 11) s.reviews.push(B.review(s, s.month));
-  if (noise) {
+  if (rivals) {
     M.play(s.rivals, s, { month: s.month, mood, pull, price: shelfPrice(old), quality: plan.quality, ads: Ads.total(plan.ads), want: online + wholesale + missed, margin: earned(s), served: S.speed(s) + St.serving(s).sat });
     const rev = s.rivals.list.map(v => { const x = v.hist[v.hist.length - 1]; return x?.m === s.month ? x.rev : 0; }), mine = pl.online + pl.wholesale;
     s.history[s.history.length - 1].market = { all: rev.reduce((a, x) => a + x, mine), rank: 1 + rev.filter(x => x > mine).length, factor: push.factor, parts: push.parts };

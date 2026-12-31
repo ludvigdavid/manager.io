@@ -808,6 +808,7 @@ test('everything people have to say comes to the inbox once a month, and offers 
     for (let i = 0; i < 20 && !s.over; i++) { bots.careful(s); if (s.month === 4 && place === 'factory') s.plan.managers = { sales: true, cfo: true }; const had = Mail.list(s).find(x => Mail.open(s, x)); s.accepted = false; Mail.answer(s); s = step(s); if (had) { assert.equal(Mail.find(s, had.id).yes, false); assert(!Mail.open(s, Mail.find(s, had.id))); }
       if (s.over) break; assert(Mail.collect(s, () => [null, { id: 'x', s: 'Extra', b: 'Text', l: [] }])); const now = Mail.list(s).filter(x => x.m === s.month); assert.equal(now.length, new Set(now.map(x => x.id)).size); assert(Mail.list(s).length <= 40);
       assert.equal(now.some(x => Mail.open(s, x)), !!s.offer); assert.equal(now.some(x => x.s === s.news?.title), !!s.news); offers += !!s.offer; for (const x of now) { assert(x.f?.n && x.b.length && x.s); assert(!/undefined|NaN|null/.test(JSON.stringify([x.s, x.b, x.f]))); if (help === 'real') assert(x.f.n !== 'Your advisor'); }
+      const cp = structuredClone(s), was = Mail.clear(cp); assert(Mail.list(cp).every(x => Mail.waits(cp, x))); assert.equal(Mail.list(cp).some(x => Mail.open(cp, x)), !!s.offer); assert.deepEqual(was, s.mail); Mail.readAll(cp); assert.equal(Mail.unread(cp), 0);
       const v = now.find(x => x.v); if (v) { said++; Mail.read(s, v.id); assert.equal(s.heard[v.v].m, s.month); assert(v.r); } }
   }
   assert(offers > 2 && said > 2);
