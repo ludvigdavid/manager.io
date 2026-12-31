@@ -52,7 +52,7 @@ import * as Sh from './stores.js';
 import * as Up from './upcoming.js';
 import * as Ch from './change.js';
 
-export const VERSION = '0.72.2';
+export const VERSION = '0.72.3';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -346,12 +346,16 @@ function monthNow() {
   const have = E.drop(s) === 'all' ? null : E.buys(s) && E.supplier(s).lead ? s.units : s.units + s.plan.make, q = need ?? Math.round(last()?.sold || have || 0), vc = Math.round(q * y.avc);
   return { ...x, fixed, need, q, vc, total: fixed + vc, have, sold: last()?.sold };
 }
-const haveText = x => x.have === null ? 'The supplier sends' : !x.have ? 'Nothing to sell yet' : x.need && x.have < x.need ? `Only ${fmt(x.have)} to sell` : `${fmt(x.have)} to sell`;
-const soldText = x => x.sold === undefined ? 'Nothing sold yet' : `${fmt(x.sold)} sold in ${mlabel(last().m)}`, pairText = x => `A pair<i class="wd"> online</i> leaves ${kr(x.left)} of ${kr(x.price)}, ${pctf(x.price ? x.left / x.price * 100 : 0)}`;
-const prodCard = () => { const x = monthNow(); return `<button class="pan prod" data-a="tool" data-id="costs" aria-label="What the month costs. Open costs and break-even"><span class="mut sm" id="pd-h">${needHead(x)}</span><span class="pd1"><b class="pdn">${x.need === null ? 'No number' : num('pd-e', x.need) + '<small> pairs</small>'}</b><span class="pdw"><span id="pd-w" class="${short0(x)}">${haveText(x)}</span><span id="pd-s">${soldText(x)}</span></span></span>${strip([['Fixed', num('pd-f', x.fixed)], [`<span id="pd-q">${varHead(x)}</span>`, num('pd-v', x.vc)], ['<i class="wd">= </i>Total cost', num('pd-t', x.total, 'kr')]])}<span class="mut sm" id="pd-p">${pairText(x)}</span></button>`; };
-const needHead = x => x.need === null ? 'Each pair loses money at this price' : `Sell in ${E.monthName(s.month)} to avoid a loss`, varHead = x => `<i class="wd">+ </i>Variable, ${fmt(x.q)}${x.q < 1000 ? '<i class="wd"> pairs</i>' : ''}`, short0 = x => x.need !== null && x.have !== null ? x.have < x.need ? 'neg' : 'okc' : '';
+/* One line on how it stands: what is missing if there are too few pairs, otherwise what was sold last month. The bar shows the same, and is full when it is enough. */
+const lacks = x => x.need !== null && x.have !== null && x.have < x.need, needHead = x => x.need === null ? 'Each pair loses money at this price' : `Sell in ${E.monthName(s.month)} to avoid a loss`;
+const standText = x => x.have === 0 ? 'Nothing to sell yet' : lacks(x) ? `Only ${fmt(x.have)} to sell` : x.sold === undefined ? x.have === null ? 'Nothing sold yet' : `${fmt(x.have)} to sell` : `${fmt(x.sold)} sold in ${E.monthName(last().m)}`;
+const enough = x => Math.min(100, (lacks(x) || x.sold === undefined ? x.have || 0 : x.sold) / x.need * 100);
+/* All three amounts in the same unit, so that they can be added up by eye. */
+const costRow = x => { const big = x.total >= 1e6, m = v => Math.round(v / 1e4), f = v => big ? `${(v / 100).toFixed(2)}M` : fmt(v), a = big ? m(x.fixed) : x.fixed, c = big ? m(x.total) : x.total; return [['Fixed', f(a)], ['Variable', f(c - a)], ['Total cost', `${f(c)}<small> kr</small>`]]; };
+const prodCard = () => { const x = monthNow(), bad = lacks(x); return `<button class="pan prod" data-a="tool" data-id="costs" aria-label="What the month costs. Open costs and break-even"><span class="mut sm" id="pd-h">${needHead(x)}</span><span class="pd1"><b class="pdn">${x.need === null ? 'No number' : num('pd-e', x.need) + '<small> pairs</small>'}</b><span id="pd-w" class="${bad ? 'neg' : ''}">${standText(x)}</span></span>${x.need === null ? '' : `<span class="pdb${bad ? ' neg' : ''}" id="pd-b" aria-hidden="true"><i style="width:${enough(x)}%"></i></span>`}<span class="pdc">${costRow(x).map(([k, v], i) => `<span>${k}<b id="pd-c${i}">${v}</b></span>`).join('')}</span></button>`; };
 const paintProd = () => { const e = document.querySelector('.prod'); if (!e) return; const x = monthNow(); if ((x.need === null) === !!e.querySelector('[data-n="pd-e"]')) { e.outerHTML = prodCard(); return; }
-  const set = (k, v, f) => setNum(e.querySelector(`[data-n="${k}"]`), k, v, f); if (x.need !== null) set('pd-e', x.need); set('pd-f', x.fixed); set('pd-v', x.vc); set('pd-t', x.total, 'kr'); slot('pd-h', needHead(x)); slot('pd-w', haveText(x)); $('pd-w').className = short0(x); slot('pd-s', soldText(x)); slot('pd-q', varHead(x)); slot('pd-p', pairText(x)); };
+  if (x.need !== null) { setNum(e.querySelector('[data-n="pd-e"]'), 'pd-e', x.need); $('pd-b').className = lacks(x) ? 'pdb neg' : 'pdb'; $('pd-b').firstChild.style.width = enough(x) + '%'; }
+  slot('pd-h', needHead(x)); slot('pd-w', standText(x)); $('pd-w').className = lacks(x) ? 'neg' : ''; costRow(x).forEach((c, i) => slot('pd-c' + i, c[1])); };
 /* Everything needed to do the sums by hand: per pair, per month, capacity, season and what has happened so far. */
 function numbersSheet() {
   const line = (t, v, sub) => `<div class="row"><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="a">${v}</span></div>`, h = s.history.slice(-12).reverse();
