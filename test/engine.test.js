@@ -812,3 +812,29 @@ test('everything people have to say comes to the inbox once a month, and offers 
   }
   assert(offers > 2 && said > 2);
 });
+
+import * as Mg from '../docs/margin.js';
+test('research is only ranges, the truth can be anywhere in them, and looking twice gives nothing away', () => {
+  const at = [0, 0, 0, 0, 0, 0]; let out = 0, n = 0;
+  for (let i = 1; i <= 60; i++) {
+    const s = newGame({ seed: i * 17, level: 'normal', name: 'q' + i, setup: { place: i % 2 ? 'home' : 'factory' } }), x = Dm.make(s, 'survey'), l = x.by[s.plan.quality], p = l[i % l.length], t = Dm.exact(s)(p.price), [lo, hi] = p.first.all, k = (t.web + t.shops - lo) / (hi - lo);
+    assert.deepEqual(Dm.make(s, 'survey'), x); const later = structuredClone(s); later.month = 1; assert(lo < hi); n++; if (k < 0 || k > 1) out++; else at[Math.min(4, Math.floor(k * 5))]++;
+    const a = Rs.about(s, 'market', 7.3, 0.12, 0.2, 100); assert(a.lo < a.hi); assert.deepEqual(a, Rs.about(s, 'market', 7.3, 0.12, 0.2, 100));
+  }
+  assert(at[2] / n < 0.35, 'the middle is no safe guess: ' + at); assert(at[0] + at[1] > n * 0.15 && at[3] + at[4] > n * 0.15, String(at)); assert(out > 0 && out < n * 0.3, 'outside ' + out);
+  const s = newGame({ seed: 5, level: 'normal' }); s.know = Object.fromEntries(s.rivals.list.map(v => [v.id, { p: 100 }])); let k = s; for (let i = 0; i < 4; i++) { bots.careful(k); k = step(k); }
+  for (const v of k.rivals.list) for (const key of ['brand', 'sat', 'unit', 'margin', 'cash', 'rev', 'sold']) { const e = Rs.est(k, v, key); if (e) assert(e.lo < e.hi, key + JSON.stringify(e)); }
+});
+test('marginal revenue meets marginal cost where the profit really is close to its best', () => {
+  let good = 0, n = 0; for (const place of ['home', 'factory']) for (let i = 1; i <= 8; i++) {
+    const s = newGame({ seed: i * 13, level: 'normal', name: 'z' + i, setup: { place } }), before = JSON.stringify(s); assert.equal(Mg.market(s), null); assert.equal(Mg.meet(s), null); assert(Mg.one(s, 990, 20).cost > 0); assert(!Mg.one(s, 990, 20).gain); assert.equal(JSON.stringify(s), before);
+    Dm.order(s, 'survey'); const m = Mg.market(s), l = Mg.steps(s, m), b = Mg.meet(s, m); assert(m && b.price[0] < b.price[1] && b.pairs[0] < b.pairs[1]); l.forEach((x, j) => { assert(x.to > x.from); if (j) assert.equal(x.from, l[j - 1].to); }); assert.equal(l.at(-1).to, Infinity);
+    const t = Dm.exact(s), cost = q => l.reduce((a, x) => a + Math.max(0, Math.min(q, x.to) - x.from) * x.mc, 0), profit = p => { const y = t(p); return y.web * p + y.shops * p * Co.wholesaleShare - cost(y.web + y.shops); }; let best = -Infinity; for (let p = 600; p <= 1600; p += 50) best = Math.max(best, profit(p));
+    n++; if (profit((b.price[0] + b.price[1]) / 2) > best * 0.85) good++;
+    // More pairs than anybody wants bring in less than when people are waiting, and a price nobody was asked about gives no figures
+    const few = Mg.one(s, s.plan.price, 0), many = Mg.one(s, s.plan.price, m.q(s.plan.price)[1] + 5); assert.equal(few.wait, 'all'); assert.equal(many.wait, 'none'); assert(many.gain[1] < few.gain[0]); assert.equal(Mg.month(s, m.hi * 1.5, 50, 1000, m), null);
+    const z = Mg.month(s, s.plan.price, 50, 1000, m); assert(z.profit[0] <= z.profit[1] && z.want[0] < z.want[1]);
+  }
+  assert(good / n > 0.85, `${good} of ${n}`);
+  for (const [seed, place, help] of [[3, 'factory', 'normal'], [4, 'home', 'real'], [8, 'factory', 'learn']]) { let s = newGame({ seed, level: 'easy', setup: { place } }); s.help = help; for (let i = 0; i < 14 && !s.over; i++) { bots.careful(s); const x = JSON.stringify([Mg.next(s), Mg.steps(s)]); assert(!/NaN|undefined/.test(x), x); for (const y of Object.values(Mg.next(s))) assert(y.gain[0] <= y.gain[1] && y.cost > 0, JSON.stringify(y)); if (i === 5) s.plan.price += 150; if (i === 3) Dm.order(s, 'quick'); s = step(s); } }
+});

@@ -236,3 +236,6 @@ input[type=text]{width:100%;min-height:52px;border:0;border-radius:16px;backgrou
 .subj{padding-inline:4px;font-size:22px;line-height:1.25}.from{padding-inline:4px}.letter{display:grid;gap:12px;line-height:1.45}
 .stm{display:flex;justify-content:space-between}.stm span{font-variant-numeric:tabular-nums}.row .a.plus{color:var(--ok)}
 .row.mail .t>*,.row.one small{text-wrap:nowrap;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row.one .t{min-width:0}.mail b i{font-style:normal;font-weight:400;color:var(--mute);margin-left:7px;font-size:14px}.seg[aria-label=Tool] button{font-size:14px;padding-inline:0}
+
+.try .tr{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}.try .tr b{font-size:22px;letter-spacing:-.015em;font-variant-numeric:tabular-nums}.try .tr span{color:var(--mute);font-size:15px}.try div+.tr{margin-top:14px}
+[data-one],#tl-b{display:contents}

@@ -6,10 +6,11 @@ import * as K from './customers.js';
 import * as Ads from './ads.js';
 import * as Pay from './pay.js';
 import * as Pc from './prices.js';
-import { chance, COSTS } from './research.js';
+import { chance as luck, slip, COSTS } from './research.js';
 import { help } from './coach.js';
 
-const R = C.demand, r = Math.round, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), MANY = 20000;
+// The same people answer the same way for half a year, so a second report of the same kind doesn't give the first one away
+const chance = (s, kind, key) => luck(s, kind, key, 6), R = C.demand, r = Math.round, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), MANY = 20000;
 export const KINDS = Object.keys(R.kinds), PERIODS = [['first', 'Next 3 months'], ['known', 'If well known']], WHO = [...Object.entries(C.crowd.groups).map(([k, x]) => [k, x.name, x.note]), ['shops', 'Shops', 'Order for their own customers, at the price to shops']];
 export const cost = (s, kind) => COSTS.demand(s, kind);
 export const reports = s => s.demand || [];
@@ -43,11 +44,12 @@ export function make(s, kind) {
   const X = R.kinds[kind], q3 = X.all ? C.qualities.map(q => q.id) : [s.plan.quality], miss = help(s) === 'real' ? R.real : R.miss, by = {};
   const season = (s.seasons || C.season).map((x, i) => x * (1 + (chance(s, kind, 'm' + i) * 2 - 1) * X.wide * 0.25)), top = season.reduce((a, b) => a + b, 0) / 12;
   for (const q of q3) {
-    const off = (chance(s, kind, 'level' + q) * 2 - 1) * X.wide * miss, tilt = (chance(s, kind, 'tilt' + q) * 2 - 1) * X.wide * 0.4;
-    by[q] = prices(s, q).map((price, i, l) => { const f = 1 + clamp(off + tilt * (i / (l.length - 1) * 2 - 1), -0.7, 1.2), tell = (m, w) => ({ ...Object.fromEntries(Object.entries(m).map(([k, v]) => [k, range(v * f, w)])), all: range(total(m) * f, w) });
+    // Where the truth lies in the range: -1 at the bottom, 1 at the top, and past that it is outside. Anywhere is about as likely, so the middle is no safe guess
+    const off = slip(chance(s, kind, 'level' + q)) * miss, tilt = (chance(s, kind, 'tilt' + q) * 2 - 1) * 0.3;
+    by[q] = prices(s, q).map((price, i, l) => { const f = 1 / (1 + X.wide * clamp(off + tilt * (i / (l.length - 1) * 2 - 1), -1.4, 1.4)), tell = (m, w) => ({ ...Object.fromEntries(Object.entries(m).map(([k, v]) => [k, range(v * f, w)])), all: range(total(m) * f, w) });
       return { price, first: tell(play(s, price, q), X.wide), known: tell(play(s, price, q, true), X.wide * R.later) }; });
   }
-  const out = { m: s.month, kind, price: s.plan.price, quality: s.plan.quality, ads: Ads.total(s.plan.ads), reps: s.plan.reps, by, season: season.map(x => r(x / top * 100)) };
+  const out = { m: s.month, kind, price: s.plan.price, quality: s.plan.quality, ads: Ads.total(s.plan.ads), reps: s.plan.reps, by, season: season.map(x => r(x / top * 20) * 5) };
   if (X.model && s.history.length) { const up = C.model.usual / s.fresh - 1, w = C.model.spread + X.wide, at = up + (chance(s, kind, 'model') * 2 - 1) * X.wide; out.model = [r((at - w) * 20) * 5, r((at + w) * 20) * 5]; }
   return out;
 }
@@ -56,3 +58,5 @@ export function order(s, kind) {
   if (done(s, kind)) return; const n = cost(s, kind), x = make(s, kind);
   s.demand = [...reports(s), x].slice(-R.kept); ((s.plan.study ||= {}).demand ||= []).push(n); return x;
 }
+/** The real demand at any price, for tests only: what no report ever says. */
+export const exact = s => price => { const x = play(s, price, s.plan.quality), shops = x.shops; return { shops, web: total(x) - shops }; };

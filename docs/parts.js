@@ -56,6 +56,21 @@ export function curves(el, { list, from, to, at, top, label, onPick, right = 46,
   el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); mark(Math.max(from, Math.min(to, cur + d * (to - from) / 24))); } };
   mark(null);
 }
+/** Demand, marginal revenue and marginal cost against volume. Demand and marginal revenue are only known as ranges, so they are bands. steps: [{ from, to, mc }]. area: the pairs between which they meet, or null when it isn't pointed out. you: { q, p }. */
+export function margins(el, { demand, revenue, steps, to, top, area, you, unit, label, onPick }) {
+  const W = el.clientWidth || 320, H = 230, base = H - 22, right = 58, X = W - right, x = q => Math.min(1, Math.max(0, q / to)) * X, y = v => 10 + (1 - Math.min(1, Math.max(0, v / top))) * (base - 10), f = n => n.toFixed(1), n = 60, qs = [...Array(n)].map((_, i) => to * (i + 1) / n);
+  const edge = (of, j) => qs.map(q => `${f(x(q))} ${f(y(of(q)[j]))}`), band = (of, c, o) => `<path d="M${edge(of, 0).join('L')}L${edge(of, 1).reverse().join('L')}Z" fill="var(--${c})" fill-opacity="${o}"/>${[0, 1].map(j => `<path d="M${edge(of, j).join('L')}" fill="none" stroke="var(--${c})" stroke-width="1.5" stroke-opacity=".75"/>`).join('')}`;
+  const at = v => steps.find(s => v < s.to) || steps.at(-1), mc = steps.filter(s => s.from < to).map((s, i) => `${i ? `V${f(y(s.mc))}` : `M0 ${f(y(s.mc))}`}H${f(x(Math.min(to, s.to)))}`).join('');
+  const seen = of => { const [a, b] = of(to * 0.98).map(v => y(v)); return (a + b) / 2 + 4; }, ends = [['Demand', seen(demand), 'accent'], ['MR', seen(revenue), 'mute'], ['MC', y(at(to * 0.98).mc) + 4, 'warn']].sort((a, b) => a[1] - b[1]);
+  ends.forEach((e, i) => { if (i && e[1] < ends[i - 1][1] + 15) e[1] = ends[i - 1][1] + 15; }); for (let i = ends.length - 1, most = base; i >= 0; i--, most -= 15) ends[i][1] = Math.min(ends[i][1], most);
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${area ? `<rect x="${f(x(area[0]))}" y="10" width="${f(Math.max(3, x(area[1]) - x(area[0])))}" height="${base - 10}" rx="6" fill="var(--fill)"/>` : ''}<path d="M0 ${base}H${X}" stroke="var(--line)"/>${band(revenue, 'mute', 0.2)}${band(demand, 'accent', 0.16)}<path d="${mc}" fill="none" stroke="var(--warn)" stroke-width="2.5" stroke-linejoin="round"/>
+    ${ends.map(e => `<text x="${X + 6}" y="${f(e[1])}" ${e[2] === 'accent' ? 'class="on"' : ''}>${e[0]}</text>`).join('')}<path class="cross" stroke="var(--mute)" stroke-opacity=".5"/><circle class="here" r="6" cx="${f(x(you.q))}" cy="${f(y(you.p))}" fill="var(--ink)" stroke="var(--panel)" stroke-width="2.5"/><text x="0" y="${H - 4}">0</text><text x="${X}" y="${H - 4}" text-anchor="end">${unit(to)}</text></svg>`;
+  el.tabIndex = 0; el.setAttribute('role', 'img'); el.setAttribute('aria-label', label); let cur = you.q;
+  const mark = q => { cur = q ?? you.q; el.querySelector('.cross').setAttribute('d', `M${f(x(cur))} 10V${base}`); onPick(q); }, go = q => mark(Math.max(to / n, Math.min(to, q)));
+  el.onpointerdown = el.onpointermove = e => go((e.clientX - el.getBoundingClientRect().left) / X * to); el.onpointerleave = el.onpointercancel = el.onblur = () => mark(null);
+  el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); go(cur + d * to / 24); } };
+  mark(null);
+}
 /** The cost picture: average cost against price, with the volumes that matter as numbered points, what is earned at the volume under the finger as a shaded box, and how far it is down to break-even.
     lines: [{ name, v, c, dash }] flat ones. dots: [{ n, q, v }]. room is where the capacity ends. Returns a function that moves the reading to a volume. */
 export function costPicture(el, { of, price, lines, dots, room, at, even, unit, label, onPick }) {

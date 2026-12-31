@@ -18,8 +18,10 @@ const KEYS = {
   brand: { at: 3, of: v => v.brand, points: 14 }, sat: { at: 3, of: v => v.sat, points: 14 }, unit: { at: 3, of: v => made(v) },
   margin: { at: 3, of: v => (v.hist.length ? M.share(v.hist.slice(-12)) : undefined), points: 8 }, solidity: { at: 3, of: v => M.solidity(v), points: 18 }, cash: { at: 3, of: v => v.b.cash, least: 200000 },
 };
+const torn = (s, v, k) => made(v) * (1 + slip(chance(s, v.id, 'torn')) * 0.05) * k;
 const now = v => v.hist[v.hist.length - 1], made = v => r((M.matter(v).material + E.labour()) * (v.p || 1));
 /** Always the same for the same company, figure and quarter, so a range doesn't move when you look again. 0 to 1. */
+export const slip = u => Math.sign(u * 2 - 1) * Math.pow(Math.abs(u * 2 - 1), 0.75);
 export function chance(s, id, key, every = 3) { let h = 2166136261; for (const c of `${s.id || s.name}|${id}|${key}|${Math.floor(s.month / every)}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
 /* ---------- How much is known ---------- */
@@ -42,14 +44,20 @@ export function est(s, v, key) {
   const d = mem(s, v.id), old = { brand: d.asked, sat: d.asked, unit: d.torn, sold: d.told, rev: d.told }[key];
   if (old?.[key] !== undefined && (key !== 'unit' || !since(v, old.m))) list.push({ val: old[key], w: R.sharp + R.ages * (s.month - old.m), m: old.m });
   const best = list.sort((a, b) => a.w - b.w)[0]; if (!best || best.w > R.wide * 1.3) return null;
-  const half = K.points ? K.points * best.w / R.wide : Math.max(Math.abs(best.val) * best.w, (K.least || 0) * best.w), mid = best.val + (chance(s, v.id, key) * 2 - 1) * half * (help(s) === 'real' ? 1.4 : 1.15), step = Math.pow(10, Math.floor(Math.log10(Math.max(1, half * 2)))) / (half * 2 < 30 && !K.points ? 2 : 1), to = x => r(x / Math.max(1, step)) * Math.max(1, step);
+  const half = K.points ? K.points * best.w / R.wide : Math.max(Math.abs(best.val) * best.w, (K.least || 0) * best.w), mid = best.val + slip(chance(s, v.id, key)) * half * (help(s) === 'real' ? 1.25 : 1.15), step = Math.pow(10, Math.floor(Math.log10(Math.max(1, half * 2)))) / (half * 2 < 30 && !K.points ? 2 : 1), to = x => r(x / Math.max(1, step)) * Math.max(1, step);
   const floor = ['cash', 'margin', 'solidity'].includes(key) ? -Infinity : 0, top = ['brand', 'sat', 'solidity'].includes(key) ? 100 : Infinity;
-  return { lo: clamp(to(mid - half), floor, top), hi: clamp(to(mid + half), floor, top), mid: clamp(mid, floor, top), ...(best.m === undefined ? {} : { m: best.m }) };
+  let lo = clamp(to(mid - half), floor, top), hi = clamp(to(mid + half), floor, top); if (lo === hi) { if (hi + step <= top) hi += step; else lo -= step; } // never one exact figure
+  return { lo, hi, mid: clamp(mid, floor, top), ...(best.m === undefined ? {} : { m: best.m }) };
 }
 /** The best guess, or null. For sums and theory that need one figure. */
 export const mid = (s, v, key) => est(s, v, key)?.mid ?? null;
-/** How far off an estimate of something about them is, as a factor. 1 when it is known well. */
-export const off = (s, v, key) => { const p = points(s, v.id); return p >= R.levels[3] ? 1 : 1 + (chance(s, v.id, key) * 2 - 1) * (p >= R.levels[2] ? 0.1 : 0.3); };
+/** How far off an estimate of something about them is, as a factor. Small when it is known well, but never quite exact. */
+export const off = (s, v, key) => { const p = points(s, v.id); return 1 + slip(chance(s, v.id, key)) * (p >= R.levels[3] ? 0.05 : p >= R.levels[2] ? 0.1 : 0.3); };
+/** A range for anything else that nobody knows exactly, such as the size of the market. The truth can be anywhere in it, or just outside, and it stays the same when you look again. */
+export function about(s, key, n, half = 0.2, least = 1, top = Infinity) {
+  const w = Math.max(Math.abs(n) * half, least), step = Math.pow(10, Math.floor(Math.log10(w * 2))) / (w * 2 / Math.pow(10, Math.floor(Math.log10(w * 2))) < 4 ? 2 : 1), mid = n + slip(chance(s, 'about', key)) * w * 1.15, to = x => Math.min(top, r(x / step) * step), lo = to(mid - w), hi = to(mid + w);
+  return hi > lo ? { lo, hi } : { lo: lo - step, hi };
+}
 /** A new model since the month means that the shoe that was taken apart is no longer sold. */
 const since = (v, m) => v.moves.some(x => x.m > m && /^Released/.test(x.text));
 
@@ -98,7 +106,7 @@ export function month(s) {
   const know = s.know ||= {}, notes = [], p = s.plan.study || {}, add = (id, n) => { const k = know[id] ||= {}; k.p = clamp((k.p || 0) + n, 0, 100); return k; };
   for (const k of Object.values(know)) k.p = r((k.p || 0) * R.keep * 10) / 10;
   const l = followed(s), gain = reached(s) * (1 - R.keep); if (gain) for (const v of l) add(v.id, gain);
-  const all = everyone(s); for (const id of p.tear || []) { const v = all.find(x => x.id === id && !x.closed); if (!v) continue; add(id, R.tear.gain).torn = { m: s.month, unit: made(v), quality: v.quality }; notes.push(`You took a ${C.unit} from ${M.about(v).name} apart. It costs them about ${kr(r(made(v) / 10) * 10)} to make`); }
+  const all = everyone(s); for (const id of p.tear || []) { const v = all.find(x => x.id === id && !x.closed); if (!v) continue; add(id, R.tear.gain).torn = { m: s.month, unit: made(v), quality: v.quality }; notes.push(`You took a ${C.unit} from ${M.about(v).name} apart. It costs them between ${E.fmt(r(torn(s, v, 0.94) / 10) * 10)} and ${kr(r(torn(s, v, 1.06) / 10) * 10)} to make`); }
   for (const land of p.ask || []) { const q = listOf(s, land); for (const v of q) add(v.id, R.ask.gain).asked = { m: s.month, brand: v.brand, sat: v.sat }; if (q.length) notes.push('The customer survey is ready, under Strategy and Market'); }
   for (const land of p.report || []) { const q = listOf(s, land); for (const v of q) { const h = v.hist.slice(0, -R.report.old).slice(-3); if (!h.length) continue; add(v.id, R.report.gain).told = { m: h.at(-1).m, sold: r(h.reduce((a, x) => a + x.sold, 0) / h.length), rev: r(h.reduce((a, x) => a + x.rev, 0) / h.length) }; } if (q.length) notes.push('The industry report has come, under Strategy and Market'); }
   delete s.plan.study; return notes;
