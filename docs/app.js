@@ -34,6 +34,7 @@ import * as U from './update.js';
 import * as W from './watch.js';
 import * as T from './theory.js';
 import * as An from './annual.js';
+import * as Ending from './ending.js';
 import * as Pc from './prices.js';
 import * as Rs from './research.js';
 import * as Coach from './coach.js';
@@ -42,7 +43,7 @@ import * as Guide from './guide.js';
 import * as Further from './further.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.56.0';
+export const VERSION = '0.57.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -234,7 +235,7 @@ function adviceSheet() {
     ${say('Usual orders are the average of the last three closed months, with today\u2019s prices. Your manager can\u2019t know how the coming months go, and you decide.')}<button class="pri" data-a="shut">Done</button>`);
 }
 const news = () => {
-  const out = [], at = M.position(s), was = s.month > 6 && M.position(s, s.month - 1);
+  const out = [], at = Rs.market(s) ? M.position(s) : null, was = s.month > 6 && M.position(s, s.month - 1);
   const ask = Prop.invite(s); if (ask) out.push([ask.why === 'turn' ? 'Your CFO wants to change the budget' : 'Your CFO has a budget for you', ask.why === 'first' ? 'Approve it, or say what you want changed' : ask.text, 'proposal', '']);
   else if (s.month && s.month % 12 === 0 && budgetNow()?.auto) out.push([`Budget for year ${E.yearOf(s.month)}`, 'It starts from last year\u2019s result. Change it to what you believe in.', 'gobudget', '']);
   if (at && was && at.id !== was.id) out.push([`You are now a ${BCG[at.id].name.toLowerCase()}`, BCG[at.id].say, 'gomarket', '']);
@@ -398,13 +399,14 @@ const V = {
     return `<h1>${E.monthName(s.month)}</h1>
     ${s.notice === 'follow' ? `<section class="pan"><h2>You now set the number of pairs</h2><p class="mut" style="margin-top:4px">Following the orders has become the ${E.role(s, 'production').name.toLowerCase()}\u2019s job, and you don\u2019t have one. The number stays at ${fmt(s.plan.make)} pairs until you change it.${s.place === 'home' ? ' There is no room for a manager at home, only once you move.' : ' You can hire one in Plan.'}</p></section>` : ''}
     ${s.news ? `<section class="pan"><h2>${s.news.title}</h2><p class="mut" style="margin-top:4px">${s.news.text}</p></section>${s.news.bank ? links(['loan', 'channels', 'lines', 'managers', 'reps']) : ''}` : ''}
+    ${s.under && !s.over ? `<section class="pan"><h2>The company owes more than it owns</h2><p class="mut" style="margin-top:4px">Equity is ${kr(E.equity(s))}. ${underText()}</p></section>` : ''}
     ${autoCard()}
     ${o ? `<section class="pan"><h2>${o.title}</h2><p class="mut" style="margin:4px 0 6px">${o.body}</p>${offerAdvice()}
       <button class="row" style="padding-inline:0" role="checkbox" aria-checked="${s.accepted}" data-a="offer">${ck()}<span class="t">${o.yes}<small>Decided when you close the month</small></span></button></section>` : ''}
     <section class="pan hero">${seg('hero', [['cash', 'Cash'], ['profit', 'Profit'], ['value', 'Value']], ui.hero, 'Figure')}
       <p class="big" id="hero-n"></p><p class="mut sm" id="hero-t"></p><p class="sm hd" id="hero-d"></p><div class="chart" id="hero-c"></div></section>
     <div class="areas">${areasNow().map(areaBar).join('')}</div>
-    <section class="pan list icons">${row({ a: 'numbers', icon: 'bars', t: 'Your numbers', sub: `Fixed costs ${kr(I.fixedCosts(s).reduce((a, x) => a + x[1], 0))} a month` })}${row({ a: 'gomarket', icon: 'store', t: 'Competitors', sub: homeMarket(), v: l?.market ? num('h-share', shareNow(), 'pct') : '' })}</section>
+    <section class="pan list icons">${row({ a: 'numbers', icon: 'bars', t: 'Your numbers', sub: `Fixed costs ${kr(I.fixedCosts(s).reduce((a, x) => a + x[1], 0))} a month` })}${row({ a: 'gomarket', icon: 'store', t: 'Competitors', sub: homeMarket(), v: l?.market && Rs.market(s) ? num('h-share', shareNow(), 'pct') : '' })}</section>
     ${insightView()}${news()}<p class="mut sm" style="text-align:center" id="kept">${keptText()}</p>`;
   },
   plan() { return planView(); },
@@ -443,7 +445,7 @@ function reportView() {
     <section class="rep${two ? ' cmp2' : ''}"><div class="rh"><p>${esc(s.name)}</p><h2>${name}</h2><div class="rw"><span>${d.when}</span>${n > 1 ? `<button class="round" data-a="at" data-id="-1" aria-label="Previous month" ${d.at ? '' : 'disabled'}>${ic('back')}</button><button class="round" data-a="at" data-id="1" aria-label="Next month" ${d.at < n - 1 ? '' : 'disabled'}>${ic('go')}</button>` : ''}</div></div>
       <div class="rc"><span>Amounts in kr</span><b>${d.head}</b>${two ? `<i>${pl ? '% of sales' : d.oldHead}</i>` : ''}</div>
       ${table(groups, names)}${ui.report === 'cf' ? `<div class="rn"><h2>Note: operating activities by payment</h2></div>${table(R.paidRows, null, 'n-')}` : ''}
-      <p class="rf">${d.empty ? `The figures are filled in when you close ${E.monthName(s.month)}.` : ui.report === 'bs' ? 'Total assets equal total equity and liabilities.' : ui.report === 'cf' ? 'Cash at the end is the same figure as in the balance sheet.' : 'Net profit is carried to equity in the balance sheet.'} Tap a line for an explanation.</p></section>${d.empty || !n ? '' : (ui.report === 'pl' ? marketRows(ui.span === 'year' ? upTo(d.at) : [s.history[d.at]]) : '') + keyFigures(d.at)}`;
+      <p class="rf">${d.empty ? `The figures are filled in when you close ${E.monthName(s.month)}.` : ui.report === 'bs' ? `${s.under && d.at === n - 1 ? `Equity is negative. ${underText()} ` : ''}Total assets equal total equity and liabilities.` : ui.report === 'cf' ? 'Cash at the end is the same figure as in the balance sheet.' : 'Net profit is carried to equity in the balance sheet.'} Tap a line for an explanation.</p></section>${d.empty || !n ? '' : (ui.report === 'pl' ? marketRows(ui.span === 'year' ? upTo(d.at) : [s.history[d.at]]) : '') + keyFigures(d.at)}`;
 }
 /* Key figures under each report, for the month that is shown. */
 const asOf = at => ({ ...s, b: s.history[at].b, history: s.history.slice(0, at + 1) });
@@ -672,7 +674,8 @@ function levelSheet(id) {
 /* ---------- Strategy ---------- */
 const showT = (y, v) => y.points ? `${Math.round(v)} of 100` : y.id === 'growth' || y.id.startsWith('l') || y.id === 'solidity' || y.id === 'delivered' ? (Number.isInteger(v) ? v + '%' : pctf(v)) : v;
 const limitText = () => `The bank lends up to ${kr(E.loanCaps(s).bank)}, based on your equity and profits.`;
-const solidityText = () => `Everything you owe counts as debt: loans ${kr(s.b.loan)}, supplier bills ${kr(s.b.payables)} and tax ${kr(s.b.taxDebt)}. ${limitText()}`;
+const underText = () => { const n = C.bank.under - s.under; return n > 1 ? `If it stays below zero, the bank stops the company in ${n} months.` : `If it is still below zero when ${E.monthName(s.month)} closes, the bank stops the company.`; };
+const solidityText = () => `${s.under ? `The company owes more than it owns, so the solidity is negative. ${underText()} ` : ''}Everything you owe counts as debt: loans ${kr(s.b.loan)}, supplier bills ${kr(s.b.payables)} and tax ${kr(s.b.taxDebt)}. ${limitText()}`;
 const AIMS = {
   solidity: { name: 'Solidity', icon: 'shield', max: 100, note: 'Your own money as a share of everything the company owns. High solidity means low interest and a company that survives bad months. Low solidity means you grow with borrowed money.' },
   satisfaction: { name: 'Customer satisfaction', icon: 'chat', max: 100, points: true, note: 'Happy customers come back and buy again without marketing. Unhappy ones leave, and you notice it months later. It also moves your reputation, slowly.' },
@@ -968,7 +971,7 @@ function researchBody() {
 }
 const rivalsOn = () => s.rivals.list.filter(v => !v.closed);
 const effect = f => { const n = Math.round((f - 1) * 100); return n < 0 ? `About ${-n}% fewer orders than in a normal market` : n > 0 ? `About ${n}% more orders than in a normal market` : 'No effect to speak of'; };
-const homeMarket = () => { const m = last()?.market; if (!m) return `${rivalsOn().length} companies sell to the same customers`; return `You are ${nth(m.rank)} of ${rivalsOn().length + 1} in sales`; };
+const homeMarket = () => { const m = Rs.market(s) && last()?.market; if (!m) return `${rivalsOn().length} companies sell to the same customers`; return `You are ${nth(m.rank)} of ${rivalsOn().length + 1} in sales`; };
 const nearPrices = () => { const l = rivalsOn().filter(v => Rs.quality(s, v) === s.plan.quality).map(v => `${M.about(v).name} asks ${kr(M.shelf(v))}`); return l.length ? ` For a similar shoe, ${l.join(' and ')}.` : ''; };
 /* Another country, dressed up as the company, so the same views can show it. */
 const abroad = (id, f) => { const mk = id && Mk.get(s, id); if (!mk) return f(); const home = s; s = Mk.view(s, mk); try { return f(); } finally { s = home; } };
@@ -1422,7 +1425,25 @@ function yearReview() {
    <button class="pri" data-a="shut">${final ? 'Continue' : E.has(s, 'cfo') ? 'See your CFO\u2019s budget' : `Go to the year ${x.year + 1} budget`}</button>${staffed().length ? '<button class="sec" data-a="meeting" data-id="12">Go through the year with your managers</button>' : ''}`, () => { if (final) ending(); else { ui.budget = 'set'; ui.report = 'budget'; tab = 'money'; draw(true); toTop(); if (E.has(s, 'cfo') && Prop.due(s)) proposalSheet(); } });
   setNum($('count'), 'review', x.net, 'bigSigned', { from: 0 });
 }
+/* After a bankruptcy: what stopped it, where the money went, what weighed most and what could have been seen. All of it has happened, so it is told in every mode. */
+function twoLines(l) {
+  const W = 320, H = 170, B = 22, vals = l.flatMap(x => [x.cash, x.equity, 0]), lo = Math.min(...vals), hi = Math.max(...vals), X = i => 4 + i / Math.max(1, l.length - 1) * (W - 60), Y = v => 10 + (hi - v) / Math.max(1, hi - lo) * (H - B - 20), path = k => l.map((x, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(x[k]).toFixed(1)}`).join(''), end = l.at(-1);
+  let a = Y(end.cash), b = Y(end.equity); if (Math.abs(a - b) < 15) { const mid = (a + b) / 2, s1 = a <= b ? -1 : 1; a = mid + s1 * 7.5; b = mid - s1 * 7.5; } const low = H - B - 4, over = Math.max(0, Math.max(a, b) - low); a -= over; b -= over;
+  const name = i => (l[i].m < 0 ? 'Start' : `${mlabel(l[i].m)}, year ${E.yearOf(l[i].m)}`);
+  return `<svg class="two" viewBox="0 0 ${W} ${H}" role="img" aria-label="Cash and equity from the start to the end. Cash ended at ${kr(end.cash)} and equity at ${kr(end.equity)}"><line x1="0" x2="${W - 52}" y1="${Y(0)}" y2="${Y(0)}" class="z"/><path d="${path('equity')}" class="eq"/><path d="${path('cash')}" class="ca"/><circle cx="${X(l.length - 1)}" cy="${Y(end.equity)}" r="4" class="eqd"/><circle cx="${X(l.length - 1)}" cy="${Y(end.cash)}" r="4" class="cad"/><text x="${W - 46}" y="${a + 4}" class="k">Cash</text><text x="${W - 46}" y="${b + 4}">Equity</text><text x="0" y="${H - 5}">${name(0)}</text><text x="${W - 52}" y="${H - 5}" text-anchor="end">${name(l.length - 1)}</text></svg>`;
+}
+function bankrupt() {
+  const x = Ending.story(s), t = x.road;
+  open(`${title('You went bankrupt')}
+   <section class="pan"><p class="mut sm">${esc(s.name)}, ${E.monthName(x.m)} year ${E.yearOf(x.m)}</p><h2 style="margin-top:2px">${x.title}</h2><p style="margin-top:6px">${x.text}</p></section>
+   <h3>Cash and equity</h3><section class="pan">${twoLines(x.curve)}<p class="mut sm" style="margin-top:8px">Cash is what the bills are paid with. Equity is what the company owns less what it owes. The line across is zero.</p></section>
+   <h3>What weighed most</h3>${x.weights.length ? `<section class="pan list bk">${x.weights.map((w, i) => `<details class="fd"${i ? '' : ' open'}><summary class="row"><span class="t">${w.title}<small>From ${E.monthName(w.m)} year ${E.yearOf(w.m)}, about ${kr(Math.round(w.cost / 1000) * 1000)}</small></span>${ic('go', 'go')}</summary><div class="bkb"><p>${w.text}</p><p><b>What could have been done.</b> ${w.instead}</p></div></details>`).join('')}</section><p class="mut sm wnote">The sums are estimates from your own reports, and they overlap.</p>` : say('No single decision stands out. The reports show where the money went.')}
+   <h3>Where the money went</h3><section class="pan list">${fig(t.from.m < 0 ? 'Cash at the start' : `Cash in ${E.monthName(t.from.m)}, year ${E.yearOf(t.from.m)}`, kr(t.start), t.from.m < 0 ? '' : 'When there was most in the account')}${t.rows.map(([n, v]) => fig(n, kr(v))).join('')}${fig('Cash at the end', kr(t.end), '', '', 'sum')}</section>
+   <h3>The signs</h3><section class="pan list">${x.signs.map(y => `<div class="row"><span class="t">${y.title}<small>${y.text}</small></span><span class="v">${y.m < 0 ? '' : `${mlabel(y.m)}, year ${E.yearOf(y.m)}`}</span></div>`).join('')}</section>
+   <button class="pri" data-a="again">Restart this company</button><button class="sec" data-a="restart">Start a new company</button><button class="sec" data-a="shut">Look at the reports</button>`);
+}
 function ending() {
+  if (s.over && last()) return bankrupt();
   const v = last().value, start = s.history[0].open.capital;
   const owes = s.cause === 'equity';
   open(`${title(s.over ? 'The bank has said stop' : 'Three years done')}

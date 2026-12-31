@@ -224,3 +224,5 @@ input[type=text]{width:100%;min-height:52px;border:0;border-radius:16px;backgrou
 .row .t small,.pan p{text-wrap:pretty}.list.icons .row .t small{text-wrap:balance}
 
 .anx{padding:2px 18px 12px}
+.two{width:100%;display:block;overflow:visible}.two path{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.two .ca{stroke:var(--accent)}.two .eq{stroke:var(--mute);stroke-dasharray:1 5}.two .cad{fill:var(--accent)}.two .eqd{fill:var(--mute)}.two .z{stroke:var(--mute);stroke-width:1;opacity:.5}.two text{font-size:12px;fill:var(--mute)}.two .k{fill:var(--ink);font-weight:600}
+.bkb{padding:12px 16px 14px}.bkb p+p{margin-top:8px}

@@ -630,6 +630,7 @@ test('the price for a required margin or contribution covers all costs and leave
   const p = Setup.priceFor(y, 'unit', 400); assert(Math.abs(Setup.at(y, p).left - 400) <= 2);
 });
 
+import * as Ending from '../docs/ending.js';
 import * as An from '../docs/annual.js';
 import * as Pcs from '../docs/prices.js';
 import * as Th from '../docs/theory.js';
@@ -772,4 +773,11 @@ test('competitors publish a report every year that agrees with what they did, an
     assert.equal(Rs.level(s, v.id), 1); assert.equal(Rs.quality(s, v), null); assert.deepEqual(Rs.moves(s, v).filter(x => !/^(Closed|Is back|Entered)/.test(x.text)), []); }
   assert(!Rs.market(s)); assert.equal(Rs.copies(s).length, 0); const me = An.yours(s, 2), l = s.history.slice(12); assert.equal(me.net, l.reduce((a, h) => a + h.pl.net, 0)); assert.equal(me.equity, En.equity({ b: l[11].b })); assert.equal(An.yours(s, 3), null);
   for (const v of s.rivals.list) { delete v.books; delete v.cap; delete v.acc; } const old = En.upgrade(JSON.parse(JSON.stringify(s))); for (const v of old.rivals.list) if (!v.closed) { const b = An.theirs(v); assert.deepEqual(b.map(x => x.y), [2, 1]); assert(b.every(x => x.goods <= 0 && x.other <= 0)); }
+});
+
+test('a company that has gone bankrupt gets a story that adds up and names what was done', () => {
+  const ruin = (place, f, n = 80) => { let s = newGame({ seed: 12, level: 'normal', setup: { place } }); for (let i = 0; i < n && !s.over; i++) { bots.careful(s); f(s); s = step(s); } assert(s.over); return s; };
+  const cases = { price: ruin('factory', s => { s.plan.price = 380; }), ads: ruin('factory', s => { s.plan.ads = { social: 150000, creators: 250000, outdoor: 400000 }; }), office: ruin('factory', s => { for (const m of Co.managers) s.plan.managers[m.id] = true; }) };
+  for (const [k, s] of Object.entries(cases)) { const x = Ending.story(s), t = x.road; assert(x.weights.some(w => w.id === k), k + ' ' + x.weights.map(w => w.id)); assert(Math.abs(t.start + t.rows.reduce((a, r) => a + r[1], 0) - t.end) < 2, k);
+    assert.equal(x.curve.length, s.history.length + 1); assert(x.signs.length > 1 && x.signs.every((y, i, l) => !i || y.m >= l[i - 1].m)); for (const w of x.weights) { assert(w.cost > 0 && w.m <= x.m); assert(!/NaN|undefined|Infinity/.test(w.title + w.text + w.instead)); } }
 });
