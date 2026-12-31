@@ -18,6 +18,7 @@ import * as Ch from './choice.js';
 import * as Sh from './stores.js';
 import * as Y from './economy.js';
 import * as Pn from './planning.js';
+import * as Change from './change.js';
 import * as Mk from './markets.js';
 import * as Life from './model.js';
 import * as De from './deals.js';
@@ -421,6 +422,7 @@ export function cleanPlan(s) {
 export function step(old, { noise = true, rivals = noise } = {}) {
   const s = cleanPlan(structuredClone(old));
   if (s.over) return s;
+  if (noise) Change.note(s);
   const pl = zero(PL), cf = zero(CF), open = { ...s.b }, plan = s.plan, notes = [], count = Pn.note(s), ads = plan.ads;
 
   if (s.held && (plan.price !== s.held.price || plan.quality !== s.held.quality)) {

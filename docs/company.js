@@ -101,6 +101,8 @@ export const COMPANY = {
   bargain: { slots: { home: 1, owner: 2, rep: 3, lead: 2 }, again: { no: 4, quiet: 3 }, polite: 0.6, rounds: 3, patience: 2, wait: 0.014, back: 0.045, only: 0.04, returned: 0.14, freight: 45, fine: 0.15, short: 3, least: 1.1, seen: 350 },
   overhead: { rent: 40000, admin: 35000, perHead: 7000, freeHeads: 4, rivals: 105000 }, // rivals: what a competitor pays for office and managers
   // Nobody is hired at the start. wage is a month's cost for the company.
+  // Another shoe as one plan. months: how far the managers count, prices: the ones they try against what the shoe is worth, half: how wide their range is, gain: what it has to add a month as a share of sales, cheaper: the same for a simpler shoe, which wears on the name, edge: how much better it has to be than a new price for the same shoe, back: the months within which it has paid for itself, looks: when they follow it up, rest: months before they suggest another
+  change: { months: 18, prices: [0.8, 0.9, 1, 1.12], half: 0.15, gain: 0.02, cheaper: 0.05, edge: 0.1, back: 11, wait: 6, rest: 12, looks: [2, 4, 7] },
   // How much a manager works: a part of full time while the company sells for less than this in a year. Set when they are hired, and each January.
   hours: [{ under: 4000000, h: 0.4 }, { under: 8000000, h: 0.6 }, { under: 14000000, h: 0.8 }],
   managers: [

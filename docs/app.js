@@ -48,8 +48,9 @@ import * as Further from './further.js';
 import * as Keep from './keep.js';
 import * as Sh from './stores.js';
 import * as Up from './upcoming.js';
+import * as Ch from './change.js';
 
-export const VERSION = '0.66.0';
+export const VERSION = '0.67.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -245,6 +246,25 @@ const mailMore = () => {
     ...(s.stores?.mail || []).filter(x => x.m === s.month).map(x => { const i = Sh.info(x.id); return { id: `store-${x.id}`, from: { n: i.name, as: i.kind, i: i.icon }, s: x.title, b: x.text, l: [['See the store', 'store', x.id]], ask: Sh.at(s, x.id)?.at === 'talk' }; }),
     auto.length && { id: 'auto', f: s.auto.ceo ? 'ceo' : Ord.KEYS[auto[0].key].who || auto[0].who, s: `${s.auto.ceo ? 'I' : 'We'} decided ${auto.length === 1 ? 'one thing' : `${auto.length} things`}`, b: `${auto.map(x => Ord.KEYS[x.key].name).join(', ')}. You can take it back.`, l: [['See the changes', 'auto', '']] }];
 };
+/* ---------- Another shoe is one decision with many parts. The managers work them out together ---------- */
+const shoeName = q => C.qualities.find(x => x.id === q).name, madeNow = () => last()?.quality || s.plan.quality;
+/* With an advisor, in Learning, the advisor does the sums for whoever isn't hired. */
+const shoePlan = (q, price) => Ch.plan(Coach.coached(s), q, price), plannedBy = x => E.has(s, x.who) ? E.role(s, x.who) : { name: 'Your advisor', icon: 'info' };
+const shoeRow = () => { const q = s.plan.quality, x = q !== madeNow() && shoePlan(q); if (!x) return ''; const own = ui.shoe?.m === s.month && ui.shoe.own; return `<section class="pan list icons">${row({ a: 'shoe', id: q, icon: plannedBy(x).icon, t: 'The plan for the change', sub: own?.length ? `Your managers have already changed the ${own.join(' and the ')}` : 'Price, pairs and staff to go with the new shoe' })}</section>`; };
+/* Choosing another shoe: managers with free rein see to their own areas at once. */
+function pickShoe(v) {
+  if (ui.shoe?.m === s.month) { Object.assign(s.plan, structuredClone(ui.shoe.keep)); delete ui.shoe; } if (v === s.plan.quality) return; const keep = structuredClone(s.plan); s.plan.quality = v;
+  const x = v !== madeNow() && shoePlan(v), done = x ? Ch.apply(s, x, true) : []; ui.shoe = { m: s.month, keep, own: done.map(y => ({ price: 'price', workers: 'staff', follow: 'pairs', make: 'pairs' })[y.key]) };
+}
+function shoeSheet(q) {
+  const x = shoePlan(q); if (!x) return; const n = shoeName(q).toLowerCase(), set = Ch.steps(s, x).every(y => y.key === 'follow' ? s.plan.follow : s.plan[y.key] === y.to), same = q === madeNow(), k = v => kr(Math.round(v / 1000) * 1000);
+  open(`${title(same ? 'A new price' : `Change to ${n}`)}
+    <section class="pan"><p class="mut sm">${plannedBy(x).name}</p><p class="val" style="text-align:left">${x.yes ? 'Do it' : 'I would wait'}</p><p style="margin-top:4px">${x.over ? 'By my sums the company runs out of money on the way.' : x.gain <= 0 ? `It would leave about ${k(-x.gain)} less a month than today, also when people have got used to it.` : x.yes ? `It gives about ${k(x.gain)} more a month once people believe in it.` : `It could give about ${k(x.gain)} more a month in the end, but it takes too long to pay for itself.`}</p></section>
+    <h3>Orders a month</h3><section class="pan list">${fig('As it is now', `About ${fmt(Math.round(x.orders.now / 10) * 10)}`)}${fig('First three months', pairsIn(x.orders.first))}${x.over ? '' : fig('After half a year', pairsIn(x.orders.later), 'With the season then')}</section>
+    <h3>What goes with it</h3><section class="pan list">${fig('Price', kr(x.price), x.price === x.was ? 'As now' : `${kr(x.was)} now`)}${fig(buys() ? 'A pair costs' : 'Material and staff for a pair', kr(x.unit))}${x.staff === null ? '' : fig('Production staff', x.staff, `${x.workers} now. ${x.staff < x.workers ? 'Those who leave are paid until their notice ends' : x.staff > x.workers ? 'New ones start next month' : 'No change'}`)}${x.need === null ? '' : fig('Production lines', x.need, x.need > x.lines ? `You have ${x.lines}, so buy more when the orders come` : x.need < x.lines ? `You have ${x.lines}. Sell one only when you are sure` : 'As now')}${x.units > 20 ? fig('Already in stock', `${fmt(x.units)} pairs`, 'Fewer new ones are needed at first') : ''}${x.deals.map(d => fig(d.name, `${kr(d.left)} a pair`, `What is left at the ${kr(d.price)} you agreed on`)).join('')}</section>
+    <h3>What it costs first</h3><section class="pan list">${fig('Less profit on the way', x.cost > 1000 ? k(x.cost) : 'Nothing', 'Compared with going on as now')}${fig('Has paid for itself', x.back === null ? 'Not within 18 months' : `After ${x.back} months`)}</section>
+    ${set ? say('All of it is set. It starts when you close the month.') : ''}<button class="${set ? 'sec' : 'pri'}" data-a="${set ? 'shoeback' : 'shoedo'}" data-id="${q}">${set ? 'Take it back' : 'Do all of it'}</button><button class="${set ? 'pri' : 'sec'}" ${set ? '' : 'style="margin-top:10px"'} data-a="shut">${set ? 'Done' : 'Not now'}</button>`);
+}
 /* ---------- The inbox: one row on Home, and everything else a tap away ---------- */
 const mailFrom = x => esc(x.f.n), mailWhen = x => (x.m === s.month ? E.monthName(x.m).slice(0, 3) : `${mlabel(x.m)} ${String(E.calendar(x.m)).slice(2)}`);
 const inboxRow = () => { const l = Mail.list(s), n = Mail.unread(s), o = (s.mail || []).find(x => Mail.open(s, x)), top = l.find(x => !x.r); return `<section class="pan list icons">${row({ a: 'inbox', c: 'one', icon: 'mail', t: 'Inbox', sub: o ? s.accepted ? 'You said yes to an offer' : 'An offer waits for your answer' : top ? esc(top.s) : 'Nothing new', v: n ? `<span class="cntb" aria-label="${n} unread">${n}</span>` : '' })}</section>`; };
@@ -392,7 +412,7 @@ const pairsWhy = () => { const h = last(), e = E.expected(s), all = h && Math.ro
 const LIMITED = { storage: 'the storage is full then', staff: 'the staff can\u2019t make more', lines: 'the lines can\u2019t make more' };
 // The safety stock as it turns out this month: all of it, or what the limit leaves
 const safety = () => { if (!E.has(s, 'production')) return 'Needs a manager'; if (!s.plan.follow) return 'Not used, you set the pairs'; if (!last()) return 'Starts when the first month is closed'; const o = Pn.order(s); return !o.limit ? `${fmt(o.need - Math.round(o.want))} pairs on top of the orders expected in ${E.monthName(s.month)}` : `${o.kept >= 0 ? `Only ${o.kept}% fits` : 'Nothing is left of it'} in ${E.monthName(s.month)}: ${LIMITED[o.limit]}`; };
-const planned = () => { const x = Pn.shifts(s), p = v => `${Math.abs(Math.round(v * 100))}% ${v > 0 ? 'more' : 'fewer'}`, l = [['ads', 'the ads you plan'], ['price', 'the new price'], ['promo', 'the promotion'], ['trend', 'the growth']].filter(([k]) => Math.abs(x[k]) >= 0.01).map(([k, n]) => `${p(x[k])} for ${k === 'promo' && s.plan.promo === 'none' ? 'the end of the promotion' : n}`); return l.length ? ` It counts on ${listed(l)}.` : ''; };
+const planned = () => { const x = Pn.shifts(s), p = v => `${Math.abs(Math.round(v * 100))}% ${v > 0 ? 'more' : 'fewer'}`, l = [['shoe', 'the new shoe'], ['ads', 'the ads you plan'], ['price', 'the new price'], ['promo', 'the promotion'], ['trend', 'the growth']].filter(([k]) => Math.abs(x[k]) >= 0.01).map(([k, n]) => `${p(x[k])} for ${k === 'promo' && s.plan.promo === 'none' ? 'the end of the promotion' : n}`); return l.length ? ` It counts on ${listed(l)}.` : ''; };
 const pairsNote = () => E.has(s, 'production') ? s.plan.follow ? pairsWhy() : 'You set the number yourself' : s.plan.managers.production ? 'Starts next month and then sets the number of pairs' : `You set the number yourself each month. A manager can do it from last month\u2019s orders${s.plan.place === 'home' ? ', but needs a small warehouse' : ''}`;
 const pairsBy = (id, c) => {
   const x = E.role(s, 'production'), t = n => `<span class="t">${n}<small id="${id}-n">${pairsNote()}</small></span>`;
@@ -1490,7 +1510,7 @@ const EDIT = {
   drop: () => ['How online orders are sent', dropPicks() + say('') + linkRows([LINK.delivery(), LINK.make()])],
   place: () => ['Premises', picks('place', homes(), x => x.id === s.plan.place, x => rentWord(x)) + say('') + `<h3>Bookkeeping and systems</h3><section class="pan list">${homes().map(x => `<div class="row"><span class="t">${x.name}</span><span class="a">${kr(x.admin)}</span></div>`).join('')}</section>` + linkRows([LINK.source()])],
   make: () => [pairsWord(), `<section class="pan"><p class="val" id="val"></p>${range('make', 0, E.capacity(s), makeStep(), s.plan.make, '0', fmt(E.capacity(s)) + ' at most')}${s.notice === 'follow' ? `<p class="mut sm">Following the orders is the ${E.role(s, 'production').name.toLowerCase()}\u2019s job, and you don\u2019t have one. The number stays until you change it.</p>` : ''}<div class="two"><button class="sec" data-a="numbers">Your numbers</button><button class="sec" data-a="makemax">${buys() || E.filler(s) ? 'As many as fit' : 'Full capacity'}</button></div></section>${say('')}${pairsBy('mk-f', 'row') && `<section class="pan list" style="--in:54px">${pairsBy('mk-f', 'row')}</section>`}<section class="pan list icons">${demandRow('people')}</section>`],
-  quality: () => [buys() ? 'Quality' : 'Material', picks('quality', C.qualities, x => x.id === s.plan.quality, x => fmt(E.pairPrice(s, x)) + ' kr') + say(`${buys() ? 'The supplier\u2019s price for a finished pair, with freight and customs.' : 'Material is the largest cost in each pair.'} Customers believe in a better one after some months, and notice a worse one sooner. Changing affects the pairs you ${buys() ? 'order' : 'make'} from now on.`)],
+  quality: () => [buys() ? 'Quality' : 'Material', picks('quality', C.qualities, x => x.id === s.plan.quality, x => fmt(E.pairPrice(s, x)) + ' kr') + shoeRow() + say(`${buys() ? 'The supplier\u2019s price for a finished pair, with freight and customs.' : 'Material is the largest cost in each pair.'} Customers believe in a better one after some months, and notice a worse one sooner. Changing affects the pairs you ${buys() ? 'order' : 'make'} from now on.`)],
   model: () => ['New model', `<section class="pan list" style="--in:54px"><button class="row" role="checkbox" aria-checked="${s.plan.model || !!s.model}" data-a="model" ${s.model ? 'disabled' : ''}>${ck()}<span class="t">${s.model ? 'Work is under way' : buys() ? 'Pick a new model from the supplier' : 'Design a new model'}<small>${C.model.months} months, ${kr(E.modelCost(s) / C.model.months)} a month</small></span></button></section>${`${say(`Interest in the current one is ${Math.round(s.fresh * 100)}, where 100 is ordinary. A new model starts low, because few have seen it, and grows for some months if people like it. Then it gets old. Some never catch on, and one straight after the last gives little.${s.units ? ` When the new one is ready, the old pairs that are left go to an outlet for ${Math.round(C.outlet.price * 100)}% of what they cost.` : ''}`)}`}`],
   workers: () => ['Production staff', stepper('workers', s.plan.workers) + say('') + oneMore('worker') + goList('workers') + linkRows([LINK.lines()])],
   lines: () => ['Production lines', stepper('lines', s.lines + s.plan.lines) + '<section class="pan list icons" data-fill hidden></section>' + say('') + oneMore('line') + linkRows([{ a: 'detail', id: 'assets', icon: 'factory', t: 'Every line, with its value', v: '' }, LINK.place()])],
@@ -1955,6 +1975,7 @@ const A = {
   openland: id => { s.plan.enter = s.plan.enter === id ? null : id; stay(() => countrySheet(id)); },
   lend: id => { const lack = Mk.entry(s, id) - s.b.cash - s.plan.loan; if (lack > 0) s.plan.loan += Math.ceil(lack / 10000) * 10000; E.cleanPlan(s); s.plan.enter = id; stay(() => countrySheet(id)); },
   leave: (id, _, el) => { s.plan.exit = s.plan.exit === id ? null : id; el.setAttribute('aria-checked', s.plan.exit === id); changed(); }, agent: (id, _, el) => { const mk = Mk.get(s, id); mk.agent = !mk.agent; el.setAttribute('aria-checked', mk.agent); changed(); },
+  shoe: q => shoeSheet(q), shoedo: q => { const x = shoePlan(q); if (!x) return; if (ui.shoe?.m !== s.month) ui.shoe = { m: s.month, keep: structuredClone(s.plan) }; Ch.apply(s, x); changed(); stay(() => shoeSheet(q)); }, shoeback: q => { if (ui.shoe?.m === s.month) Object.assign(s.plan, structuredClone(ui.shoe.keep)); delete ui.shoe; changed(); stay(() => shoeSheet(q)); },
   advice: () => adviceSheet(), alone: () => aloneSheet(), economy: () => abroad(shownLand(), economySheet), evenprice: p => { s.plan.price = +p; changed(); paintEven(); }, useprice: p => { s.plan.price = +p; changed(); pricingSheet(); }, usebudget: v => { Ads.budget(s, +v); changed(); tipsSheet(); },
   seg: (id, v, el) => {
     const g = el.parentNode, b = [...g.children]; g.style.setProperty('--i', b.indexOf(el)); b.forEach(x => x.setAttribute('aria-pressed', x === el));
@@ -1979,6 +2000,7 @@ const A = {
     else if (key === 'fill') { if (v === 'no') delete s.plan.fill; else s.plan.fill = v; if (s.plan.follow) s.plan.make = E.followed(s); E.cleanPlan(s); if (sheet?.key === 'fill') edit('fill'); else draw(); }
     else if (key === 'drop') { s.plan.drop = v; if (s.plan.follow) s.plan.make = E.followed(s); if (sheet?.key === 'drop') edit('drop'); else draw(); }
     else if (key === 'place') { Object.assign(s.plan, { place: v, lines: v !== 'factory' ? 0 : buys() ? Math.max(1, s.plan.lines) : 0, workers: v !== 'factory' ? 0 : buys() ? s.plan.workers : s.plan.workers || s.workers }); E.cleanPlan(s); if (sheet?.key === 'place') edit('place'); else draw(); }
+    else if (key === 'quality' && Ch.by(Coach.coached(s)) && s.history.length >= 3) { pickShoe(v); if (sheet?.key === 'quality') return stay(() => edit('quality')); draw(); }
     else { s.plan[key] = v; [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el)); }
     changed();
   },
