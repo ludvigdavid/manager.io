@@ -14,8 +14,9 @@ import * as M from './rivals.js';
 import * as Y from './economy.js';
 import * as Pn from './planning.js';
 import * as Mk from './markets.js';
+import * as De from './deals.js';
 
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 export const TAX = 0.206;
 export const OVERDRAFT_RATE = 0.18;
 export const FACTORING = 0.06; // what a finance company usually keeps when it buys your invoices
@@ -28,11 +29,11 @@ export const LEVELS = {
   hard: { name: 'Tough', cash: 350000, demand: 0.86, overdraft: 150000 },
 };
 
-const ASSETS = ['cash', 'receivables', 'inventory', 'equipment'];
+const ASSETS = ['cash', 'receivables', 'inventory', 'equipment', 'goodwill'];
 const DEBTS = ['payables', 'taxDebt', 'bonusDebt', 'loan', 'capital', 'retained'];
 // Income statement accounts. Revenue is positive, costs are negative.
-export const PL = ['online', 'wholesale', 'material', 'making', 'idle', 'shipping', 'lineRent', 'marketing', 'salesStaff', 'service', 'rent', 'admin', 'bonus', 'design', 'other', 'depreciation', 'disposal', 'interest', 'tax', 'abroad', 'goodsAbroad', 'export', 'adsAbroad', 'officeAbroad'];
-export const CF = ['fromCustomers', 'toSuppliers', 'staff', 'marketing', 'running', 'interest', 'tax', 'equipment', 'loan', 'dividend'];
+export const PL = ['online', 'wholesale', 'material', 'making', 'idle', 'shipping', 'lineRent', 'marketing', 'salesStaff', 'service', 'rent', 'admin', 'bonus', 'design', 'other', 'depreciation', 'disposal', 'interest', 'tax', 'abroad', 'goodsAbroad', 'export', 'adsAbroad', 'officeAbroad', 'impairment'];
+export const CF = ['fromCustomers', 'toSuppliers', 'staff', 'marketing', 'running', 'interest', 'tax', 'equipment', 'loan', 'dividend', 'deals'];
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const r = Math.round;
@@ -53,7 +54,7 @@ function rnd(s) {
 export function newGame({ name = C.defaultName, owner = '', level = 'normal', seed = Date.now() | 0, setup } = {}) {
   const L = LEVELS[level];
   const equipment = 390000, loan = 400000;
-  const b = { cash: L.cash, receivables: 0, inventory: 0, equipment, payables: 0, taxDebt: 0, bonusDebt: 0, loan, retained: 0 };
+  const b = { cash: L.cash, receivables: 0, inventory: 0, equipment, goodwill: 0, payables: 0, taxDebt: 0, bonusDebt: 0, loan, retained: 0 };
   b.capital = b.cash + b.equipment - b.loan;
   const s = {
     v: SAVE_VERSION, name, level, seed, month: 0, over: false, finished: false,
@@ -66,7 +67,7 @@ export function newGame({ name = C.defaultName, owner = '', level = 'normal', se
     offer: null, accepted: false, news: null, history: [],
     stockLabour: 0, // the part of the stock value that is staff time, the rest is material
     want: { ...B.OWNERS[level], ...S.TARGETS[level] }, budgets: {}, reviews: [],
-    owner, strategy: { ...S.START }, sat: 60, customers: K.none(), lastYear: 0, paidOut: 0, rivals: M.newMarket(seed), eco: Y.start(seed), heard: {}, markets: [], world: Mk.world(seed),
+    owner, strategy: { ...S.START }, sat: 60, customers: K.none(), lastYear: 0, paidOut: 0, rivals: M.newMarket(seed), eco: Y.start(seed), heard: {}, deals: [], markets: [], world: Mk.world(seed),
   };
   Setup.apply(s, setup); s.strategy.bonus = 10;
   s.held = { price: s.plan.price, quality: s.plan.quality, until: 0 }; // price and material, fixed until this month
@@ -119,6 +120,7 @@ export function upgrade(s) {
   if (s?.v === 16) { s.people = P.fromBefore(s); s.v = 17; } // 0.33: managers were all the same
   if (s?.v === 17) { s.markets = []; s.world = Mk.world(s.seed, s.month); for (const h of s.history) for (const k of ['abroad', 'goodsAbroad', 'export', 'adsAbroad', 'officeAbroad']) h.pl[k] = 0; s.v = 18; } // 0.37: Sweden was the only market
   if (s?.v === 18) { s.staff = St.fromHistory(s); s.v = 19; } // 0.42: whoever was let go left at once, so nobody kept count of who had been there longest
+  if (s?.v === 19) { s.deals = []; s.b.goodwill = 0; s.rivals.flaws = M.flaws(s.rivals.seed); for (const h of s.history) { h.pl.impairment = 0; h.pl.odd = h.pl.disposal || 0; h.cf.deals = 0; h.b.goodwill = 0; h.open.goodwill = 0; } s.v = 20; } // 0.43: competitors could not be bought
   return s?.v === SAVE_VERSION ? s : null;
 }
 /** Results per level. The three levels are the same in the reports and in the budget. */
@@ -128,7 +130,8 @@ function totals(pl) {
   pl.contribution = pl.gross + pl.making + pl.idle + pl.shipping + pl.lineRent + (pl.export || 0);
   pl.ebitda = pl.contribution + (pl.adsAbroad || 0) + (pl.officeAbroad || 0) + pl.marketing + pl.salesStaff + pl.service + pl.rent + pl.admin + (pl.bonus || 0) + pl.design + pl.other;
   pl.disposal = pl.disposal || 0; // older saves
-  pl.ebit = pl.ebitda + pl.depreciation + pl.disposal;
+  pl.odd = pl.disposal + (pl.impairment || 0); // what has nothing to do with how the business goes
+  pl.ebit = pl.ebitda + pl.depreciation + pl.odd;
   pl.pretax = pl.ebit + pl.interest;
   pl.net = pl.pretax + pl.tax;
 }
@@ -212,7 +215,7 @@ export const officeCost = s => placeOf(s).admin + Math.max(0, s.workers + s.reps
 export const retailerRoom = (reps, led, k = 1) => r(C.rep.retailers * Math.pow(reps, 0.88) * (led ? 1 + (manager('sales').room - 1) * k : 1));
 
 /** Equity as a share of all assets, in percent. An overdraft is a debt, not a negative asset. */
-export const solidity = b => { const a = Math.max(0, b.cash) + b.receivables + b.inventory + b.equipment; return a > 0 ? clamp((b.capital + b.retained) / a * 100, -99, 100) : -99; };
+export const solidity = b => { const a = Math.max(0, b.cash) + b.receivables + b.inventory + b.equipment + (b.goodwill || 0); return a > 0 ? clamp((b.capital + b.retained) / a * 100, -99, 100) : -99; };
 /** The bank charges a strong company less. */
 export const loanRate = b => clamp(0.115 - 0.0008 * solidity(b), 0.05, 0.115);
 /** The interest the company pays now. */
@@ -221,21 +224,21 @@ export const rate = s => Math.max(0.02, loanRate(s.b) + Y.interest(s)) - (has(s,
 /** What the bank will lend in total, and how much you can owe without going under your own solidity target.
     Only the bank stops a loan. Going under your own target is allowed and shows in the follow-up. */
 export function loanCaps(s) {
-  const assets = s.b.cash + s.b.receivables + s.b.inventory + s.b.equipment, t = s.want.solidity / 100;
+  const assets = s.b.cash + s.b.receivables + s.b.inventory + s.b.equipment + s.b.goodwill, t = s.want.solidity / 100;
   return { bank: bankLimit(s), own: t ? Math.max(0, Math.floor((equity(s) / t - assets + s.b.loan) / 10000) * 10000) : Infinity };
 }
 export const loanLimit = s => Math.max(s.b.loan, bankLimit(s));
 function bankLimit(s) {
   const last = s.history.slice(-6);
   const avg = last.length ? last.reduce((a, h) => a + h.pl.ebitda, 0) / last.length : buys(s) ? 0 : 20000;
-  return Math.max(placeOf(s).loan, r(clamp(equity(s) * 0.6 + avg * 8, 0, 20e6) / 50000) * 50000);
+  return Math.max(placeOf(s).loan, r(clamp((equity(s) - (s.b.goodwill || 0)) * 0.6 + avg * 8, 0, 20e6) / 50000) * 50000);
 }
 
 /** Rough company value: a multiple of the last year's EBIT plus net cash, never below book value of cash and debts. */
 export function valuation(s) {
   const last = s.history.slice(-12);
   if (!last.length) return Math.max(0, equity(s));
-  const year = last.reduce((a, h) => a + h.pl.ebit - h.pl.disposal, 0) * 12 / Math.max(last.length, 6);
+  const year = last.reduce((a, h) => a + h.pl.ebit - h.pl.odd, 0) * 12 / Math.max(last.length, 6);
   const net = s.b.cash + s.b.receivables - s.b.payables - s.b.taxDebt - (s.b.bonusDebt || 0) - s.b.loan;
   return Math.max(0, r(Math.max(equity(s), year * 4 * (0.7 + s.brand / 170) + net)));
 }
@@ -343,7 +346,7 @@ export function cleanPlan(s) {
   } else delete p.cut;
   p.loan = clamp(p.loan, -s.b.loan, Math.max(0, loanLimit(s) - s.b.loan));
   if (s.model) p.model = false;
-  Mk.clean(s); if (p.enter && s.b.cash + p.loan < Mk.entry(s, p.enter)) p.enter = null;
+  if (p.buy) De.clean(s); Mk.clean(s); if (p.enter && s.b.cash + p.loan < Mk.entry(s, p.enter)) p.enter = null;
   p.payout = clamp(p.payout || 0, 0, Math.max(0, Math.floor(Math.min(S.free(s), s.b.cash) / 10000) * 10000));
   return s;
 }
@@ -471,6 +474,10 @@ export function step(old, { noise = true } = {}) {
   const quits = {}, leaving = C.managers.reduce((a, x) => a + (P.leaves(s, x.id) ? role(s, x.id).wage * P.notice(s, x.id) : 0), 0);
   if (leaving) { spend('other', 'staff', leaving); notes.push(`Paid ${fmt(leaving)} kr to the managers who leave, for their notice`); }
 
+  // A competitor changes hands
+  let taken = null, joined = {}; if (plan.buy) { const x = De.close(s, { cash, result, spend }); notes.push(x.note); taken = x.taken; joined = x.joined; }
+  if (s.deals.length) notes.push(...De.month(s, { spend }));
+
   // People who earn less than they would elsewhere may leave by themselves
   if (noise && Pay.quits(s)) {
     const n = s.workers + s.reps;
@@ -483,8 +490,9 @@ export function step(old, { noise = true } = {}) {
   if (interest) spend('interest', 'interest', interest);
   // Bonuses are a cost as the year goes, and a debt until January
   { const so = { ...pl }; totals(so); const n = Bon.settle(s, { m: s.month, pl: so, sold, want: sold + missed, units: s.units, b: { ...s.b }, shelf: shelfPrice(old), ads: Ads.share(d.paid, d.fresh, online - again) }); if (n) { result('bonus', -n); s.b.bonusDebt += n; } }
+  { const so = { ...pl }; totals(so); const x = De.test(s, so); if (x) { result('impairment', -x.n); s.b.goodwill -= x.n; notes.push(`Wrote down goodwill by ${fmt(x.n)} kr, because the business earns less than the purchase was meant to give`); } }
   const before = PL.reduce((a, k) => a + pl[k], 0);
-  s.ytd += before;
+  s.ytd += before - pl.impairment; // a written down goodwill doesn't lower the tax
   const taxNow = r(Math.max(0, s.ytd - s.loss) * TAX), dTax = taxNow - s.taxYtd;
   if (dTax) { result('tax', -dTax); s.b.taxDebt += dTax; s.taxYtd = taxNow; }
 
@@ -514,7 +522,7 @@ export function step(old, { noise = true } = {}) {
   if (s.month && s.month % 12 === 0) { const x = Pay.review(s), pc = v => v.toFixed(1) + '%'; if (managerCost(s) || s.workers || s.reps) notes.push(`Salaries rise by ${pc(x.own)} from February. The trade raised them by ${pc(x.trade)}`); else notes.push(`Prices in the trade rose by ${pc(x.prices)}`); }
 
   const share = made / Math.max(1, can);
-  s.history.push({ ...(count ? { count } : {}),
+  s.history.push({ ...(count ? { count } : {}), ...(taken ? { taken } : {}),
     m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made: made + lot, missed, units: s.units, use: share, can: can + lot, climate: r(Y.lift(old, plan.quality) * Math.exp(2.5 * (1 - Y.strict(old)) * (shelfPrice(old) / d.worth - 1)) * 1000) / 1000, shops: s.retailers,
     place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
     fair: r(fair * 10) / 10, parts, promo: plan.promo, quality: plan.quality, fresh: was,
@@ -539,16 +547,17 @@ export function step(old, { noise = true } = {}) {
   s.month++;
   if (noise && s.eco) Y.pass(s.eco, s.month - 1);
   if (noise && s.world) Mk.pass(s, s.month - 1);
+  const fresh = noise ? De.newcomers(s) : null;
   for (const mk of s.markets) if (mk.fresh) delete mk.fresh; else if (mk.wait && !--mk.wait) notes.push(`${Mk.info(mk.id).name} opens now. Nobody knows the brand there yet`);
   if (plan.managers.production && !has(s, 'production')) plan.follow = true; // a new production manager takes over the number of pairs
   if (plan.managers.marketing && !has(s, 'marketing')) { plan.adsBy = true; plan.adTotal = Ads.total(plan.ads); } // and a marketing manager the division of the ad budget
-  s.place = plan.place; notes.push(...staffNotes(St.close(s, quits, s.month - 1))); P.change(s); s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
-  delete plan.cut; plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0; plan.enter = plan.exit = null;
+  s.place = plan.place; notes.push(...staffNotes(St.close(s, quits, s.month - 1, joined))); P.change(s); s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
+  delete plan.cut; plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0; plan.enter = plan.exit = plan.buy = null;
   if (back !== undefined) plan.make = back;
   s.offer = null; s.accepted = false; s.news = null; delete s.notice;
   if (s.b.cash < -overdraft(s)) s.over = true;
   if (s.month === RUN_MONTHS) s.finished = true;
-  if (noise && !s.over) { surprise(s); if (s.month % 12 === 0) B.newBudget(s); }
+  if (noise && !s.over) { surprise(s); if (fresh && !s.news) { const x = M.about(fresh[0]); s.news = { title: `${x.name} enters the market`, text: x.plan }; } if (s.month % 12 === 0) B.newBudget(s); }
   if (noise && plan.adsBy && has(s, 'marketing')) plan.ads = Ads.divide(s, plan.adTotal);
   if (noise && plan.follow && has(s, 'production')) plan.make = followed(s);
   if (!plan.follow && plan.make > space(s)) notes.push(space(s) ? `There is only room for ${fmt(space(s))} more pairs, so the next order was lowered to that` : 'The storage is full, so nothing more fits until you have sold some');
@@ -580,13 +589,14 @@ export function bridge(h) {
   const d = k => h.b[k] - h.open[k];
   return [
     ['Net profit', h.pl.net], ['Wear on equipment, not paid in cash', -h.pl.depreciation], ['Unpaid customer invoices', -d('receivables')],
-    ['Money tied up in stock', -d('inventory')], ['Bills not yet paid', d('payables')], ['Tax not yet paid', d('taxDebt')], ['Bonuses not yet paid', d('bonusDebt') || 0],
-    ['Gain or loss on sold equipment', -h.pl.disposal], ['Equipment bought and sold', h.cf.equipment], ['Loan', h.cf.loan], ['Dividend to you', h.cf.dividend],
+    ['Money tied up in stock', -d('inventory') + (h.taken?.inventory || 0)], ['Bills not yet paid', d('payables')], ['Tax not yet paid', d('taxDebt')], ['Bonuses not yet paid', d('bonusDebt') || 0],
+    ['Gain or loss on sold equipment', -h.pl.disposal], ['Goodwill written down', -(h.pl.impairment || 0)], ['Companies bought', h.cf.deals || 0], ['Equipment bought and sold', h.cf.equipment], ['Loan', h.cf.loan], ['Dividend to you', h.cf.dividend],
   ];
 }
 /** Adds several months together for a year-to-date report. */
 export function sum(list) {
   const add = k => Object.fromEntries(Object.keys(list[0][k]).map(x => [x, list.reduce((a, h) => a + h[k][x], 0)]));
   const e = list[list.length - 1];
-  return { ...e, pl: add('pl'), cf: add('cf'), open: list[0].open, sold: list.reduce((a, h) => a + h.sold, 0) };
+  const inventory = list.reduce((a, h) => a + (h.taken?.inventory || 0), 0);
+  return { ...e, taken: { inventory }, pl: add('pl'), cf: add('cf'), open: list[0].open, sold: list.reduce((a, h) => a + h.sold, 0) };
 }

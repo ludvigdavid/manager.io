@@ -47,7 +47,7 @@ export function elasticities(s) {
 export function costs(s) {
   const part = months => {
     const list = months.map(h => ({ sold: h.sold, pl: Mk.home(h.pl) }));
-    const sold = sum(list, h => h.sold), rev = sum(list, h => h.pl.revenue), variable = -sum(list, h => h.pl.material + h.pl.shipping), ebit = sum(list, h => h.pl.ebit - h.pl.disposal), left = rev - variable, n = list.length || 1;
+    const sold = sum(list, h => h.sold), rev = sum(list, h => h.pl.revenue), variable = -sum(list, h => h.pl.material + h.pl.shipping), ebit = sum(list, h => h.pl.ebit - h.pl.odd), left = rev - variable, n = list.length || 1;
     return { sold, rev, variable, ebit, left, fixed: left - ebit, margin: rev ? left / rev * 100 : null, unit: sold ? left / sold : null, unitVariable: sold ? variable / sold : null, unitFixed: sold ? (left - ebit) / sold : null, average: sold ? (rev - ebit) / sold : null, perMonth: (left - ebit) / n };
   };
   const now = part(s.history.slice(-3)), sales = s.history.slice(-12).filter(h => h.sold).sort((a, b) => a.sold - b.sold), few = sales[0], many = sales[sales.length - 1];
@@ -58,7 +58,7 @@ export function costs(s) {
 
 /** Returns over the last twelve closed months, counted up to a full year. */
 export function returns(s) {
-  const list = s.history.slice(-12), eq = E.equity(s), b = s.b, assets = Math.max(0, b.cash) + b.receivables + b.inventory + b.equipment, capital = eq + b.loan + Math.max(0, -b.cash);
+  const list = s.history.slice(-12), eq = E.equity(s), b = s.b, assets = Math.max(0, b.cash) + b.receivables + b.inventory + b.equipment + b.goodwill, capital = eq + b.loan + Math.max(0, -b.cash);
   const work = b.receivables + b.inventory - b.payables;
   if (!list.length) return { roe: null, roce: null, work, turn: null };
   const of = k => sum(list, h => h.pl[k]) * 12 / list.length, rev = of('revenue'), net = of('net'), stock = mean(list, h => (h.open.inventory + h.b.inventory) / 2);

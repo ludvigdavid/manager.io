@@ -25,9 +25,10 @@ export const staying = (s, k) => team(s, k).filter(x => x.out === undefined).len
 const groups = l => Object.values(l.reduce((a, x) => { (a[x.out] ??= { out: x.out, n: 0 }).n++; return a; }, {})).sort((a, b) => a.out - b.out);
 
 /** What happens in a team when this month closes. quit: how many leave by themselves. Changes nothing. */
-export function outlook(s, k, quit = 0, m = s.month) {
+export function outlook(s, k, quit = 0, m = s.month, join = 0) {
   let l = team(s, k); const want = target(s, k), out = { back: 0, hired: 0 };
   for (; quit > 0 && l.length; quit--) l.splice(last(l), 1);
+  for (let i = 0; i < join; i++) l.push({ at: m - 18 }); // from a company that was bought. They keep the time they had there
   let miss = want - l.filter(x => x.out === undefined).length;
   // A notice can be taken back as long as the person hasn't left. Those who have been here longest first
   for (const x of l.filter(x => x.out !== undefined).sort((a, b) => a.at - b.at)) if (miss > 0) { delete x.out; miss--; out.back++; }
@@ -40,9 +41,9 @@ export function outlook(s, k, quit = 0, m = s.month) {
 /** How many are employed i months from now. */
 export const heads = (s, k, i) => i <= 0 ? Math.max(size(s, k), k === 'service' ? target(s, k) : 0) : outlook(s, k).list.filter(x => x.out === undefined || x.out >= s.month + i).length;
 /** The changes when a month closes. Returns what happened in each team. */
-export function close(s, quits = {}, m = s.month) {
+export function close(s, quits = {}, m = s.month, joined = {}) {
   const res = {}, staff = {};
-  for (const k of TEAMS) { const o = res[k] = outlook(s, k, quits[k], m); staff[k] = o.list; }
+  for (const k of TEAMS) { const o = res[k] = outlook(s, k, quits[k], m, joined[k]); staff[k] = o.list; }
   s.staff = staff; s.workers = staff.workers.length; s.reps = staff.reps.length;
   return res;
 }

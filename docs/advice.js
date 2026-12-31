@@ -5,6 +5,7 @@ import * as St from './staff.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as Mk from './markets.js';
+import * as De from './deals.js';
 import * as Ads from './ads.js';
 import * as Eco from './economics.js';
 import { fixedCosts } from './insights.js';
@@ -111,7 +112,7 @@ const LOST = 0.2; // some of those who are turned away never come back, so a mis
 const SPEAKS = ['production', 'ceo', 'sales', 'marketing', 'cfo'];
 const paid = (cash, loan) => cash > 0 ? `The money is there. With usual sales about ${kr(cash)} is left in the account after the bills, this and three months of the new costs.` : loan >= -cash ? `There isn\u2019t enough in the account for this and three months of the new costs. It takes a loan of about ${kr(Math.ceil(-cash / 10000) * 10000)}, and the bank would lend it.` : `We can\u2019t pay for it now. About ${kr(-cash)} is missing, and the bank won\u2019t lend that much.`;
 /** What the plan already spends on more room this month. */
-export const booked = s => E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0);
+export const booked = s => E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0) + De.planned(s);
 const heads = n => n > 1 ? `${n} people` : 'one person', step3 = x => x.once + 3 * x.month;
 /** What premises, lines and people cost a month together. */
 const running = t => t.workers * Pay.worker(t) + (E.buys(t) ? 0 : t.lines * (C.line.rent + C.line.cost / C.line.life)) + E.placeOf(t).rent + E.officeCost(t);

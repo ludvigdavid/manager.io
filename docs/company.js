@@ -86,6 +86,15 @@ export const COMPANY = {
     { id: 'midtown', icon: 'store', name: 'Midtown Shoes', idea: 'Safe middle', plan: 'Sells ordinary shoes in many shops and copies what works for others.', habit: 'Always reacts late, so it follows price changes and trends when they are nearly over.', quality: 'standard', price: 960, way: 'follow', every: 3, at: 2, guess: 0, renew: 0.84, flop: 0.1, saleAt: 0.9, ads: 1, splash: 0, most: 4, safe: 1.6, borrows: false, follows: true, office: 0.05, care: 38000, sat: 62, lift: 0,
       brand: 54, aware: 44, shops: 28, lines: 2, loan: 400000, cash: 800000, units: 420, fresh: 0.94 },
   ],
+  // Buying a competitor. years: how many years of profit a company is paid for. extra: what the owners want on top, by how much they like their company. least: the lowest price.
+  // keep and shops: share of customers and shops that stay, for the same kind of shoe, the next one and a very different one. clearing: what stock and lines nobody needs bring in. most: share of the market the competition authority allows. All figures are invented.
+  deals: { years: 4.5, extra: { holm: 1.35, neon: 1.1, midtown: 1.2, other: 1.2 }, least: 200000, joining: 0.03, keep: [0.42, 0.24, 0.1], shops: [0.7, 0.5, 0.3], clearing: 0.6, pairs: 700, upset: 6, most: 75 },
+  // Those who enter when somebody has been bought. They play like one of the others
+  newcomers: [
+    { id: 'lyra', like: 'neon', name: 'Lyra', idea: 'New and loud', plan: 'Started by people who left the company you bought. Sells online first and spends on being seen.', price: 1040, brand: 46, aware: 26, shops: 5, lines: 1, most: 3, loan: 400000, cash: 1100000, units: 260 },
+    { id: 'granit', like: 'midtown', name: 'Granit Shoes', idea: 'Plain and solid', plan: 'A shop chain that has begun to make its own shoes.', price: 930, brand: 50, aware: 30, shops: 14, lines: 1, most: 3, loan: 200000, cash: 1200000, units: 300 },
+    { id: 'aster', like: 'holm', name: 'Aster', idea: 'Small and exclusive', plan: 'Few models, high prices and a long waiting list.', price: 1380, brand: 60, aware: 22, shops: 6, lines: 1, most: 2, loan: 0, cash: 1200000, units: 160 },
+  ],
   // Countries to sell to later. size: buyers compared with Sweden. dear: what people are used to paying. rate: kronor for one unit of the currency, and swing how much it moves.
   // entry is paid once (company, shop, translation, launch), office every month. freight and back are per pair, returns the share that comes back, duty a share of the price. agent: what an agent for shops keeps.
   // The competitors play like the ones at home (like), with their own names, prices and sizes. All figures and companies are invented.

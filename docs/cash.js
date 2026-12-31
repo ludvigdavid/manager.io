@@ -1,4 +1,5 @@
 // The CFO on money that isn't needed: how much it is, and what it could do instead. From closed months and today's costs. Pure functions.
+import * as De from './deals.js';
 import * as P from './people.js';
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
@@ -17,7 +18,7 @@ export const bills = s => I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear o
 /** What has to stay in the account: what falls due, a few months of fixed costs, and more when the coming months are usually quiet or times look worse. */
 export function buffer(s) {
   const mood = Y.read(s).id, quiet = [0, 1, 2].filter(i => Y.season(s.month + i) < 0.9).length > 1, months = { cautious: 5, balanced: 3, bold: 2 }[P.kindOf(s, 'cfo')] + (mood === 'falling' || mood === 'weak' ? 1 : 0) + (quiet ? 1 : 0), fixed = bills(s), due = s.b.payables + (s.taxDue || s.b.taxDebt || 0) + (s.b.bonusDebt || 0);
-  const chosen = E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0) + (s.plan.model ? E.modelCost(s) : 0) + (s.plan.payout || 0) + Math.max(0, -s.plan.loan);
+  const chosen = E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0) + (s.plan.model ? E.modelCost(s) : 0) + (s.plan.payout || 0) + Math.max(0, -s.plan.loan) + De.planned(s) + (s.plan.enter ? Mk.entry(s, s.plan.enter) : 0);
   return { months, fixed, due, chosen, keep: due + chosen + months * fixed, why: [mood === 'falling' || mood === 'weak' ? 'times look worse' : '', quiet ? 'the coming months are usually quiet' : ''].filter(Boolean).join(' and ') };
 }
 /** Uses for it, the best first. back: what a krona gives a year. need: what the owner's own money should earn. Null without a CFO. */
@@ -36,6 +37,7 @@ export function advice(s) {
   if (s.b.loan + s.plan.loan > 0) { const rate = cap ? cap.after : E.rate(s); add('loan', Math.min(Math.max(spare, 0), s.b.loan + s.plan.loan), rate, 'Pay off the loan', `It saves ${(E.rate(s) * 100).toFixed(1)}% a year in interest${rate < E.rate(s) - 0.0001 ? `, ${(rate * 100).toFixed(1)}% after tax` : ''}. That is safe, but ${rate < need ? 'less than your own money should earn' : 'worth it only while the loan is this dear'}.`, ['edit', 'loan']); }
   if (last.sat < s.want.satisfaction) add('sat', s.strategy.service === 'self' && s.plan.place !== 'home' ? S.options(s, 'service')[1].cost * 3 : 0, null, 'Better customer service', `Satisfaction is ${r(last.sat)}, and your target is ${s.want.satisfaction}. Happier customers come back more often, but I can\u2019t put a figure on it.`, ['edit', 'service'], true);
   { const o = Mk.outlook(s, spare); if (o) add('abroad', o.need, null, o.title, o.why, ['markets', o.id], true); }
+  { const o = De.idea(s, spare); if (o) add('company', o.a.price + o.a.joining, o.a.gain * 12 / (o.a.price + o.a.joining), o.title, o.why, ['deal', o.id]); }
   uses.sort((x, y) => (y.back ?? 0) - (x.back ?? 0));
   let left = Math.max(0, spare); for (const x of uses) if (x.state === 'good' || x.soft) { x.fits = x.cost <= left; if (x.fits && !x.soft) left -= x.cost; }
   const out = down(Math.min(left, S.free(s) - (s.plan.payout || 0))), list = s.history.slice(-12), net = list.reduce((a, x) => a + x.pl.net, 0) * 12 / list.length, own = E.equity(s);

@@ -7,7 +7,7 @@ import * as Y from './economy.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const r = Math.round, ten = (x, p = 1) => clamp(r(x / 10) * 10, 500, r(1900 * p));
 // Those abroad play like one of the companies at home, with their own name, price and size
-const DEFS = [...C.rivals, ...C.markets.flatMap(m => m.rivals.map(x => ({ ...C.rivals.find(y => y.id === x.like), ...x, size: m.size, dear: m.dear })))];
+const DEFS = [...C.rivals, ...C.newcomers.map(x => ({ ...C.rivals.find(y => y.id === x.like), ...x })), ...C.markets.flatMap(m => m.rivals.map(x => ({ ...C.rivals.find(y => y.id === x.like), ...x, size: m.size, dear: m.dear })))];
 const info = Object.fromEntries(DEFS.map(x => [x.id, x]));
 const dear = v => info[v.id].dear || 1;
 export const about = v => info[v.id];
@@ -34,8 +34,16 @@ function fresh(x) {
   return v;
 }
 export function newMarket(seed, defs = C.rivals) {
-  return { seed: (seed ^ 0x5bd1e995) | 0, list: defs.map(x => fresh(info[x.id])) };
+  return { seed: (seed ^ 0x5bd1e995) | 0, list: defs.map(x => fresh(info[x.id])), flaws: flaws(seed) };
 }
+/** Some of them hide something that a buyer would have to pay for. Decided from the start, so nobody can try again. */
+export function flaws(seed) {
+  const out = {}, m = { seed: (seed ^ 0x2f6b1d3) | 0 }; for (const x of [...C.rivals, ...C.newcomers]) { const a = rnd(m), b = rnd(m), c = rnd(m); if (a < 0.4) out[x.id] = { id: ['returns', 'tax', 'lease'][Math.floor(b * 3)], share: 0.03 + c * 0.07 }; }
+  return out;
+}
+/** Somebody new takes the place of one that was bought. The room in the market was already there, so all of their strength counts against the others. */
+export function enter(s, id) { const v = fresh(info[id]); v.p = s.pay?.prices || 1; v.price = ten(v.price * v.p, v.p); v.entered = s.month; v.moves = [{ m: s.month - 1, icon: 'store', text: 'Entered the market' }]; s.rivals.list.push(v); }
+const usualPull = v => (v.entered === undefined ? START()[v.id] : 0);
 
 /* ---------- Who takes customers from whom ---------- */
 // How much a company pulls right now, with season and market mood left out. 1 is an ordinary company of this size.
@@ -66,7 +74,7 @@ const squeeze = (sum, normal) => clamp(1 - PUSH * (sum / normal - 1), 0.75, 1.2)
 /** The rivals' effect on the player's demand, and how much each one adds (negative) or gives (positive), in percent. */
 export function pressure(s) {
   if (!s.rivals) return { factor: 1, parts: [] };
-  const q = s.plan.quality, rows = s.rivals.list.map(v => { const w = overlap(q, v.quality), o = own(v); return { id: v.id, now: w * rate(o.online, o.shops), base: overlap(q, info[v.id].quality) * START()[v.id] * GROWN }; });
+  const q = s.plan.quality, rows = s.rivals.list.map(v => { const w = overlap(q, v.quality), o = own(v); return { id: v.id, now: w * rate(o.online, o.shops), base: overlap(q, info[v.id].quality) * usualPull(v) * GROWN }; });
   const normal = rows.reduce((a, x) => a + x.base, 0), factor = squeeze(rows.reduce((a, x) => a + x.now, 0), normal);
   const raw = rows.map(x => -(x.now - x.base) / normal * PUSH * 100), all = raw.reduce((a, x) => a + x, 0), scale = Math.abs(all) > 0.01 ? (factor - 1) * 100 / all : 1;
   return { factor, parts: rows.map((x, i) => ({ id: x.id, effect: raw[i] * clamp(scale, 0, 1) })) };
@@ -85,11 +93,11 @@ export function play(m, s, you) {
   for (const a of strong) {
     const others = strong.filter(b => b !== a);
     const now = others.reduce((t, b) => t + overlap(a.v.quality, b.v.quality) * b.x, 0) + overlap(a.v.quality, you.quality) * you.pull;
-    const base = others.reduce((t, b) => t + overlap(info[a.v.id].quality, info[b.v.id].quality) * START()[b.v.id], 0) + overlap(info[a.v.id].quality, 'standard') * (s.abroad ? 0.3 : 1);
+    const base = others.reduce((t, b) => t + overlap(info[a.v.id].quality, info[b.v.id].quality) * usualPull(b.v), 0) + overlap(info[a.v.id].quality, 'standard') * (s.abroad ? 0.3 : 1);
     a.k = squeeze(now, base);
   }
   for (const { v, o, k } of strong) {
-    if (v.closed) { reopen(v, month); continue; }
+    if (v.closed) { if (v.bought === undefined) reopen(v, month); continue; }
     sell(m, v, o, season * k * Y.lift(s, v.quality), month, year);
     decide(m, v, s, you, month);
   }
@@ -191,7 +199,7 @@ const sales = h => h.pl.revenue - (h.pl.abroad || 0);
 /** Everyone's figures for the latest month, the player included, sorted by share of sales. */
 export function table(s) {
   const at = s.month - 1, h = s.history.find(x => x.m === at);
-  const rows = s.rivals.list.map(v => { const x = v.hist[v.hist.length - 1], live = x && x.m === at; return { id: v.id, name: info[v.id].name, closed: !!v.closed, rev: live ? x.rev : 0, price: v.closed ? 0 : shelf(v), brand: v.closed ? 0 : r(v.brand), margin: v.closed ? null : share(v.hist.slice(-12)), v }; });
+  const rows = s.rivals.list.map(v => { const x = v.hist[v.hist.length - 1], live = x && x.m === at; return { id: v.id, name: info[v.id].name, closed: !!v.closed, bought: v.bought !== undefined, rev: live ? x.rev : 0, price: v.closed ? 0 : shelf(v), brand: v.closed ? 0 : r(v.brand), margin: v.closed ? null : share(v.hist.slice(-12)), v }; });
   rows.push({ id: 'you', name: s.name, you: true, rev: h ? sales(h) : 0, price: E.shelfPrice(s), brand: r(s.brand), margin: h ? s.history.slice(-12).reduce((a, x) => a + x.pl.pretax, 0) / Math.max(1, s.history.slice(-12).reduce((a, x) => a + x.pl.revenue, 0)) * 100 : null });
   const all = rows.reduce((a, x) => a + x.rev, 0);
   for (const x of rows) x.share = all ? x.rev / all * 100 : 0;
@@ -223,5 +231,5 @@ export function startSale(s) {
   return info[v.id].name;
 }
 /** The effect each rival had on the player's orders, as an average over closed months. */
-export const pushed = list => { const l = list.filter(h => h.market?.parts); return l.length ? C.rivals.map(x => ({ id: x.id, name: x.name, effect: l.reduce((a, h) => a + (h.market.parts.find(p => p.id === x.id)?.effect || 0), 0) / l.length })) : []; };
+export const pushed = list => { const l = list.filter(h => h.market?.parts); return l.length ? [...new Set(l.flatMap(h => h.market.parts.map(p => p.id)))].map(id => info[id]).map(x => ({ id: x.id, name: x.name, effect: l.reduce((a, h) => a + (h.market.parts.find(p => p.id === x.id)?.effect || 0), 0) / l.length })) : []; };
 export { playerPull };

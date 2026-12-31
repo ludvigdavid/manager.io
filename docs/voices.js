@@ -17,6 +17,7 @@ import * as Prop from './proposal.js';
 import * as Cash from './cash.js';
 import { why as ranOut } from './planning.js';
 import * as Mk from './markets.js';
+import * as De from './deals.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pairs = n => `${E.fmt(n)} pairs`, name = m => E.monthName(m);
 
@@ -64,6 +65,7 @@ const SAY = {
     if (s.b.loan > 0 && s.b.loan >= limit * 0.95 && s.b.cash < bills * 1.5) add('money', 'limit', 0.5, 'The bank won\u2019t lend much more', `We owe ${kr(s.b.loan)} and the limit is ${kr(limit)}. If we need money, it has to come from somewhere else.`, ['detail', 'capital']);
     const lag = Pay.prices(s) / (s.pay?.at || 1) - 1; if (lag > 0.035 && !E.locked(s) && (!E.has(s, 'sales') || ['few', 'unclear', undefined].includes(Price.advice(s)?.act))) add('sales', 'lag', Math.min(1, lag * 8), 'Our price stands still while costs rise', `Costs and prices in the trade have gone up ${(lag * 100).toFixed(1)}% since we last changed ours. Each pair leaves less than it did.`, ['edit', 'price']);
     const spare = Cash.advice(s); if (spare?.much) add('money', 'spare', Math.min(1, 0.3 + spare.spare / Math.max(1, s.b.cash) * 0.3), 'We have more cash than we need', `${kr(spare.keep)} is enough for the bills and ${spare.months} months of fixed costs, so about ${kr(spare.spare)} does nothing.${spare.roe !== null && spare.roe > 0 && spare.lean > spare.roe + 1 ? ` It lowers the return on equity from about ${r(spare.lean)}% to ${r(spare.roe)}%.` : ''} I have a list of what it could do instead.`, ['detail', 'cash']);
+    const buy = De.idea(s); if (buy && s.b.cash > bills) add('money', `buy-${buy.id}`, 0.45, buy.title, buy.why, ['deal', buy.id]);
     const eq = Adv.lines(s); if (eq?.idle) add('money', 'line', 0.4, 'We own more production lines than we need', eq.text, ['detail', 'assets']);
     else if (eq && !s.plan.lines && eq.make - eq.buy > 25000 && s.lines === 1 && s.history.slice(-3).every(x => x.pl.pretax < 0)) add('money', 'makebuy', 0.35, 'Buying the shoes would be cheaper than making them', eq.text, ['detail', 'assets']);
     if (eq?.old) add('money', `written-${eq.old}`, 0.25, `${eq.old > 1 ? `${eq.old} production lines are` : 'A production line is'} fully depreciated`, `The book value is zero, but it still works. The profit looks ${kr(C.line.cost / C.line.life)} better a month for each, and nothing is set aside for a new one.`, ['detail', 'assets']);

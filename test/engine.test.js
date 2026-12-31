@@ -12,7 +12,7 @@ test('books balance and cash explains itself in every month, for every way of pl
   assert.equal(PL.reduce((a,k)=>a+h.pl[k],0),h.pl.net);assert(h.units>=0);if(h.units===0)assert.equal(h.b.inventory,0);
   assert(h.b.receivables>=0&&h.b.equipment>=0&&h.b.loan>=0)}}});
 test('step leaves the old state alone and repeats with the same seed',()=>{const s=newGame({seed:3}),c=JSON.stringify(s);const a=step(s),b=step(s);assert.equal(JSON.stringify(s),c);assert.deepEqual(a,b);forecast(s);assert.equal(JSON.stringify(s),c)});
-import * as Sf from '../docs/staff.js';import * as B from '../docs/budget.js';import * as En from '../docs/engine.js';import {readFileSync} from 'node:fs';
+import * as Sf from '../docs/staff.js';import * as De from '../docs/deals.js';import * as B from '../docs/budget.js';import * as En from '../docs/engine.js';import {readFileSync} from 'node:fs';
 const keys=Object.keys(B.LINES);
 test('levels add up to net profit, and budget lines cover every account',()=>{
  assert.deepEqual(keys.flatMap(k=>B.LINES[k].of).concat('tax').sort(),[...PL].sort());
@@ -539,4 +539,23 @@ test('whoever is let go has one to three months of notice, works and is paid unt
   // The budget counts the wages until they leave, and a dip in the season is no reason to let anyone go
   s = make(); s.plan.make = 500; for (let i = 0; i < 2; i++) s = step(s); const a = Prop.propose(s); s.plan.workers = 2; const b = Prop.propose(s); if (a?.plan && b?.plan) assert(b.plan.staff > 2 * wage && b.plan.staff < a.plan.staff);
   s = make(); for (let i = 0; i < 3; i++) s = step(s); assert(Adv.crewNeed(s) >= Math.ceil(Math.min(Math.max(...[0, 1, 2, 3].map(i => En.expected(s, s.month + i))), s.lines * Co.line.capacity) / En.output(s)));
+});
+
+test('a competitor can be bought: the books balance, the people keep their time, hidden costs and goodwill come later, and somebody new enters', () => {
+  const make = (k, cfo = true) => { let s = newGame({ seed: k * 77 + 5, level: 'easy', setup: { place: 'factory', position: ['value', 'premium', 'low'][k % 3], sales: 'both' } }); s.b.cash += 4e7; s.b.capital += 4e7; s.plan.make = 300; s.plan.ads = { social: 40000 }; for (let i = 0; i < 14; i++) { if (i === 1) s.plan.managers = { production: true, ...(cfo ? { cfo: true } : {}) }; if (i === 2) s.plan.follow = true; s = step(s); } return s; };
+  let bought = 0, flaws = 0, impaired = 0, entered = 0, gains = 0;
+  for (let k = 0; k < 5; k++) { const s0 = make(k); for (const v of s0.rivals.list) { if (De.stop(s0, v)) continue; let s = structuredClone(s0); const t = De.terms(s, v), cash = s.b.cash, eq = En.equity(s), staff = s.workers; s.plan.buy = v.id; En.cleanPlan(s); assert.equal(s.plan.buy, v.id); s = step(s); bought++;
+      const h = s.history.at(-1), d = s.deals[0]; assert.equal(d.price, t.price); assert(balances(s.b), v.id); assert.equal(s.b.cash - cash, CF.reduce((a, x) => a + h.cf[x], 0)); assert.equal(En.equity(s) - eq, h.pl.net); assert.equal(s.b.goodwill, t.goodwill); if (t.price < t.assets) { gains++; assert.equal(h.pl.disposal, t.assets - t.price); }
+      assert.equal(Math.round(['operating', 'investing', 'financing'].reduce((a, x) => a + R.valueOf(h, x), 0)), s.b.cash - cash); assert.equal(bridge(h).reduce((a, x) => a + x[1], 0), s.b.cash - cash);
+      assert.equal(s.workers, staff + t.gets.people); if (t.gets.people) assert.equal(s.staff.workers.filter(x => x.at < s.month - 12).length >= t.gets.people, true); assert.equal(De.stop(s, De.find(s, v.id)), 'closed');
+      let left = s.b.goodwill; for (let i = 0; i < 24 && !s.over; i++) { if (i === 8) s.plan.price = 500; const y = s.ytd; s = step(s); const p = s.history.at(-1).pl; assert(balances(s.b)); assert.equal(s.b.goodwill, left + p.impairment); left = s.b.goodwill; if (p.impairment) { impaired++; assert.equal(s.deals.reduce((a, x) => a + x.left, 0), left); } if (s.rivals.list.some(x => x.entered !== undefined)) entered++; }
+      if (d.flaw && s.history.length > d.flaw.at) { flaws++; assert(-s.history[d.flaw.at].pl.other >= d.flaw.cost); } } }
+  assert(bought > 8 && flaws && impaired && entered, [bought, flaws, impaired, entered, gains].join());
+  // Not from home, not in the first months, not without the money, and a CFO finds what is hidden
+  const poor = make(0); poor.b.cash = 1000; assert(poor.rivals.list.every(v => ['money', 'large', 'closed'].includes(De.stop(poor, v)))); poor.plan.buy = 'neon'; En.cleanPlan(poor); assert.equal(poor.plan.buy, null);
+  assert.equal(De.stop(newGame({ seed: 3, setup: { place: 'home', position: 'value' } }), newGame({ seed: 3 }).rivals.list[0]), 'home'); assert.equal(De.advise(make(1, false), make(1, false).rivals.list[0]), null);
+  const a = make(1), b = structuredClone(a); b.managers.cfo = false; for (const v of a.rivals.list) if (!v.closed && De.flaw(a, v)) assert(De.ask(a, v) <= De.ask(b, v));
+  { const v = a.rivals.list.find(x => !De.stop(a, x)), was = De.advise(a, v); a.plan.buy = v.id; assert.deepEqual(De.advise(a, v), was); a.plan.buy = null; } // the advice stays the same once it is chosen
+  // A company from before
+  const old = JSON.parse(JSON.stringify(a)); old.v = 19; delete old.deals; delete old.b.goodwill; delete old.rivals.flaws; for (const h of old.history) { delete h.pl.impairment; delete h.pl.odd; delete h.cf.deals; } const up = En.upgrade(old); assert(balances(step(up).b));
 });

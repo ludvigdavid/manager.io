@@ -7,6 +7,7 @@ import * as St from './staff.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as Mk from './markets.js';
+import * as De from './deals.js';
 import * as B from './budget.js';
 import * as Eco from './economics.js';
 import * as Y from './economy.js';
@@ -97,7 +98,8 @@ export function propose(s, notes = []) {
   plan.team = round(get('Sales team', 'Customer service') * more + last(['reps', 'service'])); if (plan.team) put('team', `${p.reps ? `${staff(p.reps)} in sales` : 'No sales team'}${get('Customer service') ? ' and customer service' : ''}.${bye(['reps', 'service'])}${rises}`);
   plan.office = round(get('Office and bookkeeping', 'Premises') + get('Managers') * more + pot * 0.6); put('office', `Premises and office${get('Managers') ? `, and ${kr(get('Managers'))} for managers. That includes me` : ''}.${get('Managers') ? rises : ''}${pot ? ` I count on 60% of the highest bonuses, ${kr(r(pot * 0.6 * n / 1000) * 1000)}.` : ''}`);
   const model = s.model ? r(E.modelCost(s) / C.model.months) * Math.min(n, s.model) : p.model ? E.modelCost(s) * Math.min(1, n / C.model.months) : 0, move = t.place !== s.place ? C.move[t.place] || 0 : 0;
-  plan.other = round((model + move) / n); if (plan.other) put('other', `${model ? 'The rest of the new model' : ''}${model && move ? ' and ' : ''}${move ? 'the move' : ''}, spread over ${n} ${n > 1 ? 'months' : 'month'}.`);
+  const join = p.buy ? De.joining(De.find(s, p.buy)) : 0, what = [model && 'the rest of the new model', move && 'the move', join && 'joining the company you are buying'].filter(Boolean).join(' and ');
+  plan.other = round((model + move + join) / n); if (plan.other) put('other', `${what[0].toUpperCase()}${what.slice(1)}, spread over ${n} ${n > 1 ? 'months' : 'month'}.`);
   plan.wear = round(p.lines < 0 ? s.lineAssets.filter((_, i) => !E.sale(s).list.includes(i)).reduce((a, x) => a + Math.min(x.left, x.monthly), 0) : get('Wear on equipment') + (t.lines - s.lines) * C.line.cost / C.line.life); if (plan.wear) put('wear', 'The production lines you own or have ordered.');
   plan.interest = round(t.b.loan * E.rate(s) / 12 + Math.max(0, -s.b.cash) * E.OVERDRAFT_RATE / 12); if (plan.interest) put('interest', `${kr(t.b.loan)} at ${(E.rate(s) * 100).toFixed(1)}%${s.b.cash < 0 ? ', and the overdraft' : ''}.`);
 
