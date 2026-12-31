@@ -206,7 +206,7 @@ export const within = s => s.units + (buys(s) && supplier(s).lead ? 0 : filler(s
 export const whole = (s, n) => { const f = filler(s); if (f) { const [own, more] = split(s, n); return own + (more >= f.min || !more ? more : more >= f.min / 2 && capacity(s) >= own + f.min ? f.min : 0); } const min = buys(s) ? supplier(s).min : 0; return n >= min || !min ? n : n >= min / 2 && capacity(s) >= min ? min : 0; };
 export const manager = id => C.managers.find(x => x.id === id);
 /** What a manager is called, costs and does where the company is now. Without own production, the production manager is a purchasing manager. */
-export const role = (s, id) => { const x = manager(id), y = x.buying && buys(s) ? { ...x, output: 0, waste: 0, ...x.buying, ...(large(s) ? {} : { saving: 0 }) } : x; const w = P.get(s, id)?.w ?? 1; return Pay.own(s) === 1 && w === 1 ? y : { ...y, wage: Pay.wage(s, Math.round(y.wage * w)) }; };
+export const role = (s, id) => { const x = manager(id), y = x.buying && buys(s) ? { ...x, output: 0, waste: 0, ...x.buying, ...(large(s) ? {} : { saving: 0 }) } : x; const h = P.share(s, id), w = (P.get(s, id)?.w ?? 1) * h; return Pay.own(s) === 1 && w === 1 ? y : { ...y, h, wage: Pay.wage(s, Math.round(y.wage * w)) }; };
 /** What a candidate would cost a month. */
 export const wageOf = (s, id, who) => role({ ...s, people: { ...s.people, list: { [id]: who } } }, id).wage;
 export const has = (s, id) => !!s?.managers?.[id];
@@ -609,7 +609,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (s.materials.months && --s.materials.months === 0) s.materials = { factor: 1, months: 0 };
   if (s.market.months && --s.market.months === 0) s.market = { factor: 1, months: 0 };
 
-  if (s.month && s.month % 12 === 0) { const x = Pay.review(s), pc = v => v.toFixed(1) + '%'; if (managerCost(s) || s.workers || s.reps) notes.push(`Salaries rise by ${pc(x.own)} from February. The trade raised them by ${pc(x.trade)}`); else notes.push(`Prices in the trade rose by ${pc(x.prices)}`); }
+  if (s.month && s.month % 12 === 0) { const x = Pay.review(s), pc = v => v.toFixed(1) + '%'; if (managerCost(s) || s.workers || s.reps) notes.push(`Salaries rise by ${pc(x.own)} from February. The trade raised them by ${pc(x.trade)}`); else notes.push(`Prices in the trade rose by ${pc(x.prices)}`); const h = P.rehour(s); if (h) notes.push(h < 1 ? `The managers work ${r(h * 100)}% of full time from now on` : 'The managers work full time from now on'); }
 
   const share = made / Math.max(1, fill ? Math.min(can, r(wages / Math.max(1, labour(old)))) : can);
   s.history.push({ ...(count ? { count } : {}), ...(taken ? { taken } : {}),

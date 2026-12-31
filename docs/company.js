@@ -37,11 +37,11 @@ export const COMPANY = {
   delivery: [
     { id: 'slow', name: 'Economy, 5 to 7 days', short: '5\u20137 days', cost: 48, sat: 0, note: 'Cheapest, but customers wait' },
     { id: 'standard', name: 'Standard, 3 to 4 days', short: '3\u20134 days', cost: 65, sat: 12, note: 'What most shops offer' },
-    { id: 'express', name: 'Express, 1 to 2 days', short: '1\u20132 days', cost: 95, sat: 24, note: 'Costs more on every online pair' },
+    { id: 'express', name: 'Express, 1 to 2 days', short: '1\u20132 days', cost: 105, sat: 24, note: 'Costs more on every online pair' },
   ],
   service: [
     { id: 'self', name: 'Help pages only', short: 'Help pages', people: 0, cost: 0, sat: 0, note: 'Customers find the answer themselves' },
-    { id: 'desk', name: 'Service desk', short: 'Service desk', people: 1, per: 2000, cost: 38000, sat: 12, note: 'Answers questions and returns. One person for every 2\u00a0000 orders online' },
+    { id: 'desk', name: 'Service desk', short: 'Service desk', people: 1, per: 2000, part: 4, cost: 38000, sat: 12, note: 'Answers questions and returns. One person for every 2\u00a0000 orders online' },
     { id: 'personal', name: 'Personal service', short: 'Personal', people: 3, per: 550, cost: 114000, sat: 22, note: 'Quick answers and size advice. At least three people, and one for every 550 orders online' },
   ],
   terms: [
@@ -65,10 +65,10 @@ export const COMPANY = {
   suppliers: [
     { id: 'agent', name: 'Trading agent', price: 1, target: 0, min: 0, lead: 0, credit: 1, note: 'Any number of pairs, ready to sell this month. You pay after 30 days' },
     { id: 'direct', name: 'Factory abroad', price: 0.8, target: 0, min: 400, lead: 1, credit: 0, note: 'At least 400 pairs an order, by sea and ready to sell next month. You pay when you order' },
-    { id: 'near', name: 'European workshop', price: 1.1, target: 14, min: 50, lead: 0, credit: 1, note: 'At least 50 pairs an order, ready to sell this month. Better made, which helps your reputation. You pay after 30 days' },
+    { id: 'near', name: 'European workshop', price: 1.11, target: 14, min: 50, lead: 0, credit: 1, note: 'At least 50 pairs an order, ready to sell this month. Better made, which helps your reputation. You pay after 30 days' },
   ],
   // The supplier sends each pair to the customer. price: against the usual one, send: postage a pair, stay: the share of customers who order in spite of the wait (fewer when they came for a quick delivery), sat: what the wait does to satisfaction
-  drop: { price: 1.12, send: 55, stay: { all: 0.7, rest: 0.5 }, sat: -26 },
+  drop: { price: 1.14, send: 55, stay: { all: 0.7, rest: 0.5 }, sat: -26 },
   drops: [
     { id: 'none', name: 'From your own stock', note: 'You need pairs on the shelves. Customers get them as fast as you have chosen' },
     { id: 'rest', name: 'Stock first, then the supplier', note: 'Orders the stock can\u2019t cover are sent by the supplier. Those customers wait 3 to 5 weeks' },
@@ -101,12 +101,14 @@ export const COMPANY = {
   bargain: { slots: { home: 1, owner: 2, rep: 3, lead: 2 }, again: { no: 4, quiet: 3 }, polite: 0.6, rounds: 3, patience: 2, wait: 0.014, back: 0.045, only: 0.04, returned: 0.14, freight: 45, fine: 0.15, short: 3, least: 1.1, seen: 350 },
   overhead: { rent: 40000, admin: 35000, perHead: 7000, freeHeads: 4, rivals: 105000 }, // rivals: what a competitor pays for office and managers
   // Nobody is hired at the start. wage is a month's cost for the company.
+  // How much a manager works: a part of full time while the company sells for less than this in a year. Set when they are hired, and each January.
+  hours: [{ under: 4000000, h: 0.4 }, { under: 8000000, h: 0.6 }, { under: 14000000, h: 0.8 }],
   managers: [
-    { id: 'cfo', name: 'CFO', icon: 'coins', wage: 70000, rate: 0.01, note: 'Goes through the result and the money in the monthly meeting, and knows what loans and your own money cost. Loans cost one percentage point less' },
-    { id: 'production', name: 'Production manager', icon: 'factory', wage: 60000, output: 50, waste: 0.05, note: 'Sets the number of pairs from last month\u2019s orders and the season. Each person makes 300 pairs a month instead of 250, and 5% less material is wasted',
-      buying: { name: 'Purchasing manager', icon: 'box', wage: 40000, saving: 0.05, note: 'Sets the number of pairs from last month\u2019s orders and the season, and gets a 5% lower price from the supplier once you buy 1\u00a0000 pairs a month' } },
-    { id: 'sales', name: 'Sales manager', icon: 'store', wage: 60000, room: 1.35, lift: 1.15, note: 'The sales team can look after 35% more shops, and each shop orders 15% more' },
-    { id: 'marketing', name: 'Marketing manager', icon: 'horn', wage: 45000, power: 1.3, note: 'Divides your ad budget between the channels from past results and gives advice. The same money reaches as far as 30% more would' },
+    { id: 'cfo', name: 'CFO', icon: 'coins', wage: 60000, rate: 0.01, note: 'Goes through the result and the money in the monthly meeting, and knows what loans and your own money cost. Loans cost one percentage point less' },
+    { id: 'production', name: 'Production manager', icon: 'factory', wage: 60000, output: 50, waste: 0.07, note: 'Sets the number of pairs from last month\u2019s orders and the season. Each person makes 300 pairs a month instead of 250, and 7% less material is wasted',
+      buying: { name: 'Purchasing manager', icon: 'box', wage: 40000, saving: 0.06, note: 'Sets the number of pairs from last month\u2019s orders and the season, and gets a 6% lower price from the supplier once you buy 1\u00a0000 pairs a month' } },
+    { id: 'sales', name: 'Sales manager', icon: 'store', wage: 60000, room: 1.5, lift: 1.2, note: 'The sales team can look after 50% more shops, and each shop orders 20% more' },
+    { id: 'marketing', name: 'Marketing manager', icon: 'horn', wage: 45000, power: 1.35, note: 'Divides your ad budget between the channels from past results and gives advice. The same money reaches as far as 35% more would' },
     { id: 'ceo', name: 'CEO', icon: 'person', wage: 80000, lead: 0.4, note: 'Leads the other managers, sums up the meeting in three decisions and chooses when they disagree. What each manager adds becomes about 40% larger. That takes managers to lead, and a company large enough to carry the wage' },
   ],
   // How buyers choose between all companies. mix: which groups an ordinary shoe of each kind is bought by, price: how hard they take each percent above what the shoe is worth. shops: the same for shops compared with online.

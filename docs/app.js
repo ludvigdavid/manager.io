@@ -49,7 +49,7 @@ import * as Keep from './keep.js';
 import * as Sh from './stores.js';
 import * as Up from './upcoming.js';
 
-export const VERSION = '0.65.2';
+export const VERSION = '0.66.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -242,12 +242,12 @@ function adviceSheet() {
 const mailMore = () => {
   const at = Rs.market(s) ? M.position(s) : null, was = s.month > 6 && M.position(s, s.month - 1), auto = autoDone().filter(x => !x.back);
   return [at && was && at.id !== was.id && { id: 'star', f: 'trade', s: `${s.name} is now a ${BCG[at.id].name.toLowerCase()}`, b: BCG[at.id].say, l: [['See the market', 'gomarket', '']] },
-    ...(s.stores?.mail || []).filter(x => x.m === s.month).map(x => { const i = Sh.info(x.id); return { id: `store-${x.id}`, from: { n: i.name, as: i.kind, i: i.icon }, s: x.title, b: x.text, l: [['See the store', 'store', x.id]] }; }),
+    ...(s.stores?.mail || []).filter(x => x.m === s.month).map(x => { const i = Sh.info(x.id); return { id: `store-${x.id}`, from: { n: i.name, as: i.kind, i: i.icon }, s: x.title, b: x.text, l: [['See the store', 'store', x.id]], ask: Sh.at(s, x.id)?.at === 'talk' }; }),
     auto.length && { id: 'auto', f: s.auto.ceo ? 'ceo' : Ord.KEYS[auto[0].key].who || auto[0].who, s: `${s.auto.ceo ? 'I' : 'We'} decided ${auto.length === 1 ? 'one thing' : `${auto.length} things`}`, b: `${auto.map(x => Ord.KEYS[x.key].name).join(', ')}. You can take it back.`, l: [['See the changes', 'auto', '']] }];
 };
 /* ---------- The inbox: one row on Home, and everything else a tap away ---------- */
 const mailFrom = x => esc(x.f.n), mailWhen = x => (x.m === s.month ? E.monthName(x.m).slice(0, 3) : `${mlabel(x.m)} ${String(E.calendar(x.m)).slice(2)}`);
-const inboxRow = () => { const l = Mail.list(s), n = Mail.unread(s), o = l.find(x => Mail.open(s, x)), top = l.find(x => !x.r); return `<section class="pan list icons">${row({ a: 'inbox', c: 'one', icon: 'mail', t: 'Inbox', sub: o ? s.accepted ? 'You said yes to an offer' : 'An offer waits for your answer' : top ? esc(top.s) : 'Nothing new', v: n ? `<span class="cntb" aria-label="${n} unread">${n}</span>` : '' })}</section>`; };
+const inboxRow = () => { const l = Mail.list(s), n = Mail.unread(s), o = (s.mail || []).find(x => Mail.open(s, x)), top = l.find(x => !x.r); return `<section class="pan list icons">${row({ a: 'inbox', c: 'one', icon: 'mail', t: 'Inbox', sub: o ? s.accepted ? 'You said yes to an offer' : 'An offer waits for your answer' : top ? esc(top.s) : 'Nothing new', v: n ? `<span class="cntb" aria-label="${n} unread">${n}</span>` : '' })}</section>`; };
 const mailLine = x => `<button class="row mail" data-a="mail" data-id="${x.id}"><i class="un${x.r ? '' : ' on'}" ${x.r ? '' : 'role="img" aria-label="Unread"'}></i><span class="t"><b>${mailFrom(x)}${x.f.as && x.f.as !== x.f.n ? `<i>${esc(x.f.as)}</i>` : ''}</b><span>${esc(x.s)}</span><small>${esc(Mail.open(s, x) ? s.accepted ? 'You said yes' : 'Waits for your answer' : x.b[0])}</small></span><span class="when">${mailWhen(x)}</span></button>`;
 function inboxSheet() {
   const l = Mail.list(s), box = Mail.archive(s), now = l.filter(x => x.m === s.month), old = l.filter(x => x.m !== s.month), can = l.some(x => !Mail.waits(s, x)), undo = ui.mail?.m === s.month && ui.mail;
@@ -258,15 +258,27 @@ function archiveSheet() {
   const l = Mail.archive(s);
   open(`<div class="top"><button class="round" data-a="inbox" aria-label="Back to the inbox">${ic('back')}</button><button class="round" data-a="shut" aria-label="Close">${ic('x')}</button></div><h2 id="sheet-title" class="subj" tabindex="-1">Archive</h2>${l.length ? `<section class="pan list">${l.map(mailLine).join('')}</section>` : say('Emails you archive end up here.')}`);
 }
-function mailSheet(id) {
-  const x = Mail.read(s, id); if (!x) return inboxSheet(); const live = Mail.open(s, x), o = live && E.offerInfo(s); save();
+/* The month from the CEO: every email they got can be opened from here. */
+function sumSheet(x) {
+  const l = Mail.about(s, x), ask = l.slice(0, x.ask), know = l.slice(x.ask, x.ask + x.know), rest = l.slice(x.ask + x.know), now = x.m === s.month;
+  const line = y => `<button class="row" data-a="mail" data-id="${y.id}"><span class="t">${esc(y.s)}<small>${esc(Mail.open(s, y) && s.accepted ? 'You said yes' : `${/-store-/.test(y.id) || !y.f.as ? y.f.n : y.f.as}. ${y.b[0].split(/(?<=\.) /)[0]}`)}</small></span>${ic('go', 'go')}</button>`;
   open(`<div class="top"><button class="round" data-a="${x.a ? 'archive' : 'inbox'}" aria-label="Back to the ${x.a ? 'archive' : 'inbox'}">${ic('back')}</button><button class="round" data-a="shut" aria-label="Close">${ic('x')}</button></div>
+    <h2 id="sheet-title" class="subj" tabindex="-1">${esc(x.s)}</h2>
+    <div class="row from"><span class="tile">${ic(x.f.i)}</span><span class="t"><b class="fb">${mailFrom(x)}</b><small>${esc(x.f.as)}, to ${esc(s.owner || s.name)}</small></span><span class="when">${E.dated(x.m)}</span></div>
+    ${ask.length ? `<h3>Needs your answer</h3><section class="pan list">${ask.map(line).join('')}</section>` : ''}${know.length ? `<h3>Worth knowing</h3><section class="pan list">${know.map(line).join('')}</section>` : ''}${l.length ? '' : say(x.b[0])}
+    ${rest.length ? `<section class="pan list">${fold(`${rest.length > 1 ? `${rest.length} more emails` : 'One more email'}`, rest.map(line).join(''), 'Less important')}</section>` : ''}
+    ${now ? `<section class="pan list">${row({ a: 'meeting', id: '1', t: 'Hold the meeting', sub: 'Everyone goes through their own area' })}</section>` : ''}
+    ${x.a ? `<button class="sec" data-a="mailput" data-id="${x.id}">Move to the inbox</button>` : Mail.waits(s, x) ? '' : `<button class="sec" data-a="mailput" data-id="${x.id}" data-v="1">Archive</button>`}`);
+}
+function mailSheet(id) {
+  const x = Mail.read(s, id); if (!x) return inboxSheet(); if (x.k === 'sum') { save(); return sumSheet(x); } const from = x.c && s.mail.find(y => y.parts?.includes(x.id)); const live = Mail.open(s, x), o = live && E.offerInfo(s); save();
+  open(`<div class="top"><button class="round" ${from ? `data-a="mail" data-id="${from.id}" aria-label="Back to the summary"` : `data-a="${x.a ? 'archive' : 'inbox'}" aria-label="Back to the ${x.a ? 'archive' : 'inbox'}"`}>${ic('back')}</button><button class="round" data-a="shut" aria-label="Close">${ic('x')}</button></div>
     <h2 id="sheet-title" class="subj" tabindex="-1">${esc(x.s)}</h2>
     <div class="row from"><span class="tile">${ic(x.f.i)}</span><span class="t"><b class="fb">${mailFrom(x)}</b><small>${x.f.as && x.f.as !== x.f.n ? `${esc(x.f.as)}, to` : 'To'} ${esc(s.owner || s.name)}</small></span><span class="when">${E.dated(x.m)}</span></div>
     <section class="pan letter"><p>Hi${s.owner ? ` ${esc(s.owner)}` : ''},</p>${x.b.map(p => `<p>${esc(p)}</p>`).join('')}<p>Best regards<br>${mailFrom(x)}</p></section>
     ${live ? `${offerAdvice() ? `<section class="pan" style="padding-block:4px">${offerAdvice()}</section>` : ''}<section class="pan list" style="--in:54px"><button class="row" role="checkbox" aria-checked="${s.accepted}" data-a="offer">${ck()}<span class="t">${o.yes}<small>Decided when you close ${E.monthName(s.month)}</small></span></button></section>` : x.k === 'offer' ? say(x.yes ? 'You said yes.' : 'You didn\u2019t take the offer.') : ''}
     ${x.l.length && x.m === s.month ? `<section class="pan list">${x.l.map((y, i) => `<button class="row" data-a="mailgo" data-id="${x.id}" data-v="${i}"><span class="t">${esc(y[0])}</span>${ic('go', 'go')}</button>`).join('')}</section>` : ''}
-    ${x.a ? `<button class="sec" data-a="mailput" data-id="${x.id}">Move to the inbox</button>` : Mail.waits(s, x) ? '' : `<button class="sec" data-a="mailput" data-id="${x.id}" data-v="1">Archive</button>`}`);
+    ${x.a ? `<button class="sec" data-a="mailput" data-id="${x.id}">Move to the inbox</button>` : from || Mail.waits(s, x) ? '' : `<button class="sec" data-a="mailput" data-id="${x.id}" data-v="1">Archive</button>`}`);
 }
 const mailSeen = () => { if (tab === 'home') { const y = scrollY; draw(); scrollTo(0, y); } };
 /* ---------- The bank account ---------- */
@@ -1022,7 +1034,8 @@ function record(id) {
   const seen = l.map(x => Ord.outcome(s, id, x)).filter(o => o && o.better !== null), good = seen.filter(o => o.better).length;
   return `<h3>What they have decided</h3>${l.length ? `<section class="pan list">${seen.length ? `<div class="row"><span class="t">Went the right way<small>The season and the economy also play a part</small></span><span class="a">${good} of ${seen.length}</span></div>` : ''}${l.slice(0, 6).map(one).join('')}</section>` : say('Nothing yet. They decide by themselves when they have free rein, or when you get mad at a meeting.')}`;
 }
-const persona = (id, p, wage) => `<section class="pan list"><div class="row"><span class="t"><b class="fb">${p.name}</b><small>${P.STYLES[P.kind(p.t)][id]}</small></span>${styleChip(p.t)}</div><div class="row"><span class="t">${P.levelOf(p).name}<small>${P.levelOf(p).note}</small></span></div><div class="row"><span class="t">Wage</span><span class="a">${kr(wage)} a month</span></div>`;
+const part = (id, p) => (h => h < 1 ? `<small>Works ${Math.round(h * 100)}% while the company is small</small>` : '')(P.share({ ...s, people: { ...s.people, list: { [id]: p } } }, id));
+const persona = (id, p, wage) => `<section class="pan list"><div class="row"><span class="t"><b class="fb">${p.name}</b><small>${P.STYLES[P.kind(p.t)][id]}</small></span>${styleChip(p.t)}</div><div class="row"><span class="t">${P.levelOf(p).name}<small>${P.levelOf(p).note}</small></span></div><div class="row"><span class="t">Wage${part(id, p)}</span><span class="a">${kr(wage)} a month</span></div>`;
 function bossSheet(id) {
   const x = E.role(s, id), p = who(id), locked = s.plan.place === 'home', staff = Object.keys(DEPTS).filter(k => DEPTS[k].boss === id && works(k)), pick = s.people.picks[id], here = E.has(s, id), stays = here && !P.leaves(s, id), free = s.people.rein[id], [lo, top, step] = LIMITS[id], hi = id === 'marketing' ? Math.min(top, Math.max(200000, Math.round(adsCost() * 4 / 50000) * 50000, free || 0)) : top, line = (t, v) => `<div class="row"><span class="t">${t}</span><span class="a">${v}</span></div>`;
   const next = s.plan.managers[id] && (pick || !here) ? pick || P.candidates(s, id)[1] : null;
@@ -1500,7 +1513,7 @@ const paintOne = () => { const l = dlg.querySelectorAll('[data-one]'); if (!l.le
 const stRange = (k, max, step) => `<section class="pan"><p class="val" id="val"></p><input type="range" id="r-${k}" data-st="${k}" aria-label="${k}" min="0" max="${max}" step="${step}" value="${s.strategy[k]}"><div class="ends"><span>None</span><span>${max}%</span></div></section>${say('')}`;
 Object.assign(EDIT, {
   delivery: () => ['Delivery time', picks('delivery', S.options(s, 'delivery'), x => x.id === s.strategy.delivery, x => x.cost + ' kr') + say('')],
-  service: () => ['Customer service', picks('service', S.options(s, 'service').map(x => x.people ? { ...x, note: `${x.note}. ${x.people > 1 ? `${x.people} people` : 'One person'} with your orders` } : x), x => x.id === s.strategy.service, x => x.cost ? kr(x.cost) : 'Free') + say('') + goList('service')],
+  service: () => ['Customer service', picks('service', S.options(s, 'service').map(x => x.people ? { ...x, note: `${x.note}. ${x.people > 1 ? `${x.people} people` : St.partly(s, 1) < 1 ? `One person at ${St.partly(s, 1) * 100}%` : 'One person'} with your orders` } : x), x => x.id === s.strategy.service, x => x.cost ? kr(x.cost) : 'Free') + say('') + goList('service')],
   terms: () => ['Payment terms for shops', picks('terms', C.terms, x => x.id === s.strategy.terms, x => x.lift === 1 ? '' : `${x.lift > 1 ? '+' : '\u2212'}${Math.round(Math.abs(x.lift - 1) * 100)}%`) + say('')],
   dividend: () => ['Dividend to you', stRange('dividend', 100, 5)],
   payout: () => { const top = Math.floor(Math.max(0, Math.min(S.free(s), s.b.cash)) / 10000) * 10000; return ['Extra dividend', `${top ? `<section class="pan"><p class="val" id="val"></p>${range('payout', 0, top, 10000, s.plan.payout || 0, '0', fmt(top) + ' kr')}</section>` : ''}${say('')}${linkRows([LINK.dividend()])}`]; },

@@ -65,7 +65,7 @@ export function returns(s) {
   const of = k => sum(list, h => h.pl[k]) * 12 / list.length, rev = of('revenue'), net = of('net'), stock = mean(list, h => (h.open.inventory + h.b.inventory) / 2);
   return { months: list.length, net, equity: eq, roe: eq > 0 ? net / eq * 100 : null, roce: capital > 0 ? of('ebit') / capital * 100 : null, ebit: of('ebit'), capital, work, stock, turn: stock > 0 ? -(of('material') + of('making')) / stock : null,
     // Return on equity = margin x how many times the assets are turned over x how much of them is financed by others
-    parts: eq > 0 && rev ? { margin: net / rev * 100, turnover: rev / assets, lever: assets / eq } : null };
+    parts: eq > 0 && assets > 0 && rev ? { margin: net / rev * 100, turnover: rev / assets, lever: assets / eq } : null };
 }
 
 /** The DuPont formula: return on equity as margin x asset turnover x equity multiplier, with return on assets on the way. The same net profit, months and closing balances as returns(), so the factors multiply to exactly that figure. */

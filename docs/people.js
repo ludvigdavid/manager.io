@@ -14,6 +14,11 @@ export const STYLES = {
 export const LEVELS = [{ k: 0.85, w: 0.9, name: 'New in the role', note: 'Gets less out of the job, for a lower wage' }, { k: 1, w: 1, name: 'Experienced', note: 'Does the job as described' }, { k: 1.15, w: 1.1, name: 'Very experienced', note: 'Gets more out of the job, for a higher wage' }];
 export const kind = t => t < -0.33 ? 'cautious' : t > 0.33 ? 'bold' : 'balanced';
 export const get = (s, id) => s?.people?.list?.[id] || null;
+/** The part of full time a manager works: in a small company there is less to look after. */
+export const hours = s => { const l = s?.history?.slice(-12) || [], year = l.length ? l.reduce((a, h) => a + h.pl.revenue, 0) / l.length * 12 : 0; return C.hours.find(x => year < x.under)?.h ?? 1; };
+export const share = (s, id) => { const p = get(s, id); return p ? p.h ?? ('start' in p ? 1 : hours(s)) : hours(s); };
+/** In January the hours follow how large the company has become. Returns whether anybody's changed. */
+export function rehour(s) { const h = hours(s); let n = 0; for (const p of Object.values(s.people?.list || {})) if ((p.h ?? 1) !== h) { p.h = h; n++; } return n ? h : 0; }
 export const style = (s, id) => get(s, id)?.t ?? 0;
 export const kindOf = (s, id) => kind(style(s, id));
 export const levelOf = p => LEVELS.find(x => x.k === p.k) || LEVELS[1];
@@ -42,7 +47,7 @@ export function change(s) {
   for (const { id } of C.managers) {
     const next = !!s.plan.managers[id], had = !!s.managers[id];
     if (had && (!next || p.picks[id])) { delete p.list[id]; delete p.rein[id]; if (!next) p.round[id] = (p.round[id] || 0) + 1; }
-    if (next && (!had || p.picks[id])) { const x = p.picks[id] || { ...candidates(s, id)[1], k: 1, w: 1 }; p.list[id] = { ...x, start: s.month, log: [], rest: {} }; p.round[id] = (p.round[id] || 0) + 1; }
+    if (next && (!had || p.picks[id])) { const x = p.picks[id] || { ...candidates(s, id)[1], k: 1, w: 1 }; p.list[id] = { ...x, h: hours(s), start: s.month, log: [], rest: {} }; p.round[id] = (p.round[id] || 0) + 1; }
   }
   p.picks = {};
 }

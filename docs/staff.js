@@ -52,7 +52,9 @@ export function close(s, quits = {}, m = s.month, joined = {}) {
   s.staff = staff; s.workers = staff.workers.length; s.reps = staff.reps.length;
   return res;
 }
-export const serviceCost = (s, n) => n * Pay.wage(s, C.service[1].cost);
+/** What n people cost. The only one at the desk works part time as long as the orders are few. */
+export const partly = (s, n) => { const x = C.service[1], l = s.history.slice(-6), o = l.length ? l.reduce((a, h) => a + (h.online || 0), 0) / l.length : 0; return n === 1 ? Math.min(1, Math.max(1, Math.ceil(o / x.per * x.part)) / x.part) : n; };
+export const serviceCost = (s, n) => Math.round(partly(s, n) * Pay.wage(s, C.service[1].cost));
 /** Customer service with the people who are there, also those on notice. */
 export function serving(s) {
   const own = level(s), n = Math.max(own.people, size(s, 'service')), [, desk, best] = C.service;
