@@ -17,7 +17,7 @@ test('orders and missed orders are kept apart for online and shops, also in mont
   for (const seed of [4, 11]) { let s = grown(seed, 6); s.plan.reps = 3; let both = 0; for (let i = 0; i < 10; i++) { s.plan.make = Math.round(En.expected(s) * (i % 2 ? 0.6 : 1.2)); En.cleanPlan(s); s = step(s); const h = s.history.at(-1), x = Shp.split(h); assert.equal(x.web.want + x.shops.want, h.want - (h.bulk || 0)); assert.equal(x.web.missed + x.shops.missed, h.missed); assert(x.web.want - x.web.missed === h.online && x.shops.missed <= x.shops.want); if (x.shops.missed && x.web.missed) both++; const { web, ...old } = h, y = Shp.split(old); if (y.known) assert.deepEqual([y.web, y.shops], [x.web, x.shops]); assert(web >= 0); } }
 });
 import * as Post from '../docs/mail.js';
-import * as Sa from '../docs/shares.js';
+import * as Sa from '../docs/shares.js';import * as Mn from '../docs/mna.js';
 test('the analyst explains the month from the books, costs a wage and repeats nothing', () => {
   let s = newGame({ seed: 134, level: 'hard', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 3e6; s.b.capital += 3e6; const letters = [], told = {}; let without = null;
   for (let i = 0; i < 30; i++) {
@@ -1014,4 +1014,19 @@ test('a share price follows what the company earns, control costs more, and owne
   assert(-Sa.price(s, w, 0) < Sa.market(w) * 0.19); assert.equal(Rs.level(s, v.id) < 2, true); s.shares[v.id].own = 60; assert.equal(Rs.level(s, v.id), 4); // whoever decides sees the books
   const poor = structuredClone(s); poor.shares = {}; poor.b.cash = 1000; poor.plan.stake = { id: v.id, to: 30 }; En.cleanPlan(poor); assert.equal(poor.plan.stake, undefined);
   const old = JSON.parse(JSON.stringify(newGame({ seed: 4 }))); old.v = 20; delete old.shares; delete old.b.shares; const up = En.upgrade(old); assert.deepEqual(up.shares, {}); assert.equal(up.b.shares, 0); step(up);
+});
+test('companies under control work together: the gains grow, cost once, and go further with an M&A manager', () => {
+  const run = mna => { let s = newGame({ seed: 134, level: 'normal', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 6e7; s.b.capital += 6e7; let start = null;
+    for (let i = 0; i < 30; i++) { s.plan.workers = 3; s.plan.reps = 2; s.plan.make = Math.max(300, Math.round(En.expected(s) * 1.1)); if (mna && i > 10) s.plan.mna = true; if (i === 13) s.plan.stake = { id: 'neon', to: 60 }; if (i === 14) { s.plan.team = 'neon'; start = Mn.cost(De.find(s, 'neon')); } if (i === 5) { s.plan.team = 'neon'; En.cleanPlan(s); assert.equal(s.plan.team, undefined); }
+      En.cleanPlan(s); const cash = s.b.cash; s = step(s); const h = s.history.at(-1); assert(balances(s.b)); assert.equal(bridge(h).reduce((a, x) => a + x[1], 0), s.b.cash - cash); if (i === 14) { assert.equal(s.shares.neon.team.cost, start); assert(Mn.degree(s, s.shares.neon) < 0.2); } }
+    return s; };
+  const a = run(true), b = run(false), v = De.find(a, 'neon'); assert.equal(Mn.degree(a, a.shares.neon), 1); assert.equal(Mn.degree(b, b.shares.neon), Co.together.alone); assert(Mn.volume(a) > 0 && Mn.shops(a) > 0 && v.help.office > 0); assert(En.bulkCut(a) > En.bulkCut(a, undefined, En.volume(a)));
+  const g = Mn.gains(a, v); assert.equal(g.sum, g.list.reduce((t, x) => t + x[1], 0)); assert.equal(g.sum, g.mine + g.theirs); a.plan.stake = { id: 'neon', to: 30 }; En.cleanPlan(a); const c = step(a); assert.equal(c.shares.neon.team, undefined); assert.equal(Mn.volume(c), 0);
+  assert(a.mna.name && a.pay && En.mnaCost(a) > 0 && fixedNow(a).some(x => x[0] === 'M&A manager' && x[1] === En.mnaCost(a)));
+});
+test('the M&A manager compares every open company, writes seldom, and says why', () => {
+  let s = newGame({ seed: 134, level: 'normal', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 6e7; s.b.capital += 6e7; assert.equal(Mn.view(s, s.rivals.list[0]), null); assert.equal(Mn.ready(newGame({ seed: 3, setup: { place: 'home' } })), false); let letters = 0, months = 0;
+  for (let i = 0; i < 36; i++) { s.plan.workers = 3; s.plan.make = Math.max(300, Math.round(En.expected(s) * 1.1)); if (i > 7) s.plan.mna = true; En.cleanPlan(s); s = step(s); Post.arrive?.(s); if (!s.mna) continue; months++; const l = Mn.letter(s); if (l) { letters++; assert(l.title && l.text.length && l.text.every(x => !/undefined|NaN|null/.test(x))); }
+    for (const x of Mn.all(s)) { assert(Mn.word(x)); assert(!/undefined|NaN/.test(Mn.say(s, x) + x.risks.join())); if (x.best) assert(x.best.worth >= x.best.price && x.best.price <= En.equity(s) * Co.mna.most); } }
+  assert(letters > 1 && letters < months / 2, `${letters} ${months}`);
 });

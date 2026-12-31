@@ -11,13 +11,13 @@ export const SETTLED = 4; // months until everything decided today has taken eff
 export function company(s, i) {
   const p = s.plan, months = s.model || (p.model ? C.model.months : 0), model = i < months ? months - i : 0; if (i <= 0) return s;
   const sold = p.lines < 0 ? E.sale(s).list : [], staff = Object.fromEntries(St.TEAMS.map(k => [k, St.outlook(s, k).list.filter(x => x.out === undefined || x.out >= s.month + i)]));
-  return { ...s, month: s.month + i, place: p.place, lines: s.lines + p.lines, managers: { ...p.managers }, analyst: p.analyst ? s.analyst || {} : null, staff, workers: staff.workers.length, reps: staff.reps.length, model, b: { ...s.b, loan: s.b.loan + p.loan },
+  return { ...s, month: s.month + i, place: p.place, lines: s.lines + p.lines, managers: { ...p.managers }, analyst: p.analyst ? s.analyst || {} : null, mna: p.mna ? s.mna || {} : null, staff, workers: staff.workers.length, reps: staff.reps.length, model, b: { ...s.b, loan: s.b.loan + p.loan },
     markets: (s.markets || []).filter(x => x.id !== p.exit), plan: { ...p, model: false, loan: 0, lines: 0, exit: null },
     lineAssets: [...s.lineAssets.filter((_, j) => !sold.includes(j)), ...Array.from({ length: Math.max(0, p.lines) }, () => ({ left: C.line.cost, monthly: Math.round(C.line.cost / C.line.life) }))] };
 }
 /** The fixed costs of the month that is about to be closed, with what is paid once for decisions already made: a move, and notice pay for managers who leave. */
 export function month(s) {
-  const p = s.plan, gone = C.managers.reduce((a, x) => a + (P.leaves(s, x.id) ? E.role(s, x.id).wage * P.notice(s, x.id) : 0), 0) + (s.analyst && !p.analyst ? E.analystCost(s) * P.notice(s, 'analyst') : 0);
+  const p = s.plan, gone = C.managers.reduce((a, x) => a + (P.leaves(s, x.id) ? E.role(s, x.id).wage * P.notice(s, x.id) : 0), 0) + (s.analyst && !p.analyst ? E.analystCost(s) * P.notice(s, 'analyst') : 0) + (s.mna && !p.mna ? E.mnaCost(s) * P.notice(s, 'mna') : 0);
   return Math.round(sum(fixedCosts(s)) + (p.place !== s.place ? C.move[p.place] || 0 : 0) + gone);
 }
 export const sum = l => l.reduce((a, x) => a + x[1], 0);

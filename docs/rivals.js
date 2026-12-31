@@ -16,7 +16,7 @@ export const about = v => info[v.id];
 export const matter = v => C.qualities.find(q => q.id === v.quality);
 export const shelf = v => r(v.price * (v.sale ? 0.75 : 1));
 const lvl = v => v.p || 1; // prices and wages in the trade, 1 at the start
-const pairCost = v => r((matter(v).material + E.labour()) * lvl(v));
+export const pairCost = v => r((matter(v).material + E.labour()) * lvl(v));
 const size = v => v.b.cash + v.b.inventory + v.b.equipment;
 export const solidity = v => size(v) > 0 ? clamp((size(v) - v.b.loan) / size(v) * 100, -99, 100) : -99;
 export const MAX_LOAN = 2000000;
@@ -201,7 +201,7 @@ export function play(m, s, you) {
 
 function sell(m, v, o, mood, month, year, copied = 0) {
   const shake = () => 0.92 + rnd(m) * 0.16, want = { online: r(o.online * mood * shake()), shops: r(o.shops * mood * shake()) }; // the cycle and the season are in the mood
-  const cost = pairCost(v), cap = v.lines * C.line.capacity;
+  const cost = r(pairCost(v) * (1 - (v.help?.cut || 0))), cap = v.lines * C.line.capacity;
   // Forecast from the last three months, off by habit and by chance
   const x = info[v.id], past = v.wants.length ? v.wants.reduce((a, b) => a + b, 0) / v.wants.length : (o.online + o.shops) * 0.92;
   const guess = past * year[month % 12] * (1 + x.guess + (rnd(m) - 0.5) * 0.2);
@@ -214,7 +214,7 @@ function sell(m, v, o, mood, month, year, copied = 0) {
   const extra = v.copy ? r(copied * (v.copy.price - (kind(v.copy.quality).buy + 65) * lvl(v))) : 0, more = v.copy ? copied * v.copy.price : 0;
   const rev = online * shelf(v) + shops * r(v.price * C.wholesaleShare) + more;
   const wear = Math.min(v.b.equipment, r(v.lines * C.line.cost / C.line.life));
-  const running = r((online * 65 + C.overhead.rent + C.overhead.rivals + v.shops / C.rep.retailers * C.rep.wage + x.care) * lvl(v)) + (staff - Math.min(staff, r(make * E.labour() * lvl(v)))) + v.lines * C.line.rent + r(rev * x.office) + v.ads * 25000 + (v.serves ? r(38000 * lvl(v)) + online * 30 : 0) + (more - extra);
+  const running = r((online * 65 + C.overhead.rent + C.overhead.rivals + v.shops / C.rep.retailers * C.rep.wage + x.care) * lvl(v)) + (staff - Math.min(staff, r(make * E.labour() * lvl(v)))) + v.lines * C.line.rent + r(rev * x.office) + v.ads * 25000 + (v.serves ? r(38000 * lvl(v)) + online * 30 : 0) + (more - extra) - (v.help?.office || 0);
   const model = v.model ? r(C.model.cost / C.model.months) : 0;
   const interest = r(v.b.loan * 0.08 / 12) + (v.b.cash < 0 ? r(-v.b.cash * E.OVERDRAFT_RATE / 12) : 0);
   const pre = rev - used - running - model - wear - interest;

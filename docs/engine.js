@@ -23,6 +23,7 @@ import * as Mk from './markets.js';
 import * as Life from './model.js';
 import * as De from './deals.js';
 import * as Sa from './shares.js';
+import * as Mn from './mna.js';
 
 export const SAVE_VERSION = 21;
 export const TAX = 0.206;
@@ -256,13 +257,17 @@ export const ownerCost = s => s.month < C.owner.after ? 0 : Pay.cost(s, C.owner.
 export const managerCost = (s, on = s.managers) => C.managers.reduce((a, x) => a + (on?.[x.id] && !s.coach?.[x.id] ? role(s, x.id).wage : 0), 0);
 /** The analyst has a wage like the managers' and works part time in a small company, but leads nobody and decides nothing. s.analyst: { start, name, h, said }. */
 export const analystCost = (s, on = s.analyst) => on ? Pay.wage(s, Math.round(C.analyst.wage * (on.h ?? P.hours(s)))) : 0;
+/** The M&A manager, by the same rules. s.mna: { start, name, h, said }. */
+export const mnaCost = (s, on = s.mna) => on ? Pay.wage(s, Math.round(C.mna.wage * (on.h ?? P.hours(s)))) : 0;
 export const equity = s => s.b.capital + s.b.retained;
 export const labour = s => buys(s) ? 0 : r(Pay.worker(s) / output(s));
 /** What a pair costs before staff time: the material, or the supplier's price for a finished pair. */
 /** Large orders are cheaper per pair. The supplier looks at the pairs a month over the last half year, after the first thousand. A small customer gets nothing, whoever asks. */
-export const large = s => volume(s) >= C.volume.from;
+export const large = s => joint(s) >= C.volume.from;
 export const volume = s => { const l = s.history.slice(-6); return l.length < 3 ? 0 : l.reduce((a, h) => a + h.made, 0) / l.length; };
-export const bulkCut = (s, q = quality(s), v = volume(s)) => q.bulk * (1 - Math.exp(-Math.max(0, v - C.volume.from) / C.volume.wide));
+/** With the pairs that companies you control order together with you. */
+export const joint = s => volume(s) + (s.shares ? Mn.volume(s) : 0);
+export const bulkCut = (s, q = quality(s), v = joint(s)) => q.bulk * (1 - Math.exp(-Math.max(0, v - C.volume.from) / C.volume.wide));
 /** Profit before tax as a share of sales over the last year, as in the yearly accounts everyone can read. */
 const earned = s => { const l = s.history.slice(-12), rev = l.reduce((a, h) => a + h.pl.revenue, 0); return rev ? l.reduce((a, h) => a + h.pl.pretax, 0) / rev * 100 : 0; };
 export const pairPrice = (s, q) => { const m = has(s, 'production') ? role(s, 'production') : {}; return r((buys(s) ? q.buy * supplier(s).price * (1 - (m.saving || 0) * P.skill(s, 'production')) : q.material * (1 - (m.waste || 0) * P.skill(s, 'production'))) * s.materials.factor * Y.goods(s) * Pay.prices(s) * (1 - bulkCut(s, q))); };
@@ -413,7 +418,7 @@ export function cleanPlan(s) {
   const p = s.plan;
   if (!C.places.some(x => x.id === p.place) ) p.place = s.place;
   if (p.place === 'factory') { p.lines = Math.max(1 - s.lines, p.lines); } else { p.workers = 0; p.lines = -s.lines; } // the last line only goes with the whole production
-  if (p.place === 'home') { p.reps = 0; p.managers = {}; p.analyst = false; s.strategy.service = 'self'; }
+  if (p.place === 'home') { p.reps = 0; p.managers = {}; p.analyst = p.mna = false; s.strategy.service = 'self'; }
   p.ads = Object.fromEntries(channelsFor(s).map(c => [c.id, c.cost ? clamp(r(p.ads[c.id] || 0), 0, c.most) : p.ads[c.id] ? 1 : 0]).filter(x => x[1] > 0));
   p.price = clamp(p.price, C.price.min, topPrice(s));
   p.watch = C.research.watch.includes(p.watch) ? p.watch : 0;
@@ -434,7 +439,7 @@ export function cleanPlan(s) {
   } else delete p.cut;
   p.loan = clamp(p.loan, -s.b.loan, Math.max(0, loanLimit(s) - s.b.loan));
   if (s.model) p.model = false;
-  if (p.buy) De.clean(s); if (p.stake) Sa.clean(s); Mk.clean(s); if (p.enter && s.b.cash + p.loan < Mk.entry(s, p.enter)) p.enter = null;
+  if (p.buy) De.clean(s); if (p.stake) Sa.clean(s); if (p.team) Mn.clean(s); Mk.clean(s); if (p.enter && s.b.cash + p.loan < Mk.entry(s, p.enter)) p.enter = null;
   p.payout = clamp(p.payout || 0, 0, Math.max(0, Math.floor(Math.min(S.free(s), s.b.cash) / 10000) * 10000));
   return s;
 }
@@ -557,7 +562,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   { const n = Rs.budget(s) + Rs.ordered(s); if (n) spend('admin', 'running', n); }
   spend('rent', 'running', placeOf(s).rent);
   spend('lineRent', 'running', s.lines * C.line.rent);
-  spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s) + analystCost(s) + ownerCost(s));
+  spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s) + analystCost(s) + mnaCost(s) + ownerCost(s));
   if (plan.model && !s.model) { s.model = C.model.months; notes.push('Started work on a new model'); }
   if (s.model) spend('design', 'running', r(modelCost(s) / C.model.months));
 
@@ -586,7 +591,9 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (s.analyst && !plan.analyst) { const n = analystCost(s) * P.notice(s, 'analyst'); spend('other', 'staff', n); notes.push(`Paid ${fmt(n)} kr to the analyst, for the notice`); }
 
   // A competitor changes hands
+  if (s.mna && !plan.mna) { const n = mnaCost(s) * P.notice(s, 'mna'); spend('other', 'staff', n); notes.push(`Paid ${fmt(n)} kr to the M&A manager, for the notice`); }
   notes.push(...Sa.earn(s, { cash, result })); if (plan.stake) { notes.push(Sa.trade(s, { cash, result })); delete plan.stake; }
+  if (plan.team) { notes.push(Mn.start(s, { spend })); delete plan.team; }
   let taken = null, joined = {}; if (plan.buy) { const x = De.close(s, { cash, result, spend }); notes.push(x.note); taken = x.taken; joined = x.joined; }
   if (s.deals.length) notes.push(...De.month(s, { spend }));
 
@@ -629,13 +636,13 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (life === 'flop') notes.push('The new model hasn\u2019t caught on. People looked at it, but few want it');
   if (life === 'hit') notes.push(s.life.peak > 1.1 ? 'People like the new model, and more of them hear about it' : 'The new model sells, but many felt that the last one was still new');
   far.forEach((o, i) => Mk.react(s, o, gone[i], noise));
-  const room = retailerRoom(s.reps, has(s, 'sales'), P.skill(s, 'sales'));
+  const room = retailerRoom(s.reps, has(s, 'sales'), P.skill(s, 'sales')) + Mn.shops(s);
   const unhappy = want.wholesale ? (want.wholesale - wholesale) / want.wholesale : 0;
   s.retailers = Math.max(0, Math.round((s.retailers + (room - s.retailers) * (room > s.retailers ? 0.28 : 0.4) - s.retailers * unhappy * 0.15) * 10) / 10);
   if (s.materials.months && --s.materials.months === 0) s.materials = { factor: 1, months: 0 };
   if (s.market.months && --s.market.months === 0) s.market = { factor: 1, months: 0 };
 
-  if (s.month && s.month % 12 === 0) { const x = Pay.review(s), pc = v => v.toFixed(1) + '%'; if (managerCost(s) || s.workers || s.reps) notes.push(`Salaries rise by ${pc(x.own)} from February. The trade raised them by ${pc(x.trade)}`); else notes.push(`Prices in the trade rose by ${pc(x.prices)}`); const h = P.rehour(s); if (s.analyst) s.analyst.h = P.hours(s); if (h) notes.push(h < 1 ? `The managers work ${r(h * 100)}% of full time from now on` : 'The managers work full time from now on'); }
+  if (s.month && s.month % 12 === 0) { const x = Pay.review(s), pc = v => v.toFixed(1) + '%'; if (managerCost(s) || s.workers || s.reps) notes.push(`Salaries rise by ${pc(x.own)} from February. The trade raised them by ${pc(x.trade)}`); else notes.push(`Prices in the trade rose by ${pc(x.prices)}`); const h = P.rehour(s); if (s.analyst) s.analyst.h = P.hours(s); if (s.mna) s.mna.h = P.hours(s); if (h) notes.push(h < 1 ? `The managers work ${r(h * 100)}% of full time from now on` : 'The managers work full time from now on'); }
 
   const share = made / Math.max(1, fill ? Math.min(can, r(wages / Math.max(1, labour(old)))) : can);
   s.history.push({ ...(count ? { count } : {}), ...(taken ? { taken } : {}),
@@ -657,7 +664,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   }
   if (noise && s.month % 12 === 11) s.reviews.push(B.review(s, s.month));
   if (rivals) {
-    M.play(s.rivals, s, { month: s.month, mood, pull, pulls: mine, price: shelfPrice(old), quality: plan.quality, ads: Ads.total(plan.ads), want: online + wholesale + missed, margin: earned(s), served: S.speed(s) + St.serving(s).sat });
+    Mn.help(s); M.play(s.rivals, s, { month: s.month, mood, pull, pulls: mine, price: shelfPrice(old), quality: plan.quality, ads: Ads.total(plan.ads), want: online + wholesale + missed, margin: earned(s), served: S.speed(s) + St.serving(s).sat });
     const rev = s.rivals.list.map(v => { const x = v.hist[v.hist.length - 1]; return x?.m === s.month ? x.rev : 0; }), got = pl.online + pl.wholesale;
     s.history[s.history.length - 1].market = { all: rev.reduce((a, x) => a + x, got), rank: 1 + rev.filter(x => x > got).length, factor: push.factor, parts: push.parts, none: push.none, you: push.you };
   }

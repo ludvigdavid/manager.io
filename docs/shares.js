@@ -60,7 +60,7 @@ export function trade(s, { cash, result }) {
   else { const part = r(x.book * (from - to) / from), gain = -n - part; x.book -= part; s.b.shares -= part; x.paid = r(x.paid * to / from); result('shares', gain); note = `Sold ${from - to}% of ${name} for ${E.fmt(-n)} kr, ${E.fmt(Math.abs(gain))} kr ${gain < 0 ? 'less' : 'more'} than it stood for in the books`; }
   x.own = to; if (!to) delete s.shares[id];
   // Whoever decides there: no more copies and no price answers against the owner. What nobody told comes up when the books are opened
-  if (to > 50 && !v.ruled) { v.ruled = 1; const f = De.flaw(s, v); if (f && !x.flaw) { x.flaw = { ...f, at: s.month + 2, known: De.finds(s, v) }; v.due = { m: s.month + 2, n: f.cost }; } } else if (to <= 50) { delete v.ruled; delete v.pays; }
+  if (to > 50 && !v.ruled) { v.ruled = 1; const f = De.flaw(s, v); if (f && !x.flaw) { x.flaw = { ...f, at: s.month + 2, known: De.finds(s, v) }; v.due = { m: s.month + 2, n: f.cost }; } } else if (to <= 50) { delete v.ruled; delete v.pays; delete x.team; }
   return note;
 }
 /** What the subsidiaries looked like when the month closed, for the group's reports. */

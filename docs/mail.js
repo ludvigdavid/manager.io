@@ -7,6 +7,7 @@ import * as Voice from './voices.js';
 import * as I from './insights.js';
 import * as Coach from './coach.js';
 import * as An from './analyst.js';
+import * as Mn from './mna.js';
 
 const KEEP = 40, KEPT = 80, SAID = 3, kr = n => E.fmt(n) + '\u00a0kr';
 const FROM = {
@@ -35,6 +36,7 @@ function written(s, extra) {
     for (const v of Voice.news(s).filter(v => !['meeting'].includes(v.link[0])).slice(0, SAID).reverse()) add(`v-${v.id}`, v.who === 'advisor' ? FROM.advisor : boss(s, v.who), v.title, v.text, [['Look at it', v.link[0], v.link[1]]], { v: v.id, lv: v.level, ...(['proposal', 'auto'].includes(v.link[0]) ? { ask: 1 } : {}) });
   }
   { const x = h && An.letter(s); if (x) add('an', { n: s.analyst.name, as: C.analyst.name, i: C.analyst.icon }, x.title, x.text, [], { k: 'an', list: x.list }); }
+  { const x = h && Mn.letter(s); if (x) add('mna', { n: s.mna.name, as: C.mna.name, i: C.mna.icon }, x.title, x.text, x.links); }
   for (const x of extra) add(x.id, x.from || (x.f ? FROM[x.f] || boss(s, x.f) : FROM.trade), x.s, x.b, x.l, x.ask ? { ask: 1 } : {});
   const n = s.news; if (n && !n.bank && !/owes more/.test(n.title)) add('news', n.loss ? FROM.estate : n.eco ? FROM.business : FROM.trade, n.title, n.text);
   const o = E.offerInfo(s); if (o) add('offer', FROM[s.offer.id], o.title, o.body, [], { k: 'offer', ask: 1 });

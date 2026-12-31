@@ -53,7 +53,7 @@ function rooms(s, t) {
 export function propose(s, notes = []) {
   const all = s.history.slice(-3), h = all[all.length - 1]; if (!h) return null;
   const p = s.plan, year = E.yearOf(s.month), old = s.budgets[year], from = s.month, end = year * 12 - 1, n = end - from + 1, at = Array.from({ length: n }, (_, i) => from + i);
-  const t = { ...s, workers: p.workers, reps: p.reps, lines: s.lines + p.lines, place: p.place, managers: p.managers, analyst: p.analyst ? s.analyst || {} : null, staff: null, b: { ...s.b, loan: s.b.loan + p.loan } }, lines = [], asks = [], changes = [];
+  const t = { ...s, workers: p.workers, reps: p.reps, lines: s.lines + p.lines, place: p.place, managers: p.managers, analyst: p.analyst ? s.analyst || {} : null, mna: p.mna ? s.mna || {} : null, staff: null, b: { ...s.b, loan: s.b.loan + p.loan } }, lines = [], asks = [], changes = [];
   const put = (k, text) => lines.push({ k, text });
 
   // Sales: orders in an ordinary month, half of the growth, the season, and no more than can be made or stored
