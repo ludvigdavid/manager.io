@@ -88,3 +88,8 @@ export function next(s, m = market(s)) {
   return out;
 }
 export const fixed = s => r(I.fixedCosts(s).reduce((a, x) => a + x[1], 0));
+/** The profit of an ordinary month at a price, as a range, if everybody who orders gets a pair. What that takes in larger premises or more people is counted in. For the chart. */
+export const band = (s, price, fixed, m = market(s), l = steps(s, m)) => { const v = goods(s) + ship(s) * (1 - m.shops), each = net(m, price) - v; return m.q(price).map(q => q * each - fixed - beyond(l, q)).sort((a, b) => a - b); };
+/** The pairs to count on at a price: the middle of the range, since one order has to be one number. And the price that gives so many. */
+export const pairsAt = (m, price) => { const [a, b] = m.q(price); return Math.max(1, r((a + b) / 2)); };
+export const priceAt = (m, pairs) => { let a = m.lo, b = m.hi; for (let i = 0; i < 30; i++) { const p = (a + b) / 2, [x, y] = m.q(p); if ((x + y) / 2 > pairs) a = p; else b = p; } return (a + b) / 2; };

@@ -9,7 +9,7 @@ import * as Ceo from './ceo.js';
 import * as Pn from './planning.js';
 import * as Mk from './markets.js';
 import * as De from './deals.js';
-import { esc, ic, ck, seg, chart, curves, costPicture, margins, short, num, roll, setNum, formats } from './parts.js';
+import { esc, ic, ck, seg, chart, curves, costPicture, margins, profits, short, num, roll, setNum, formats } from './parts.js';
 import * as R from './reports.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
@@ -46,7 +46,7 @@ import * as Guide from './guide.js';
 import * as Further from './further.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.61.0';
+export const VERSION = '0.62.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -537,43 +537,54 @@ const TOOLS = [['price', 'Price'], ['costs', 'Costs'], ['goal', 'Goal'], ['deman
 const toolTop = k => `${title('Pricing tools')}${seg('tool', TOOLS, k, 'Tool')}`;
 const toolSheet = k => ({ price: priceTool, costs: pricingSheet, goal: evenSheet, demand: () => { ui.dm = Dm.reports(s).length - 1; ui.dmq = ui.dmp = null; demandSheet(); }, buyers: buyersSheet })[k || 'price']();
 const asPlanned = () => ({ ...s, workers: s.plan.workers, reps: s.plan.reps, lines: s.lines + s.plan.lines });
-/* The month to try: a price and a number of pairs. The price is the real one. The pairs are only a trial until they are ordered. */
+/* The price and the pairs to try. They are only a trial until the button is pressed. The pairs follow the demand at the price, unless they have been set by hand. */
 const nice = n => { const k = 10 ** Math.floor(Math.log10(Math.max(10, n))); return [1, 1.5, 2, 3, 4, 5, 6, 8, 10].map(y => y * k).find(y => y >= n); };
-const tryTop = m => nice(Math.max(E.drop(s) === 'all' ? 60 : E.flow(asPlanned()) * 1.25, m ? m.q(s.plan.price)[1] * 1.6 : 0, s.plan.make, 40)), tryStep = top => Math.max(1, nice(top / 100) >= 50 ? 50 : top > 1000 ? 10 : top > 300 ? 5 : 1);
-const tried = () => { const top = sheet.top, usual = s.plan.make || Math.round(last()?.want || 0) || Math.round(top / 3); return Math.min(top, ui.pairs ?? usual); };
+const tryTop = m => nice(Math.max(E.drop(s) === 'all' ? 60 : E.flow(asPlanned()) * 1.25, m ? m.q(m.lo)[1] : 0, s.plan.make, 40)), tryStep = top => Math.max(1, nice(top / 100) >= 50 ? 50 : top > 1000 ? 10 : top > 300 ? 5 : 1);
+const tryPrice = () => ui.tp ?? s.plan.price, atPrice = (p, f) => { const home = s; s = { ...s, plan: { ...s.plan, price: p } }; try { return f(); } finally { s = home; } };
+const inside = (m, p) => m && p >= m.lo * 0.98 && p <= m.hi * 1.02;
+const tried = (m, p) => ui.pairs ?? (inside(m, p) ? G.pairsAt(m, p) : s.plan.make || Math.round(last()?.want || 0) || Math.round(sheet.top / 3));
 const span = ([a, b], f = kr) => (a === b ? f(a) : `${minus(fmt(a))} to ${f(b).replace(/^-/, '\u2212')}`);
 function priceTool() {
-  const v = asPlanned(), m = G.market(v), others = rivalsOn().map(y => [M.about(y).name, M.shelf(y)]).sort((a, b) => a[1] - b[1]), top = tryTop(m), step = tryStep(top); ui.pairs = ui.pairs === undefined ? undefined : Math.min(top, ui.pairs);
-  const usual = Math.min(top, ui.pairs ?? (s.plan.make || Math.round(last()?.want || 0) || Math.round(top / 3)));
-  open(`${toolTop('price')}<section class="pan try"><div class="tr"><span>Price</span><b id="tl-v"></b></div>${range('price', C.price.min, E.topPrice(s), C.price.step, s.plan.price, C.price.min + ' kr', fmt(E.topPrice(s)) + ' kr')}<div class="tr"><span>Pairs a month</span><b id="tl-q"></b></div>${range('try', 0, top, step, usual, '0', fmt(top))}</section>
-    <section class="pan" id="tl-s"></section>
-    <h3>The month</h3><section class="pan list" id="tl-m"></section><div id="tl-b"></div>
-    <h3>One more pair</h3><section class="pan list" id="tl-o"></section><p class="mut sm" id="tl-w" style="padding-inline:16px"></p>
-    ${m ? `<h3>Marginal revenue and marginal cost</h3><section class="pan"><p class="mut sm" id="tl-t"></p><div class="chart" id="tl-c"></div></section><p class="mut sm" id="tl-a" style="padding-inline:16px"></p>` : ''}
-    <section class="pan list">${fold('A pair sold online', '<div id="tl-p"></div>', 'What is taken from the price')}${others.length ? fold('Prices in the shops', others.map(x => `<div class="row"><span class="t">${x[0]}</span><span class="a">${kr(x[1])}</span></div>`).join(''), `${kr(others[0][1])} to ${kr(others.at(-1)[1])}`) : ''}${m ? fold('How it is counted', `<div class="row"><span class="t mut sm">${m.from === 'report' ? `Demand comes from the ${C.demand.kinds[m.x.kind].name.toLowerCase()} in ${E.dated(m.x.m)}.` : 'Demand comes from your own price changes and the last months, so it is a rough estimate.'} Marginal revenue is less than the price, because the price has to come down for everyone to sell one more pair. ${m.shops > 0.02 ? 'What shops pay is counted in. ' : ''}Marginal cost takes a step up where you need larger premises, more people or another line. The truth can be anywhere in the ranges, and sometimes outside.</span></div>`) : ''}</section>`); sheet.tool = true; sheet.top = top; sheet.m = m;
-  paintTool();
+  const m = G.market(asPlanned()), others = rivalsOn().map(y => [M.about(y).name, M.shelf(y)]).sort((a, b) => a[1] - b[1]), top = tryTop(m), view = ui.chart || 'profit', trying = `<div class="fdp try"><div class="tr"><span>Price</span><b id="tl-v"></b></div>${range('tryp', C.price.min, E.topPrice(s), C.price.step, tryPrice(), C.price.min + ' kr', fmt(E.topPrice(s)) + ' kr')}<div class="tr"><span>Pairs a month</span><b id="tl-q"></b></div>${range('try', 0, top, tryStep(top), 0, '0', fmt(top))}</div><div id="tl-m"></div>`;
+  open(`${toolTop('price')}${m ? `<section class="pan">${seg('chart', [['profit', 'Profit'], ['margin', 'MR and MC']], view, 'Chart')}<div class="read" id="tl-r"></div><div class="chart pickc" id="tl-c"></div></section><p class="mut sm" id="tl-a" style="padding-inline:16px"></p>`
+    : `<section class="pan"><h2>The chart needs the demand</h2><p class="mut" style="margin:4px 0 14px">It shows the profit at every price, when you know how many would buy. A demand report tells you.</p><button class="pri" data-a="tool" data-id="demand">Find out the demand</button></section>`}
+    <div id="tl-b"></div>
+    <section class="pan list">${m ? fold('Set it by hand', trying, 'Any price with any number of pairs') : `<div class="fd by">${trying}</div>`}${fold('One more pair', '<div id="tl-o"></div>', 'What it brings in and what it costs')}${fold('A pair sold online', '<div id="tl-s" class="fdp"></div><div id="tl-p"></div>', 'What is taken from the price')}${others.length ? fold('Prices in the shops', others.map(x => `<div class="row"><span class="t">${x[0]}</span><span class="a">${kr(x[1])}</span></div>`).join(''), `${kr(others[0][1])} to ${kr(others.at(-1)[1])}`) : ''}${m ? fold('How it is counted', `<div class="row"><span class="t mut sm">${m.from === 'report' ? `Demand comes from the ${C.demand.kinds[m.x.kind].name.toLowerCase()} in ${E.dated(m.x.m)}.` : 'Demand comes from your own price changes and the last months, so it is a rough estimate.'} The profit is before tax, in a month when everybody who orders gets a pair. Marginal revenue is less than the price, because the price has to come down for everyone to sell one more pair. ${m.shops > 0.02 ? 'What shops pay is counted in. ' : ''}Marginal cost takes a step up where you need larger premises, more people or another line. The truth can be anywhere in the ranges, and sometimes outside.</span></div>`) : ''}</section>`); sheet.tool = true; sheet.top = top;
+  drawTool(); paintTool();
+}
+/* The chart is drawn once, and then only its marker moves. */
+function drawTool() {
+  const el = $('tl-c'); if (!el) return; const v = asPlanned(), m = G.market(v), steps = G.steps(v, m), meet = G.meet(v, m), show = helped() !== 'real', off = E.shelfPrice(s) / s.plan.price, fixed = pairNow().fixed, p = tryPrice();
+  const pick = n => { ui.tp = n; delete ui.pairs; paintTool(); };
+  if ((ui.chart || 'profit') === 'profit') {
+    const from = m.lo / off, to = Math.min(E.topPrice(s), m.hi / off); sheet.move = profits(el, { of: n => G.band(v, n * off, fixed, m, steps), from, to, at: inside(m, p * off) ? Math.min(to, Math.max(from, p)) : null, area: show ? meet.price.map(n => n / off) : null, step: C.price.step, unit: n => kr(Math.round(n)), label: `Estimated profit a month at each price, from ${kr(Math.round(from))} to ${kr(Math.round(to))}.${show ? ` It is likely to be highest between ${kr(meet.price[0])} and ${kr(meet.price[1])}.` : ''} Use the arrow keys to change the price.`, onPick: pick });
+  } else {
+    const price = (n, j) => { const [a, b] = [m.lo, m.hi].map(p => m.q(p)[j]), k = Math.log(a / b) / (m.hi - m.lo); return m.lo + Math.log(a / Math.max(0.2, n)) / k; }, k = [0, 1].map(j => Math.log(m.q(m.lo)[j] / m.q(m.hi)[j]) / (m.hi - m.lo)), pay = G.net(m, 1);
+    const demand = n => [price(n, 0), price(n, 1)].sort((a, b) => a - b), revenue = n => { const l = [0, 1].flatMap(j => [k[j], m.fall[j]].map(b => pay * (price(n, j) - 1 / b))); return [Math.min(...l), Math.max(...l)]; }, to = nice(m.q(m.lo)[1]);
+    const move = margins(el, { demand, revenue, steps, to, top: m.hi * 1.12, area: show ? meet.pairs : null, you: { q: tried(m, p * off), p: p * off }, unit: n => `${fmt(n)}${NB}pairs`, label: `Demand, marginal revenue and marginal cost by the number of pairs.${show ? ` They meet somewhere between ${fmt(meet.pairs[0])} and ${fmt(meet.pairs[1])} pairs.` : ''} Use the arrow keys to change the pairs.`, onPick: n => pick(Math.round(G.priceAt(m, n) / off / C.price.step) * C.price.step) }); sheet.move = (p, q, x) => move(q, x);
+  }
+  slot('tl-a', `${show ? (ui.chart === 'margin' ? 'The profit is highest where MR meets MC, somewhere in the shaded area. ' : 'The profit is likely to be highest somewhere in the shaded area. ') : ''}${helped() === 'learn' ? `By the estimate that is ${span(meet.price)} and ${pairsIn(meet.pairs)} pairs. Try a level in there for some months, and then a little more or less, and compare. ` : ''}The band is an estimate, and the result can end up outside it.`);
 }
 function paintTool() {
-  if (!sheet?.tool || !$('tl-s')) return; const x = pairNow(), v = asPlanned(), m = G.market(v), q = tried(), line = (t, n, sub = '', c = '') => wline(t, n, sub, c), steps = G.steps(v, m), z = G.month(v, x.price, q, x.fixed, m), o = G.one(v, x.price, q, m), help = helped();
-  dlg.querySelectorAll('input[data-k=price],input[data-k=try]').forEach(e => { if (e.dataset.k === 'price') e.value = s.plan.price; e.style.setProperty('--p', (e.value - e.min) / (e.max - e.min) * 100 + '%'); });
-  slot('tl-v', kr(s.plan.price)); slot('tl-q', fmt(q));
+  if (!sheet?.tool || !$('tl-m')) return; const p = tryPrice(); atPrice(p, () => paintTried(p)); const all = E.drop(s) === 'all', by = s.plan.follow && E.has(s, 'production'), m = G.market(asPlanned()), q = atPrice(p, () => tried(m, E.shelfPrice(s))), room = E.capacity(s), n = Math.min(room, Math.max(0, q - s.units)), auto = all || by;
+  const same = p === s.plan.price && (auto || n === s.plan.make), word = `${fmt(n)} ${n === 1 ? 'pair' : 'pairs'}`, verb = buys() ? 'order' : 'make';
+  const notes = [usualText(s, p), all ? 'The supplier sends each pair, so there is nothing to order' : by ? 'Your production manager decides the number of pairs' : s.units ? `You have ${fmt(s.units)} pairs in stock` : '', !auto && q - s.units > room ? buys() ? `There is only room for ${fmt(room)} more now` : `You can only make ${fmt(room)} now` : ''].filter(Boolean).map(t => t + '.').join(' ');
+  slot('tl-b', `<button class="${m ? 'pri' : 'sec'}" data-a="trybuy" data-id="${p}" data-v="${auto ? '' : n}" ${same ? 'disabled' : ''}>${same ? 'This is what you have chosen' : auto ? `Use ${kr(p)}` : p === s.plan.price ? `${verb[0].toUpperCase()}${verb.slice(1)} ${n ? word : 'nothing'}` : `Use ${kr(p)} and ${verb} ${n ? word : 'nothing'}`}</button>${notes ? `<p class="mut sm" style="padding:0 16px">${notes}</p>` : ''}`);
+}
+/* Everything below the chart, with s as it would be at the price that is tried. */
+function paintTried(p) {
+  const x = pairNow(), v = asPlanned(), m = G.market(v), q = tried(m, x.price), line = (t, n, sub = '', c = '') => wline(t, n, sub, c), steps = G.steps(v, m), z = G.month(v, x.price, q, x.fixed, m), o = G.one(v, x.price, q, m), help = helped();
+  dlg.querySelectorAll('input[data-k=tryp],input[data-k=try]').forEach(e => { e.value = e.dataset.k === 'try' ? q : p; e.style.setProperty('--p', (e.value - e.min) / (e.max - e.min) * 100 + '%'); });
+  slot('tl-v', kr(p)); slot('tl-q', fmt(q));
+  if (m) { const on = inside(m, x.price), b = on && G.band(v, x.price, x.fixed, m, steps).map(n => G.round2(n)), tr = (t, n) => `<div class="tr"><span>${t}</span><b>${n}</b></div>`, mc = G.cost(steps, q).mc, mr = G.revenue(m, x.price).map(n => Math.max(0, G.round2(n)));
+    slot('tl-r', `${tr('Price', kr(p))}${tr('Pairs a month', on ? pairsIn(m.q(x.price).map((n, i) => G.round2(n, i ? Math.ceil : Math.floor))) : '\u2013')}${ui.chart === 'margin' ? tr('MR and MC', on ? `${mr[1] ? `${fmt(mr[0])}\u2013${fmt(mr[1])}` : 0} and ${kr(mc)}` : '\u2013') : tr('Profit a month', on ? span(b) : 'Not in your report')}`); sheet.move?.(on ? Math.min(E.topPrice(s), p) : null, q, x.price); }
   const a = [['Left a pair', num('tl-a1', x.left, 'kr')], ['Margin', num('tl-b1', x.price ? x.left / x.price * 100 : 0, 'pct')], ['Break-even', x.even === null ? '\u2013' : num('tl-e', x.even)]];
   if (!$('tl-s').firstChild) slot('tl-s', strip(a)); else { const b = $('tl-s').querySelectorAll('.est b'); a.forEach((y, i) => { b[i].innerHTML = y[1]; }); roll($('tl-s')); }
   const more = G.beyond(steps, q), all = q * (x.goods + x.ship) + x.fixed + more, some = (l, t) => l[1] > 0 ? `${pairsIn(l)} ${t}` : '';
-  slot('tl-m', `${z ? line('People would order', pairsIn(z.want), some(z.over, 'left in stock') || some(z.lack, 'turned away')) : m ? line('People would order', '\u2013', `You know about ${kr(Math.ceil(m.lo / 10) * 10)} to ${kr(Math.floor(m.hi / 10) * 10)}`) : row({ a: 'tool', id: 'demand', t: 'Find out the demand', sub: 'How many would buy at this price?' })}${line(q ? `What ${fmt(q)} pairs cost` : 'Cost', kr(Math.round(all / 100) * 100), q ? `${kr(Math.round(all / q))} a pair on average${more ? '. Takes more room or people' : ''}` : 'Fixed costs')}${z ? line('Profit', (z.profit[0] === z.profit[1] ? 'About ' : '') + span(z.profit), 'Before tax', 'sum') : ''}`);
-  const can = E.drop(s) === 'all' ? 0 : Math.min(q, E.capacity(s)); slot('tl-b', ui.pairs !== undefined && can > 0 && can !== s.plan.make ? `<button class="sec" data-a="trybuy" data-id="${can}">${buys() ? 'Order' : 'Make'} ${fmt(can)} pairs in ${E.monthName(s.month)}</button>` : '');
-  slot('tl-o', `${o.gain ? line('Brings in', span(o.gain), { all: 'Somebody is waiting for it', some: 'Less if the price must drop', none: 'If the price drops for all' }[o.wait]) : ''}${line('Costs', kr(o.cost), o.why)}${o.gain ? line('Left', span(o.left), '', 'sum') : ''}`);
-  slot('tl-w', !o.gain ? 'What it brings in depends on the demand.' : help === 'real' ? 'What it brings in is an estimate.' : { more: o.wait === 'all' ? 'One more pair leaves money, so more pairs at this price would add to the profit.' : 'One more pair leaves money even if the price has to come down a little.', less: 'One more pair costs more than it brings in. Fewer pairs, or a higher price, would leave more.', near: 'It can go either way. You are in the area where one more pair stops paying.' }[o.say]);
+  slot('tl-m', `${z ? line('People would order', pairsIn(z.want), some(z.over, 'left in stock') || some(z.lack, 'turned away')) : m ? line('People would order', '\u2013', `You know about ${kr(Math.ceil(m.lo / 10) * 10)} to ${kr(Math.floor(m.hi / 10) * 10)}`) : ''}${line(q ? `What ${fmt(q)} pairs cost` : 'Cost', kr(Math.round(all / 100) * 100), q ? `${kr(Math.round(all / q))} a pair on average${more ? '. Takes more room or people' : ''}` : 'Fixed costs')}${z ? line('Profit', (z.profit[0] === z.profit[1] ? 'About ' : '') + span(z.profit), 'Before tax', 'sum') : ''}`);
+  const word = !o.gain ? 'What it brings in depends on the demand.' : help === 'real' ? 'What it brings in is an estimate.' : { more: o.wait === 'all' ? 'One more pair leaves money, so more pairs at this price would add to the profit.' : 'One more pair leaves money even if the price has to come down a little.', less: 'One more pair costs more than it brings in. Fewer pairs, or a higher price, would leave more.', near: 'It can go either way. You are in the area where one more pair stops paying.' }[o.say];
+  slot('tl-o', `${o.gain ? line('Brings in', span(o.gain), { all: 'Somebody is waiting for it', some: 'Less if the price must drop', none: 'If the price drops for all' }[o.wait]) : ''}${line('Costs', kr(o.cost), o.why)}${o.gain ? line('Left', span(o.left), '', 'sum') : ''}<div class="row"><span class="t mut sm">${word}</span></div>`);
   slot('tl-p', `${line('You get', kr(x.price), s.plan.promo === 'none' ? '' : 'With the promotion')}${line(buys() ? 'The supplier' : 'Material', '\u2212' + kr(x.goods))}${x.wages ? line('Production staff', '\u2212' + kr(x.wages), s.plan.make ? `Wages divided by ${fmt(s.plan.make)} pairs` : 'With everyone busy') : ''}${line('Delivery', '\u2212' + kr(x.ship))}${line('Left', kr(x.left), '', 'sum')}${s.plan.place === 'home' ? '' : line('Left on a pair to shops', kr(x.shopAdds - x.wages), `Shops pay ${kr(x.shop)}`)}`);
-  if (m && $('tl-c')) drawMargins(m, steps, q, G.meet(v, m), help);
-}
-function drawMargins(m, steps, q, meet, help) {
-  const at = p => m.q(p), price = (n, j) => { const [a, b] = [m.lo, m.hi].map(p => at(p)[j]), k = Math.log(a / b) / (m.hi - m.lo); return m.lo + Math.log(a / Math.max(0.2, n)) / k; }, k = [0, 1].map(j => Math.log(at(m.lo)[j] / at(m.hi)[j]) / (m.hi - m.lo)), pay = G.net(m, 1);
-  const demand = n => [price(n, 0), price(n, 1)].sort((a, b) => a - b), revenue = n => { const l = [pay * (price(n, 0) - 1 / k[0]), pay * (price(n, 1) - 1 / k[1]), pay * (price(n, 0) - 1 / m.fall[0]), pay * (price(n, 1) - 1 / m.fall[1])]; return [Math.min(...l), Math.max(...l)]; };
-  const to = sheet.top, top = Math.max(m.hi * 1.12, s.plan.price * 1.05), show = help !== 'real', two = (l, u = '') => `${fmt(Math.max(0, G.round2(l[0])))} to ${fmt(Math.max(0, G.round2(l[1])))}${u}`;
-  margins($('tl-c'), { demand, revenue, steps, to, top, area: show ? meet.pairs : null, you: { q, p: Math.min(top, E.shelfPrice(s)) }, unit: n => `${fmt(n)}${NB}pairs`, label: `Demand, marginal revenue and marginal cost by the number of pairs.${show ? ` They meet somewhere between ${fmt(meet.pairs[0])} and ${fmt(meet.pairs[1])} pairs.` : ''}`,
-    onPick: n => { const p = Math.max(1, Math.round(n ?? q)), r = revenue(p); slot('tl-t', `${n === null ? 'You, ' : ''}${fmt(p)} pairs: MR ${r[1] <= 0 ? 'nothing' : two(r)}, MC ${kr(G.cost(steps, p).mc)}`); } });
-  slot('tl-a', !show ? 'The bands are estimates. The dot is your price and your pairs.' : `They meet somewhere in the shaded area. That is where the profit is largest. ${help === 'learn' ? `By the estimate it is ${pairsIn(meet.pairs)} pairs, at a price of ${span(meet.price)}. Try a level in there for some months, and then a little more or less, and compare the profit.` : 'The dot is you.'}`);
 }
 const elasticList = () => { const el = Eco.elasticities(s).reverse(); return el.length ? `<section class="pan list">${el.slice(0, 4).map(x => term(`${kr(x.from)} to ${kr(x.to)}`, x.state === 'unclear' ? '\u2013' : x.e.toFixed(1), `${elasticText(x)} ${ELASTIC[x.state](x)}${adsMoved(x)}`, '', `${E.monthName(x.m)}, ${{ elastic: 'elastic', inelastic: 'inelastic', unit: 'unit elastic', unclear: 'unclear' }[x.state]}`)).join('')}</section><section class="pan list">${fold('How it is measured', '<div class="row"><span class="t mut sm">Your own price changes, up to three months before against three months after. Season, the age of the model, reputation, ads and the number of shops are taken out. What competitors do is not, so it is an estimate.</span></div>')}</section>` : `<section class="pan"><p class="mut">How much orders change when the price does. It is measured from your own price changes, so it shows here after the first one.</p></section>`; };
 function buyersSheet() {
@@ -1418,7 +1429,7 @@ function paintEdit() {
 }
 /* Draws an open sheet again where it was, so what you just pressed stays in view. */
 const stay = f => { const y = dlg.scrollTop; changed(); draw(); f(); dlg.scrollTop = y; };
-const changed = () => { E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s); if (E.has(s, 'production')) $('mk-f')?.setAttribute('aria-checked', !!s.plan.follow); slot('mk-f-n', pairsNote()); save(); paintEdit(); paintTool(); paintAreas(); paintAds(); paintCrew(); };
+const changed = () => { delete ui.tp; E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s); if (E.has(s, 'production')) $('mk-f')?.setAttribute('aria-checked', !!s.plan.follow); slot('mk-f-n', pairsNote()); save(); paintEdit(); paintTool(); paintAreas(); paintAds(); paintCrew(); };
 
 // The fair comparison in a business with seasons: the same month a year before
 const lastYear = (x, of) => { const y = s.history.find(z => z.m === x.m - 12); if (!y || !of(y)) return ''; const d = Math.round((of(x) / of(y) - 1) * 100); return `. Same month last year ${fmt(of(y))}${d ? `, ${d > 0 ? 'up' : 'down'} ${Math.abs(d)}%` : ''}`; };
@@ -1514,7 +1525,7 @@ async function closeMonth() {
   busy = $('view').inert = true; const b = $('close'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   for (const id of ui.areas) Voice.hear(s, id);
   Ord.settle(s); Mail.answer(s); const before = s;
-  s = E.step(s); Ord.rein(s); save(); ui.at = null;
+  s = E.step(s); Ord.rein(s); save(); ui.at = null; delete ui.pairs; delete ui.tp;
   b.firstChild.innerHTML = `<span style="display:flex;gap:8px;align-items:center">${ck()}<span>${E.monthName(before.month)} closed</span></span>`;
   requestAnimationFrame(() => requestAnimationFrame(() => b.querySelector('.ck')?.classList.add('on')));
   await new Promise(r => setTimeout(r, calm ? 100 : 720));
@@ -1795,7 +1806,7 @@ const A = {
   budgetyes: () => { Prop.answer(s, 'yes', notesNow()); decided('follow'); }, budgetown: () => { Prop.answer(s, 'own', notesNow()); decided('set'); }, budgetkeep: () => { Prop.answer(s, 'no'); s.asked = null; save(); shut(); draw(); },
   markets: () => marketsSheet(), country: id => countrySheet(id), farmarket: id => { ui.land = id; ui.page = 'market'; tab = 'strategy'; shut(); draw(true); toTop(); },
   study: (kind, id) => { Rs.toggle(s, kind, id); stay(() => (kind === 'tear' ? A.rival(id) : edit('research'))); },
-  trybuy: n => { s.plan.follow = false; s.plan.make = +n; changed(); }, tool: k => toolSheet(k), account: () => accountSheet(), worth: () => worthSheet(), inbox: () => { inboxSheet(); }, mail: id => { mailSheet(id); mailSeen(); }, mailgo: (id, i) => { const y = Mail.find(s, id)?.l[+i]; if (!y) return; shut(); A[y[1]](y[2], y[3]); },
+  trybuy: (p, n) => { s.plan.price = +p; if (n !== '') { s.plan.follow = false; s.plan.make = +n; } changed(); }, tool: k => { if (!dlg.open) { delete ui.tp; delete ui.pairs; } toolSheet(k); }, account: () => accountSheet(), worth: () => worthSheet(), inbox: () => { inboxSheet(); }, mail: id => { mailSheet(id); mailSeen(); }, mailgo: (id, i) => { const y = Mail.find(s, id)?.l[+i]; if (!y) return; shut(); A[y[1]](y[2], y[3]); },
   demand: i => { ui.dm = i === '' ? Dm.reports(s).length - 1 : +i; ui.dmq = ui.dmp = null; demandSheet(); }, dmkind: k => { ui.dmkind = k; again(demandSheet); }, dmprice: p => { ui.dmp = +p; again(demandSheet); },
   dmorder: () => { Dm.order(s, ui.dmkind); ui.dm = Dm.reports(s).length - 1; ui.dmq = ui.dmp = null; changed(); draw(); demandSheet(); },
   companies: () => companiesSheet(), deal: id => dealSheet(id), buyco: id => { s.plan.buy = s.plan.buy === id ? null : id; stay(() => dealSheet(id)); },
@@ -1810,6 +1821,7 @@ const A = {
     else if (id === 'w-sales' || id === 'w-money') { w[id.slice(2)] = v; w.own[id.slice(2)] = true; paintPrice(); }
     else if (id === 'annual') { ui.annual = v; turn(id, () => { if (sheet?.annual) A.annual(sheet.annual); }); }
     else if (id === 'dmview' || id === 'dmq') { ui[id] = v; turn(id, () => { if (sheet?.demand) demandSheet(); }); }
+    else if (id === 'chart') { ui.chart = v; setTimeout(() => { if (sheet?.tool) { drawTool(); paintTool(); } }, 0); }
     else if (id === 'tool') turn(id, () => toolSheet(v));
     else if (id === 'mspan') turn(id, () => { if (sheet?.meet) meetingSheet(v); });
     else if (id === 'h-promo') { s.plan.promo = v; changed(); }
@@ -1866,6 +1878,7 @@ document.addEventListener('click', e => { const el = e.target.closest('[data-a]'
 document.addEventListener('input', e => {
   const k = e.target.dataset.k;
   if (k === 'try') { ui.pairs = +e.target.value; paintTool(); }
+  else if (k === 'tryp') { ui.tp = +e.target.value; paintTool(); }
   else if (k) { const v = +e.target.value; if (k === 'make') s.plan.follow = false; s.plan[k] = k === 'loan' ? v - s.b.loan : v; changed(); }
   if (e.target.dataset.far) { const mk = Mk.get(s, e.target.dataset.id); mk[e.target.dataset.far] = +e.target.value; changed(); paintFar(); }
   if (e.target.dataset.ad) { s.plan.ads[e.target.dataset.ad] = +e.target.value; changed(); }

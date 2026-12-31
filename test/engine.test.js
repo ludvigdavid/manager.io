@@ -847,3 +847,12 @@ test('a demand report tells the whole market apart from the player\'s own demand
   }
   assert(inside / n > 0.7, `${inside} of ${n}`);
 });
+
+test('the profit band peaks where marginal revenue meets marginal cost, and the pairs follow the price', () => {
+  let n = 0, ok = 0; for (const kind of ['quick', 'survey', 'test']) for (const place of ['home', 'factory']) for (let i = 1; i <= 6; i++) {
+    const s = newGame({ seed: i * 13, level: 'normal', name: 'z' + i, setup: { place } }); Dm.order(s, kind); const m = Mg.market(s), b = Mg.meet(s, m), f = Mg.fixed(s), l = Mg.steps(s, m), best = [0, 1].map(j => { let k = [0, -Infinity]; for (let p = m.lo; p <= m.hi; p += 10) { const v = Mg.band(s, p, f, m, l); assert(v[0] <= v[1]); if (v[j] > k[1]) k = [p, v[j]]; } return k[0]; });
+    n++; if (best.every(p => p >= b.price[0] - 30 && p <= b.price[1] + 30)) ok++;
+    let before = Infinity; for (let p = m.lo; p <= m.hi; p += 50) { const q = Mg.pairsAt(m, p); assert(q <= before); before = q; if (q > 20) assert(Math.abs(Mg.priceAt(m, q) - p) < 25, `${p} ${Mg.priceAt(m, q)}`); }
+  }
+  assert(ok / n > 0.9, `${ok} of ${n}`);
+});

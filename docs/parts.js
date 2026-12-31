@@ -66,10 +66,24 @@ export function margins(el, { demand, revenue, steps, to, top, area, you, unit, 
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${area ? `<rect x="${f(x(area[0]))}" y="10" width="${f(Math.max(3, x(area[1]) - x(area[0])))}" height="${base - 10}" rx="6" fill="var(--fill)"/>` : ''}<path d="M0 ${base}H${X}" stroke="var(--line)"/>${band(revenue, 'mute', 0.2)}${band(demand, 'accent', 0.16)}<path d="${mc}" fill="none" stroke="var(--warn)" stroke-width="2.5" stroke-linejoin="round"/>
     ${ends.map(e => `<text x="${X + 6}" y="${f(e[1])}" ${e[2] === 'accent' ? 'class="on"' : ''}>${e[0]}</text>`).join('')}<path class="cross" stroke="var(--mute)" stroke-opacity=".5"/><circle class="here" r="6" cx="${f(x(you.q))}" cy="${f(y(you.p))}" fill="var(--ink)" stroke="var(--panel)" stroke-width="2.5"/><text x="0" y="${H - 4}">0</text><text x="${X}" y="${H - 4}" text-anchor="end">${unit(to)}</text></svg>`;
   el.tabIndex = 0; el.setAttribute('role', 'img'); el.setAttribute('aria-label', label); let cur = you.q;
-  const mark = q => { cur = q ?? you.q; el.querySelector('.cross').setAttribute('d', `M${f(x(cur))} 10V${base}`); onPick(q); }, go = q => mark(Math.max(to / n, Math.min(to, q)));
-  el.onpointerdown = el.onpointermove = e => go((e.clientX - el.getBoundingClientRect().left) / X * to); el.onpointerleave = el.onpointercancel = el.onblur = () => mark(null);
-  el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); go(cur + d * to / 24); } };
-  mark(null);
+  const move = (q, v) => { cur = q; const d = el.querySelector('.here'); el.querySelector('.cross').setAttribute('d', `M${f(x(q))} 10V${base}`); d.setAttribute('cx', f(x(q))); d.setAttribute('cy', f(y(v))); };
+  drag(el, px => onPick(Math.max(to / n, Math.min(to, px / X * to))), d => onPick(Math.max(to / n, Math.min(to, cur + d * to / 24)))); move(you.q, you.p); return move;
+}
+/** Dragging in a chart that chooses something: it follows the finger and stays where it was left. A mouse has to be pressed. */
+function drag(el, pick, step) {
+  const at = e => pick(e.clientX - el.getBoundingClientRect().left); el.onpointerleave = el.onpointercancel = el.onblur = null;
+  el.onpointerdown = at; el.onpointermove = e => { if (e.buttons) at(e); }; el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); step(d); } };
+}
+/** Profit against price, as a band, since demand is only an estimate. of(price) gives [lowest, highest]. area: the prices where it is likely to be best, or null when that isn't pointed out. at: null when the price is outside. Returns a function that moves the marker. */
+export function profits(el, { of, from, to, at, area, step, unit, label, onPick }) {
+  const W = el.clientWidth || 320, H = 230, base = H - 22, right = 44, X = W - right, n = 60, ps = [...Array(n + 1)].map((_, i) => from + (to - from) * i / n), vs = ps.map(of), most = Math.max(...vs.map(v => v[1]), 1), least = Math.max(Math.min(0, ...vs.map(v => v[0])), -most * 1.2), room = (most - least) * 0.08, f = v => v.toFixed(1);
+  const x = p => (p - from) / (to - from) * X, y = v => 10 + (1 - (Math.max(least - room, v) - least + room) / (most - least + room * 2)) * (base - 10), edge = j => vs.map((v, i) => `${f(x(ps[i]))} ${f(y(v[j]))}`), rough = (most - least) / 3, mag = 10 ** Math.floor(Math.log10(rough)), tick = [1, 2, 5, 10].map(k => k * mag).find(k => k >= rough), ticks = []; for (let v = Math.ceil(least / tick) * tick; v <= most; v += tick) ticks.push(v);
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${area ? `<rect x="${f(x(Math.max(from, area[0])))}" y="10" width="${f(Math.max(3, x(Math.min(to, area[1])) - x(Math.max(from, area[0]))))}" height="${base - 10}" rx="6" fill="var(--fill)"/>` : ''}${ticks.map(v => `<path d="M0 ${f(y(v))}H${X}" stroke="var(--${v ? 'line' : 'mute'})"/><text x="${X + 6}" y="${f(y(v) + 4)}">${short(v)}</text>`).join('')}
+    <path d="M${edge(0).join('L')}L${edge(1).reverse().join('L')}Z" fill="var(--accent)" fill-opacity=".2"/>${[0, 1].map(j => `<path d="M${edge(j).join('L')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>`).join('')}
+    <g class="now"><path class="cross" stroke="var(--mute)"/><path class="here" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/></g><text x="0" y="${H - 4}">${unit(from)}</text><text x="${X}" y="${H - 4}" text-anchor="end">${unit(to)}</text></svg>`;
+  el.tabIndex = 0; el.setAttribute('role', 'img'); el.setAttribute('aria-label', label); let cur = at ?? (from + to) / 2; const fit = p => Math.min(Math.floor(to / step) * step, Math.max(Math.ceil(from / step) * step, Math.round(p / step) * step));
+  const move = p => { const g = el.querySelector('.now'); g.style.display = p === null ? 'none' : ''; if (p === null) return; cur = p; const [a, b] = of(p); el.querySelector('.cross').setAttribute('d', `M${f(x(p))} 10V${base}`); el.querySelector('.here').setAttribute('d', `M${f(x(p))} ${f(y(a))}V${f(y(b))}`); };
+  drag(el, px => onPick(fit(from + px / X * (to - from))), d => onPick(fit(cur + d * step))); move(at); return move;
 }
 /** The cost picture: average cost against price, with the volumes that matter as numbered points, what is earned at the volume under the finger as a shaded box, and how far it is down to break-even.
     lines: [{ name, v, c, dash }] flat ones. dots: [{ n, q, v }]. room is where the capacity ends. Returns a function that moves the reading to a volume. */
