@@ -6,6 +6,7 @@ import * as P from './people.js';
 import * as Voice from './voices.js';
 import * as I from './insights.js';
 import * as Coach from './coach.js';
+import * as Mk from './markets.js';
 
 const KEEP = 40, KEPT = 80, SAID = 3, kr = n => E.fmt(n) + '\u00a0kr';
 const FROM = {
@@ -28,6 +29,7 @@ function written(s, extra) {
     add('account', FROM.bank, 'Your business account is open', [`There is ${kr(s.b.cash)} in it${s.b.loan ? `, and a loan of ${kr(s.b.loan)}` : ''}.`, `The account can go ${kr(E.overdraft(s))} below zero. If it is past that when a month closes, you get one month to put it right. The second time the company is over.`], [['See the account', 'account', '']]);
   } else {
     add('books', FROM.books, `The reports for ${name(h.m)} are ready`, [`Sales were ${kr(h.pl.revenue)} and the net ${h.pl.net < 0 ? 'loss' : 'profit'} ${kr(Math.abs(h.pl.net))}.`, `The account ended at ${kr(h.b.cash)}.`], [['Open the reports', 'toreports', '']]);
+    { const x = Mk.all(h); if (x.missed > Math.max(5, x.want * 0.25)) add('empty', FROM.books, h.sold ? `The shoes ran out in ${name(h.m)}` : `There was nothing to sell in ${name(h.m)}`, [`Customers ordered ${E.fmt(x.want)} pairs, and ${E.fmt(x.missed)} of them couldn\u2019t be delivered.`, h.late && h.made ? `The ${E.fmt(h.made)} pairs you ordered from abroad can be sold from ${name(h.m + 1)}.` : ''].filter(Boolean), [['Look at the stock', 'detail', 'stock']]); }
     if (Coach.help(s) === 'learn') { const l = I.findings(s, 1).slice(0, 3); if (l.length) add('learn', FROM.advisor, `What the numbers say about ${name(h.m)}`, l.map(x => `${x.title}. ${x.text}`), l.map(x => [x.title, 'finding', x.id, '1'])); }
     const team = C.managers.filter(x => E.has(s, x.id)); if (team.length) { const who = team.find(x => x.id === 'ceo') || team[0]; add('meet', boss(s, who.id), `Shall we go through ${name(h.m)}?`, team.length > 1 && who.id !== 'ceo' ? 'We can meet when it suits you. Everyone has something to say about their own area.' : 'I can meet when it suits you.', [['Hold the meeting', 'meeting', '1']]); }
     for (const v of Voice.news(s).filter(v => !['meeting'].includes(v.link[0])).slice(0, SAID).reverse()) add(`v-${v.id}`, v.who === 'advisor' ? FROM.advisor : boss(s, v.who), v.title, v.text, [['Look at it', v.link[0], v.link[1]]], { v: v.id, lv: v.level });

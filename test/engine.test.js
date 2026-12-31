@@ -889,3 +889,7 @@ test('an order that was cut because the storage was full goes back up when there
   const most = structuredClone(s); most.units = top - 40; En.atMost(most); En.cleanPlan(most); assert.equal(most.plan.make, 40); assert.equal(clean(x => { x.units = 0; }, most).plan.make, top);
   let g = structuredClone(s), cut = 0, up = 0; g.plan.make = 90; for (let i = 0; i < 14 && !g.over; i++) { g.b.cash += 0; g.plan.ads = i > 5 ? { social: 20000 } : {}; g.plan.price = i > 5 ? 700 : 1400; g = step(g); if (g.plan.make < 90) { cut++; assert.equal(g.plan.wish, 90); } else if (cut) up++; assert(g.plan.make <= En.space(g)); } assert(cut && up, `${cut} ${up}`);
 });
+test('shoes from abroad come a month later, and the bookkeeper says so when there was nothing to sell', () => {
+  let s = newGame({ seed: 5, level: 'normal', setup: { place: 'home' } }); s.plan.place = 'store'; s.plan.make = 0; s = step(s); s.plan.supplier = 'direct'; s.plan.make = 400; s.plan.ads = { social: 30000 }; En.cleanPlan(s); s = step(s);
+  const h = s.history.at(-1); assert.equal(h.sold, 0); assert(h.missed > 100); assert.equal(h.late, 1); assert.equal(s.units, 400); s.mail = []; delete s.mailed; Mail.collect(s); const x = s.mail.find(y => y.id.endsWith('-empty')); assert.match(x.s, /nothing to sell in February/); assert.match(x.b[1], /400 pairs you ordered from abroad can be sold from March/); assert(step(s).history.at(-1).sold > 0);
+});
