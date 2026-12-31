@@ -900,3 +900,6 @@ test('own production can be topped up with bought pairs, also while the lines an
     const [a, b] = En.split(s, n); if (fill) assert.equal(bill, a * En.materialCost(s) + b * En.fillPrice(s)); s = step(s); const h = s.history.at(-1); assert.equal(h.made, n); assert.equal(h.bought || 0, n - own); assert(balances(s.b)); if (fill === 'agent') assert(h.sold > 0 && s.b.payables >= bill && pay >= 0); if (fill === 'direct') assert(h.late && s.units >= n - own);
   }
 });
+test('raising the loan pays out the difference and nothing else', () => {
+  let s = newGame({ seed: 4, level: 'normal' }); for (const want of [100000, 250000, 180000, 300000, 0]) { const had = s.b.loan; s.plan.make = 300; s.plan.loan = want - had; En.cleanPlan(s); const d = s.plan.loan; s = step(s); assert.equal(s.history.at(-1).cf.loan, d); assert.equal(s.b.loan, had + d); assert.equal(s.plan.loan, 0); }
+});
