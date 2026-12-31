@@ -63,7 +63,7 @@ export function agenda(s, n = 1) {
 /** Where two managers want different things. Both sides are told, and nobody says who is right. */
 export function differ(s) {
   if (!s.history.length) return [];
-  const say = voices(s), by = id => say.find(v => v.id === id || v.id.startsWith(id + '-')), out = [], h = s.history[s.history.length - 1];
+  const say = voices(s, false), by = id => say.find(v => v.id === id || v.id.startsWith(id + '-')), out = [], h = s.history[s.history.length - 1];
   const add = (id, title, a, b, links) => out.push({ id, title, sides: [a, b].map(([who, text]) => ({ who, name: E.role(s, who).name, icon: E.role(s, who).icon, text })), links });
   const poor = ['over', 'due', 'cash', 'limit', 'cycle'].map(k => by('cfo-' + k)).find(Boolean), bills = I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0);
   const save = E.has(s, 'cfo') && (poor || s.b.cash < bills * 3) ? `${poor ? poor.title : 'The buffer is thin'}. The account covers ${(Math.max(0, s.b.cash) / Math.max(1, bills)).toFixed(1)} months of fixed costs, so I would rather wait.` : null;

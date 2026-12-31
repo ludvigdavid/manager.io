@@ -8,6 +8,7 @@ import * as Bon from './bonus.js';
 import * as Ads from './ads.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
+import * as Coach from './coach.js';
 import * as Setup from './setup.js';
 import * as K from './customers.js';
 import * as M from './rivals.js';
@@ -60,7 +61,7 @@ export function newGame({ name = C.defaultName, owner = '', level = 'normal', se
   const b = { cash: L.cash, receivables: 0, inventory: 0, equipment, goodwill: 0, payables: 0, taxDebt: 0, bonusDebt: 0, loan, retained: 0 };
   b.capital = b.cash + b.equipment - b.loan;
   const s = {
-    v: SAVE_VERSION, name, level, seed, month: 0, over: false, finished: false,
+    v: SAVE_VERSION, name, level, help: Coach.byLevel(level), seed, month: 0, over: false, finished: false,
     b, units: 0, lines: 1, lineAssets: [{ left: equipment, monthly: C.line.cost / C.line.life }],
     place: 'factory', workers: 2, reps: 1, managers: {}, scale: 0.85, retailers: 8, awareness: 42, brand: 52, fresh: 1, model: 0,
     due: [], // customer invoices: { in: months left, amount }
@@ -212,7 +213,7 @@ export const followed = s => {
 const taken = s => !s.accepted || !s.offer ? 0 : s.offer.id === 'bulk' ? s.offer.units : s.offer.id === 'surplus' ? -s.offer.units : 0;
 /** What the owner takes out to live on. */
 export const ownerCost = s => s.month < C.owner.after ? 0 : Pay.cost(s, C.owner.wage);
-export const managerCost = (s, on = s.managers) => C.managers.reduce((a, x) => a + (on?.[x.id] ? role(s, x.id).wage : 0), 0);
+export const managerCost = (s, on = s.managers) => C.managers.reduce((a, x) => a + (on?.[x.id] && !s.coach?.[x.id] ? role(s, x.id).wage : 0), 0);
 export const equity = s => s.b.capital + s.b.retained;
 export const labour = s => buys(s) ? 0 : r(Pay.worker(s) / output(s));
 /** What a pair costs before staff time: the material, or the supplier's price for a finished pair. */

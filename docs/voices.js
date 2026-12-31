@@ -19,6 +19,8 @@ import { why as ranOut } from './planning.js';
 import * as Mk from './markets.js';
 import * as De from './deals.js';
 import * as W from './watch.js';
+import * as Coach from './coach.js';
+import * as Hire from './hiring.js';
 import * as Life from './model.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pairs = n => `${E.fmt(n)} pairs`, name = m => E.monthName(m);
@@ -88,15 +90,19 @@ const SAY = {
   },
 };
 /** Everything the employed managers could say now, the most important first in each area. */
-export function voices(s) {
-  if (!s.history.length || s.over) return [];
+export function voices(real, help = true) {
+  if (!real.history.length || real.over) return []; const s = help ? Coach.coached(real) : real;
   const out = [], AREA = { cfo: 'money', production: 'production', sales: 'sales', marketing: 'marketing', ceo: 'management' };
   for (const x of C.managers) { const t = E.has(s, x.id) && P.get(s, x.id)?.turned; if (t && s.month - t.m <= 1) out.push({ who: x.id, area: AREA[x.id], id: `${x.id}-style-${t.m}`, level: 0.32, title: `${P.get(s, x.id).name} has become more ${t.to === 'balanced' ? (t.from === 'bold' ? 'careful' : 'daring') : t.to}`, text: `${t.why}. ${P.STYLES[t.to][x.id]}`, link: ['boss', x.id] }); }
   for (const x of C.managers) if (E.has(s, x.id)) SAY[x.id]?.(s, (area, id, level, title, text, link) => out.push({ who: x.id, area, id: `${x.id}-${id}`, level: r(level * 100) / 100, title, text, link }));
   // Room for the orders is said by whoever knows most about it, and a large shortage is brought up again every other month
   const g = Adv.growth(s); if (g) out.push({ who: g.who, area: 'production', id: `${g.who}-grow-${g.kind}`, level: r(g.level * 100) / 100, title: g.title, text: `${g.brief || g.why}${Adv.reined(s, g)}`, link: ['detail', 'grow'], ...(g.large ? { rest: 1 } : {}) });
-  return out.sort((a, b) => b.level - a.level);
+  const x = Hire.asks(real); if (x) out.push({ who: x.who, area: 'management', id: `${x.who}-hire-${x.id}`, level: x.can ? 0.5 : 0.35, title: x.title, text: x.text, link: ['boss', x.id] });
+  // What only the advisor says points at something that can be opened without the manager, and what belongs to an employed CFO is left out
+  const list = !s.coach ? out : out.map(v => (s.coach[v.who] ? { ...v, who: 'advisor', link: OPENS[v.link[1]] || v.link } : v)).filter(v => v.who !== 'advisor' || !['meeting', 'proposal'].includes(v.link[0]) && v.link[1] !== 'cash');
+  return list.sort((a, b) => b.level - a.level);
 }
+const OPENS = { adtips: ['edit', 'channels'], capital: ['edit', 'loan'], assets: ['edit', 'lines'] };
 /** What is new: not said before, or clearly worse than when it was. heard keeps what you have read, and stays silent for half a year. */
 const fresh = (s, x) => { const h = s.heard?.[x.id]; return !h || x.level > h.level * 1.5 + 0.05 || s.month - h.m > (x.rest ?? 6); };
 export const news = (s, area) => voices(s).filter(x => (!area || x.area === area) && fresh(s, x));

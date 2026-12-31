@@ -12,7 +12,7 @@ test('books balance and cash explains itself in every month, for every way of pl
   assert.equal(PL.reduce((a,k)=>a+h.pl[k],0),h.pl.net);assert(h.units>=0);if(h.units===0)assert.equal(h.b.inventory,0);
   assert(h.b.receivables>=0&&h.b.equipment>=0&&h.b.loan>=0)}}});
 test('step leaves the old state alone and repeats with the same seed',()=>{const s=newGame({seed:3}),c=JSON.stringify(s);const a=step(s),b=step(s);assert.equal(JSON.stringify(s),c);assert.deepEqual(a,b);forecast(s);assert.equal(JSON.stringify(s),c)});
-import * as Sf from '../docs/staff.js';import * as De from '../docs/deals.js';import * as B from '../docs/budget.js';import * as En from '../docs/engine.js';import {readFileSync} from 'node:fs';
+import * as Hire from '../docs/hiring.js';import * as Coach from '../docs/coach.js';import * as Sf from '../docs/staff.js';import * as De from '../docs/deals.js';import * as B from '../docs/budget.js';import * as En from '../docs/engine.js';import {readFileSync} from 'node:fs';
 const keys=Object.keys(B.LINES);
 test('levels add up to net profit, and budget lines cover every account',()=>{
  assert.deepEqual(keys.flatMap(k=>B.LINES[k].of).concat('tax').sort(),[...PL].sort());
@@ -271,7 +271,7 @@ test('the manager who sets the pairs counts on the season, not only on last mont
   assert(En.expected(x) > x.history.at(-1).want * 1.05); x.history.at(-1).m = 11; assert(En.expected(x, 12) < x.history.at(-1).want * 0.8);
 });
 test('managers speak up about new things once, and only when they are employed', () => {
-  let s = newGame({ seed: 9, level: 'easy' }); s.b.cash += 1e6; s.b.capital += 1e6; for (let i = 0; i < 4; i++) { s.plan.make = 100; s = step(s); }
+  let s = newGame({ seed: 9, level: 'easy' }); s.help = 'normal'; s.b.cash += 1e6; s.b.capital += 1e6; for (let i = 0; i < 4; i++) { s.plan.make = 100; s = step(s); }
   assert.equal(Voice.voices(s).length, 0); s.managers = { production: true, sales: true, marketing: true, cfo: true };
   const all = Voice.voices(s); assert(all.some(x => /^production-(out|grow)/.test(x.id)), all.map(x => x.id).join()); for (const x of all) assert(x.title && x.text && x.link.length === 2 && !/NaN|undefined/.test(JSON.stringify(x)));
   const at = all.find(x => x.id.startsWith('production-')).area; assert(Voice.news(s, at).length); Voice.hear(s, at); Voice.hear(s, at); assert.equal(Voice.news(s, at).length, 0); assert(Voice.shown(s, at).length); s.month++; assert.equal(Voice.shown(s, at).length, 0);
@@ -720,4 +720,20 @@ test('the supplier can send online orders straight to the customers: no stock, a
   assert.equal(sum(none, h => h.direct || 0), 0); assert(sum(rest, h => h.sold) > sum(none, h => h.sold) && sum(rest, h => h.direct || 0) > 0); assert(sum(all, h => h.sold) > 0 && all.b.inventory === 0 && all.b.payables === 0); assert.equal(all.wait, 1); assert(all.history.at(-1).parts.find(x => x[0] === 'Delivery time')[1] < 0);
   for (const h of all.history) { assert.equal(h.direct, h.online); assert.equal(h.missed, 0); }
   const own = newGame({ seed: 6, setup: { place: 'factory' } }); own.plan.drop = 'all'; assert.equal(En.drop(own), 'none');
+});
+
+test('three modes: an advisor in Learning, managers in Normal, and in the real world only those you hire, who can be wrong', () => {
+  assert.deepEqual(['easy', 'normal', 'hard'].map(level => newGame({ level }).help), ['learn', 'normal', 'real']);
+  let s = newGame({ seed: 9, level: 'easy', setup: { place: 'home' } }); assert.equal(Coach.help({ ...s, help: undefined }), 'normal'); let said = 0;
+  for (let i = 0; i < 30 && !s.over; i++) { s.plan.make = 60; s.plan.ads = { own: 1, social: 20000 }; if (i === 8) s.plan.place = 'store'; s = step(s); const v = Voice.voices(s), was = JSON.stringify(s); said += v.length;
+    for (const x of v) { assert.equal(x.who, 'advisor'); assert(!/NaN|undefined|Infinity/.test(x.title + x.text), x.text); assert(!['meeting', 'proposal'].includes(x.link[0])); }
+    const c = Coach.coached(s); for (const f of [En.materialCost, En.managerCost, En.output, En.adPower]) assert.equal(f(c), f(s)); assert.equal(JSON.stringify(s), was); assert.equal(Voice.voices({ ...s, help: 'normal' }).length, 0); assert.equal(Hire.alone({ ...s, help: 'real' }), null); }
+  assert(said > 10);
+  const g = new Set(); for (let m = 0; m < 24; m++) g.add(Coach.guess({ help: 'real', id: 'a', month: m, people: { list: { sales: { k: 1, name: 'x' } } } }, 'sales')); assert(g.size === 8 && Math.min(...g) < 0.95 && Math.max(...g) > 1.05 && Math.min(...g) > 0.6); assert.equal(Coach.guess(s, 'sales'), 1);
+});
+test('managers ask for another manager only when the wage is earned, and a small company is told to wait', () => {
+  let s = newGame({ seed: 5, level: 'normal', setup: { place: 'home' } }); s.b.cash += 6e6; s.b.capital += 6e6; s.plan.place = 'depot'; s = step(s); s.plan.managers = { marketing: true }; s.plan.ads = { social: 120000, creators: 120000 }; const seen = new Set();
+  for (let i = 0; i < 20; i++) { s.plan.make = Math.min(En.capacity(s), 900); s.plan.reps = 4; s = step(s); const x = Hire.asks(s); if (!x) continue; seen.add(x.id); assert(x.net > 0 || x.soft); assert.equal(x.who, 'marketing'); assert(!/NaN|undefined/.test(x.text)); assert(Voice.voices(s).some(v => v.id === `marketing-hire-${x.id}`)); }
+  assert(seen.has('production'), [...seen].join());
+  let t = newGame({ seed: 5, level: 'easy', setup: { place: 'home' } }); t.plan.place = 'store'; for (let i = 0; i < 8; i++) { t.plan.make = 60; t = step(t); } for (const id of ['sales', 'marketing', 'ceo']) assert(/wait/.test(Hire.view(t, id).text)); assert.equal(Hire.asks({ ...t, help: 'normal' }), null);
 });

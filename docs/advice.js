@@ -1,4 +1,5 @@
 // What a manager says about an offer. Each one only speaks about what they know, and only from the terms and closed months: nothing looks ahead. Pure functions.
+import { guess } from './coach.js';
 import * as P from './people.js';
 import * as Pay from './pay.js';
 import * as St from './staff.js';
@@ -27,6 +28,8 @@ function usual(s) {
   const c = Eco.costs(s); return { income: mean(l, h => h.cf.fromCustomers / Y.season(h.m)) * Y.season(s.month), want, now: want * at, missed: mean(l, h => Mk.all(h).missed), left: c.unit ?? s.plan.price - E.materialCost(s) };
 }
 
+/** Ordinary orders as the manager sees them. In the real world they misjudge a little. */
+const believes = (s, id) => { const u = usual(s), g = guess(s, id); return u && g !== 1 ? { ...u, want: u.want * g, now: u.now * g } : u; };
 /** The one answer to "can we pay for it": what is left at the end of the month with the usual sales, after the bills, the price and three months of the new costs. Used by everyone who asks. */
 export const afford = (s, once = 0, month = 0) => { const u = usual(s); return u ? after(s, u, once + 3 * month) : r(s.b.cash - E.due(s) - goods(s, s.plan.make) - bills(s) - once - 3 * month); };
 /** How orders have moved over half a year, season left out: the part of it a manager counts on for the coming year. */
@@ -103,7 +106,7 @@ const JUDGE = {
 /** The advice on the offer that is open now, or null when the manager who knows about it isn't employed. */
 export function advise(s) {
   const o = s.offer, who = o && ABOUT[o.id]; if (!who || !E.has(s, who)) return null;
-  const u = usual(s); if (!u) return null;
+  const u = believes(s, who); if (!u) return null;
   return { who, name: E.role(s, who).name, ...JUDGE[o.id]({ ...s, accepted: false }, o, u) };
 }
 
@@ -124,7 +127,7 @@ export function direct(s) {
 }
 /** Which supplier would leave the most in an ordinary month, counted on price, room and smallest order? Better workmanship is the owner's choice, since nobody can put a figure on it. */
 export function source(s) {
-  const u = usual(s), last = s.history[s.history.length - 1], mine = E.supplier(s); if (!u || s.history.length < 3 || !E.buys(s) || s.plan.place !== s.place || s.model || s.plan.supplier !== mine.id) return null;
+  const u = believes(s, 'production'), last = s.history[s.history.length - 1], mine = E.supplier(s); if (!u || s.history.length < 3 || !E.buys(s) || s.plan.place !== s.place || s.model || s.plan.supplier !== mine.id) return null;
   const q = E.quality({ ...s, plan: { ...s.plan, supplier: C.suppliers[0].id } }), now = E.materialCost(s), bold = P.style(s, 'production');
   const at = x => { const t = { ...s, plan: { ...s.plan, supplier: x.id } }, cost = E.pairPrice(t, q), most = E.flow(t), sells = Math.min(u.want, most * (x.lead ? 0.85 : 1)); return { x, cost, most, sells, fits: !x.min || u.want >= x.min * 1.05 && most >= x.min }; };
   const here = at(mine), left = u.left + now - here.cost, list = C.suppliers.filter(x => x !== mine && !x.target && !mine.target).map(x => {
@@ -143,7 +146,7 @@ const running = t => t.workers * Pay.worker(t) + (E.buys(t) ? 0 : t.lines * (C.l
 /** Every larger step from t: people for the lines there are, more lines with people, or a larger warehouse. */
 function steps(s, t, goal, most) {
   const now = running(t);
-  if (E.buys(t)) { const x = { ...t, place: 'depot' }, add = E.flow(x) - most; return add > 0 ? [{ key: 'place', to: 'depot', name: 'a larger warehouse', add, once: C.move.depot, month: r(running(x) - now) }] : []; }
+  if (E.buys(t)) { const to = t.place === 'home' ? 'store' : 'depot', x = { ...t, place: to }, add = E.flow(x) - most; return add > 0 ? [{ key: 'place', to, name: to === 'store' ? 'a small warehouse' : 'a larger warehouse', add, once: C.move[to], month: r(running(x) - now) }] : []; }
   const out = [], one = E.output(s);
   for (let l = t.lines; l <= Math.min(E.MOST_LINES, s.lines + 10); l++) {
     const room = Math.min(l * C.line.capacity, l * C.line.seats * one), w = Math.max(t.workers, Math.min(l * C.line.seats, Math.ceil(Math.min(Math.max(goal, most + 1), room) / one))), add = Math.min(room, w * one) - most; if (add <= 0) continue;
@@ -157,7 +160,7 @@ function steps(s, t, goal, most) {
 export function growth(s, limit = Infinity) {
   const h = s.history[s.history.length - 1], p = s.plan; if (!h || s.over || E.drop(s) === 'all' || s.place === 'home' && p.place === 'home' && !E.has(s, 'production')) return null;
   const who = SPEAKS.find(id => E.has(s, id)); if (!who) return null;
-  const lead = who === 'production', bold = P.style(s, 'production'), u = usual(s), l = s.history.slice(-3), got = Mk.all(h);
+  const lead = who === 'production', bold = P.style(s, 'production'), u = believes(s, who), l = s.history.slice(-3), got = Mk.all(h);
   // Large orders count when they have come more than once
   const big = s.history.slice(-12).filter(x => x.bulk > 0), extra = big.length > 1 ? big.reduce((a, x) => a + x.bulk, 0) / Math.min(12, s.history.length) : 0, want = u.want + extra, goal = want * (1 + trend(s));
   const t = { ...s, place: p.place, lines: s.lines + p.lines, workers: p.workers }, room = x => E.flow(x), most = room(t), before = room(s), ordered = most > before * 1.01, changed = h.can !== undefined && before > h.can * 1.05 && h.can >= h.made * 0.97 && h.made >= h.can * 0.97;
@@ -171,7 +174,7 @@ export function growth(s, limit = Infinity) {
     if (p.follow) return null; // the reason is kept with the month, and the safety stock is the answer
     const short = Math.min(got.missed, h.can - h.made), lost = r(Math.max(0, short * u.left) / 1000) * 1000;
     return { ...base, kind: 'few', next: null, gain: lost, level: 0.4 + Math.min(0.6, got.missed / got.want), title: `We ${E.buys(s) ? 'ordered' : 'made'} too few pairs`, links: ['make', 'managers'].slice(0, lead ? 1 : 2), cfo: null,
-      why: `${pairs(got.missed)} were ordered in ${E.monthName(h.m)} and not delivered. It wasn\u2019t the room that stopped us: we ${E.buys(s) ? 'bought' : 'made'} ${E.fmt(h.made)}, and there was room for ${E.fmt(h.can)}. The ones we could have delivered would have contributed about ${kr(lost)}.${lead ? ' I can set the number from the orders if you let me.' : ''}`,
+      why: `${pairs(got.missed)} were ordered in ${E.monthName(h.m)} and not delivered. It wasn\u2019t the room that stopped us: we ${E.buys(s) ? 'bought' : 'made'} ${E.fmt(h.made)}, and there was room for ${E.fmt(h.can)}. The ones we could have delivered would have contributed about ${kr(lost)}.${lead ? '${s.coach?.production ? '' : ' I can set the number from the orders if you let me.'}' : ''}`,
       figures: [['Orders missed', pairs(got.missed)], [E.buys(s) ? 'Pairs ordered from the supplier' : 'Pairs made', pairs(h.made)], ['Room for', pairs(h.can)], ['Contribution per pair', kr(u.left)], ['Lost contribution', kr(lost), true]] };
   }
   const make = buys && t.place !== 'home' && p.place === s.place && want > 200 && (s.history.length >= 6 || goal > C.places.find(x => x.id === 'depot').room) ? own(s, { ...u, want }, goal, cap) : null, pays = make && make.gain > 0 ? Math.ceil(make.once / (make.gain + make.lines * C.line.cost / C.line.life)) : null;

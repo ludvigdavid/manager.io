@@ -20,7 +20,7 @@ export const levelOf = p => LEVELS.find(x => x.k === p.k) || LEVELS[1];
 /** How much a manager gets out of the job: their experience, and a few months to get going. */
 const own = (s, id) => { const p = get(s, id); return p ? p.k * (p.start === null ? 1 : [0.6, 0.8][s.month - p.start] ?? 1) : 1; };
 /** With a CEO to lead them, the others get more out of theirs. */
-export const skill = (s, id) => own(s, id) * (1 + drive(s, id)) * (id !== 'ceo' && s?.managers?.ceo ? 1 + C.managers.find(x => x.id === 'ceo').lead * own(s, 'ceo') : 1);
+export const skill = (s, id) => s?.coach?.[id] ? 0 : own(s, id) * (1 + drive(s, id)) * (id !== 'ceo' && s?.managers?.ceo ? 1 + C.managers.find(x => x.id === 'ceo').lead * own(s, 'ceo') : 1);
 export const start = seed => ({ seed: seed | 0, list: {}, round: {}, picks: {}, rein: {} });
 /** For a game saved before managers were people: those employed are balanced and know the job. */
 export function fromBefore(s) { const p = start(s.seed); for (const x of C.managers) if (s.managers?.[x.id]) p.list[x.id] = { ...candidates({ people: p }, x.id)[1], k: 1, w: 1, t: 0, born: 0, start: null, log: [], rest: {} }; return p; }

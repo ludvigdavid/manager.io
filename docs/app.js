@@ -33,11 +33,13 @@ import { TERMS } from './terms.js';
 import * as U from './update.js';
 import * as W from './watch.js';
 import * as T from './theory.js';
+import * as Coach from './coach.js';
+import * as Hire from './hiring.js';
 import * as Guide from './guide.js';
 import * as Further from './further.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.52.0';
+export const VERSION = '0.53.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -92,9 +94,10 @@ const drawHero = () => { const H = HERO[ui.hero], d = s.history.slice(-12).map(h
 /* What the closed months show. The reasoning is in insights.js, and nothing here looks ahead. */
 const findingRows = (n, max, months = 1) => I.findings(s, months).slice(0, max).map(x => `<button class="row" data-a="finding" data-id="${x.id}" data-v="${months}"><span class="t"><b class="fb">${x.title}</b><small>${x.text}</small></span>${ic('go', 'go')}</button>`).join('');
 function insightView() {
+  if (!last() && helped() === 'real') return '';
   if (!last()) return `<h3>Before you start</h3><section class="pan list">${row({ a: 'goarea', id: 'production', t: buys() ? 'Order your first shoes' : 'Make your first shoes', sub: E.drop(s) === 'all' ? 'The supplier sends them straight to the customers' : s.plan.make ? `${fmt(s.plan.make)} pairs in ${E.monthName(s.month)}` : `The shelves are empty. Decide how many pairs to ${buys() ? 'order' : 'make'}` })}${s.estimate ? row({ a: 'gobudget', t: 'Your first budget', sub: `${fmt(B.expected(s, 0))} pairs in January, ${fmt(s.estimate.online + s.estimate.shops)} in an average month` }) : row({ a: 'even', t: 'Break-even and price', sub: 'What a pair has to cost to cover everything and leave what you require' })}</section>`;
-  const m = E.monthName(last().m), held = s.met === s.month;
-  return `<h3>After ${m}</h3><section class="pan list icons">${staffed().length ? row({ a: 'meeting', id: 1, icon: 'people', t: held ? `The ${m} meeting` : 'Call the monthly meeting', sub: held ? 'Go through it again' : chef() ? 'Your CEO sums it up' : `With your ${listed(staffed().map(inText))}` }) : ''}${row({ a: 'toreports', icon: 'doc', t: `The reports for ${m}`, sub: 'Income statement, balance sheet and cash flow' })}${staffed().length || s.over ? '' : row({ a: 'edit', id: 'managers', icon: 'person', t: count(s.plan.managers) ? 'Your first manager starts next month' : 'You have no managers', sub: count(s.plan.managers) ? 'Then you can call a meeting after each month' : 'You read the reports and draw the conclusions yourself' })}</section>`;
+  const m = E.monthName(last().m), held = s.met === s.month, lost = Hire.alone(s);
+  return `<h3>After ${m}</h3><section class="pan list icons">${staffed().length ? row({ a: 'meeting', id: 1, icon: 'people', t: held ? `The ${m} meeting` : 'Call the monthly meeting', sub: held ? 'Go through it again' : chef() ? 'Your CEO sums it up' : `With your ${listed(staffed().map(inText))}` }) : ''}${row({ a: 'toreports', icon: 'doc', t: `The reports for ${m}`, sub: 'Income statement, balance sheet and cash flow' })}${staffed().length || s.over ? '' : row({ a: 'edit', id: 'managers', icon: 'person', t: count(s.plan.managers) ? 'Your first manager starts next month' : 'You have no managers', sub: count(s.plan.managers) ? 'Then you can call a meeting after each month' : 'You read the reports and draw the conclusions yourself' })}${lost ? row({ a: 'alone', icon: 'person', t: 'What nobody looked after', sub: `About ${kr(Math.round(lost.sum / 1000) * 1000)} a month over the last three months` }) : ''}</section>${helped() === 'learn' && I.findings(s, 1).length ? `<h3>What the numbers say</h3><section class="pan list">${findingRows(s, 3)}</section>` : ''}`;
 }
 /* The monthly meeting: a point for each manager who is employed. n is how many closed months it covers. */
 const staffed = () => C.managers.filter(x => E.has(s, x.id)).map(x => E.role(s, x.id).name);
@@ -169,7 +172,9 @@ function findingSheet(id, months) {
     <h3>Decisions behind it</h3>${links(x.links)}${meet ? `<button class="sec" data-a="meeting" data-id="${meet}">Back to the meeting</button>` : ''}`);
 }
 /* A manager's view of the offer on Home, with the sums behind it. Without the right manager you work it out yourself. */
-const offerAdvice = () => { const x = Adv.advise(s); return x ? `<button class="row adv" data-a="advice"><span class="tile">${ic(E.role(s, x.who).icon)}</span><span class="t"><b class="fb">Your ${x.name === 'CFO' ? 'CFO' : x.name.toLowerCase()} recommends: ${x.yes ? 'Yes' : 'No'}</b><small>${x.why}</small></span>${ic('go', 'go')}</button>` : ''; };
+/* Who says it: an employed manager, or the advisor in Learning. */
+const by = id => (id === 'advisor' || Coach.coached(s).coach?.[id] ? { name: 'Advisor', icon: 'info' } : E.role(s, id)), helped = () => Coach.help(s);
+const offerAdvice = () => { const x = Adv.advise(Coach.coached(s)); return x ? `<button class="row adv" data-a="advice"><span class="tile">${ic(by(x.who).icon)}</span><span class="t"><b class="fb">Your ${by(x.who).name === 'CFO' ? 'CFO' : by(x.who).name.toLowerCase()} recommends: ${x.yes ? 'Yes' : 'No'}</b><small>${x.why}</small></span>${ic('go', 'go')}</button>` : ''; };
 /* What the lines that are for sale bring in, against what they are worth in the books. */
 const saleText = () => { const x = E.sale(s); return `You are selling ${x.n > 1 ? `${x.n} lines` : 'one line'} for ${kr(x.price)}. The book value is ${kr(x.book)}, so the ${x.gain < 0 ? 'loss' : 'gain'} is ${kr(Math.abs(x.gain))}`; };
 /* The CFO's list of what money that isn't needed could do, the best first. */
@@ -196,7 +201,7 @@ function assetsSheet() {
 }
 /* When the limit is reached: what the next step would cost and leave, from closed months, and whether the money is there. */
 function growSheet() {
-  const g = Adv.growth(s), boss = g && E.role(s, g.who).name; if (!g) return open(`${title('Capacity')}<section class="pan"><p>There is room for the orders you have.</p></section><button class="pri" data-a="shut">Done</button>`);
+  const g = Adv.growth(Coach.coached(s)), boss = g && by(g.who).name; if (!g) return open(`${title('Capacity')}<section class="pan"><p>There is room for the orders you have.</p></section><button class="pri" data-a="shut">Done</button>`);
   open(`${title(g.title)}<section class="pan"><p class="mut sm">${boss}</p><p style="margin-top:4px">${g.why}</p></section>
     ${g.figures.length ? `<h3>The figures</h3><section class="pan list">${g.figures.map(f => fig(f[0], f[1], '', '', f[2] ? 'sum' : '')).join('')}</section>` : ''}
     ${g.cfo ? `<section class="pan"><p class="mut sm">CFO</p><p style="margin-top:4px">${g.cfo}</p></section>` : ''}${g.kind === 'grow' ? `<button class="pri" data-a="growdo">${g.next.key === 'workers' ? 'Hire them' : g.next.key === 'place' ? 'Make the move' : 'Order this step'}</button>` : ''}
@@ -212,9 +217,15 @@ function economySheet() {
     ${say('The economy goes up and down over some years, but never on schedule. These figures are for months that have passed.')}<h3>Decisions</h3>${links(['make', 'price', 'terms', 'loan'])}`);
   chart($('ec-c'), { type: 'line', data: h.map(x => ({ x: mlabel(x.m + 120), y: x.mood })), label: 'Household confidence', axis: v => Math.round(v), onPick: i => { const x = h[i ?? h.length - 1]; slot('ec-n', x.mood); slot('ec-t', `Household confidence, ${E.monthName(x.m + 120)}`); } });
 }
+/* Before the first manager: what went lost that somebody could have looked after. It says nothing about whether a wage would be worth it. */
+function aloneSheet() {
+  const x = Hire.alone(s); if (!x) return; const who = { production: buys() ? 'Purchasing' : 'Production', sales: 'Sales', marketing: 'Marketing' };
+  open(`${title('What nobody looked after')}<section class="pan list">${x.parts.map(p => fig(p[0], kr(p[1]), who[p[2]])).join('')}${fig('In all, a month', kr(x.sum), '', '', 'sum')}</section>
+    ${say('An average of the last three closed months, as far as it can be counted. What a manager costs is under Managers.')}<h3>Decisions</h3>${links(['managers', 'make', 'channels'])}`);
+}
 function adviceSheet() {
-  const x = Adv.advise(s), o = E.offerInfo(s); if (!x) return;
-  open(`${title(o.title)}<section class="pan"><p class="mut sm">${x.name}</p><p class="val" style="text-align:left">${x.yes ? 'Yes' : 'No'}</p><p style="margin-top:4px">${x.why}</p>${x.todo ? `<p style="margin-top:8px">${x.todo}</p>` : ''}</section>
+  const x = Adv.advise(Coach.coached(s)), o = E.offerInfo(s); if (!x) return;
+  open(`${title(o.title)}<section class="pan"><p class="mut sm">${by(x.who).name}</p><p class="val" style="text-align:left">${x.yes ? 'Yes' : 'No'}</p><p style="margin-top:4px">${x.why}</p>${x.todo ? `<p style="margin-top:8px">${x.todo}</p>` : ''}</section>
     <h3>The offer</h3><section class="pan"><p>${o.body}</p></section>
     <h3>The sums behind it</h3><section class="pan list">${x.figures.map(f => fig(f[0], f[1], '', '', f[2] ? 'sum' : '')).join('')}</section>
     ${say('Usual orders are the average of the last three closed months, with today\u2019s prices. Your manager can\u2019t know how the coming months go, and you decide.')}<button class="pri" data-a="shut">Done</button>`);
@@ -358,8 +369,8 @@ const areasNow = () => ['production', 'stock', 'product', 'sales', 'abroad', 'ma
 function areaBar(id) {
   const x = AREAS[id], on = ui.areas.has(id), says = Voice.shown(s, id), dot = Voice.news(s, id).length > 0;
   const one = k => { const c = CTL[k], t = c.t(); return `<div class="ctl">${t ? `<div class="ch"><span class="t">${t}<small id="h-n-${k}">${c.n()}</small></span>${c.side ? c.side() : `<b id="h-v-${k}">${c.v()}</b>`}</div>` : ''}${c.c?.() || ''}</div>`; };
-  return `<section class="pan area${on ? ' on' : ''}" id="area-${id}"><button class="row" data-a="area" data-id="${id}" aria-expanded="${on}" aria-controls="ab-${id}"><span class="tile">${ic(x.icon)}${dot ? `<i class="ping" role="img" aria-label="New from your ${E.role(s, says[0].who).name}"></i>` : ''}</span><span class="t"><b>${x.name}</b><small id="h-s-${id}">${x.sub()}</small></span><span class="k" id="h-k-${id}">${x.v()}</span>${ic('go', 'go')}</button>
-    <div class="fold" id="ab-${id}" ${on ? '' : 'inert'}><div>${says.map(v => `<button class="row adv said" data-a="${v.link[0]}" data-id="${v.link[1]}"><span class="tile">${ic(E.role(s, v.who).icon)}</span><span class="t"><small>${E.role(s, v.who).name}</small><b class="fb">${v.title}</b><small>${v.text}</small></span>${ic('go', 'go')}</button>`).join('')}${x.ctl().map(one).join('')}${x.rows().map(r => !r[0] && !r[4] ? `<div class="row"><span class="t">${r[1]}${r[3] ? `<small>${r[3]}</small>` : ''}</span><span class="a">${r[2]}</span></div>` : `<button class="row" data-a="${r[4] || 'detail'}" data-id="${r[0]}"><span class="t">${r[1]}<small>${r[3]}</small></span><span class="v">${r[2]}</span>${ic('go', 'go')}</button>`).join('')}</div></div></section>`;
+  return `<section class="pan area${on ? ' on' : ''}" id="area-${id}"><button class="row" data-a="area" data-id="${id}" aria-expanded="${on}" aria-controls="ab-${id}"><span class="tile">${ic(x.icon)}${dot ? `<i class="ping" role="img" aria-label="New from your ${by(says[0].who).name}"></i>` : ''}</span><span class="t"><b>${x.name}</b><small id="h-s-${id}">${x.sub()}</small></span><span class="k" id="h-k-${id}">${x.v()}</span>${ic('go', 'go')}</button>
+    <div class="fold" id="ab-${id}" ${on ? '' : 'inert'}><div>${says.map(v => `<button class="row adv said" data-a="${v.link[0]}" data-id="${v.link[1]}"><span class="tile">${ic(by(v.who).icon)}</span><span class="t"><small>${by(v.who).name}</small><b class="fb">${v.title}</b><small>${v.text}</small></span>${ic('go', 'go')}</button>`).join('')}${x.ctl().map(one).join('')}${x.rows().map(r => !r[0] && !r[4] ? `<div class="row"><span class="t">${r[1]}${r[3] ? `<small>${r[3]}</small>` : ''}</span><span class="a">${r[2]}</span></div>` : `<button class="row" data-a="${r[4] || 'detail'}" data-id="${r[0]}"><span class="t">${r[1]}<small>${r[3]}</small></span><span class="v">${r[2]}</span>${ic('go', 'go')}</button>`).join('')}</div></div></section>`;
 }
 /** Paints figures and notes after a change, and leaves the controls alone so a slider can be dragged. */
 function paintAreas() {
@@ -830,7 +841,7 @@ function bossSheet(id) {
       ${free === undefined ? '' : `<section class="pan"><p class="mut sm">${reinText(id)}</p><p class="val" id="rn-v">${fmt(free)}<small>kr</small></p><input type="range" data-rein="${id}" aria-label="${reinText(id)}" min="${lo}" max="${Math.max(hi, free)}" step="${step}" value="${free}" style="--p:${(free - lo) / (Math.max(hi, free) - lo) * 100}%"><div class="ends"><span>${fmt(lo)}</span><span>${fmt(Math.max(hi, free))} kr</span></div></section>${say('They act when a new month begins. You see what they did and why on Home, and can take each decision back.' + (id === 'ceo' ? ' The managers answer to the CEO now, so their own limits don\u2019t count.' : ''))}`}${record(id)}` : ''}
     ${(y => y ? `<h3>Bonus this year</h3><section class="pan list">${bonusRow(y)}</section>` : '')(Bon.standing(s).find(y => y.id === id))}${here ? respons(BOSS[id].aims) : ''}
     ${locked ? `<section class="pan"><h2>Needs a small warehouse</h2><p class="mut" style="margin-top:4px">There is no place for staff at home. When you have chosen a warehouse, you can hire at once, and both start next month.</p></section>${linkRows([LINK.place()])}`
-    : here || next ? '' : `<h3>Three people have applied</h3>${applicants(id)}`}
+    : here || next ? '' : `${(v => (v ? `<section class="pan list"><div class="row"><span class="tile">${ic(by(v.who).icon)}</span><span class="t"><small>${by(v.who).name}</small><small>${v.text}</small></span></div></section>` : ''))(Hire.view(s, id))}<h3>Three people have applied</h3>${applicants(id)}`}
     ${here ? `<h3>Decisions</h3>${links(BOSS[id].links)}` : ''}${stays ? `<button class="sec bad" data-a="fire" data-id="${id}">Let ${esc(p?.name || 'them')} go</button>` : here && !next ? `<button class="sec" data-a="unfire" data-id="${id}">Keep ${esc(p?.name || 'them')} after all</button>` : ''}<button class="pri" data-a="shut">Done</button>`);
 }
 const applicants = id => `${P.candidates(s, id).map((c, i) => `${persona(id, c, E.wageOf(s, id, c))}<button class="row act" data-a="hire" data-id="${id}" data-v="${i}"><span class="t">Hire ${c.name}</span>${ic('go', 'go')}</button></section>`).join('')}${say('Nobody is right for every situation. A bold manager can win more, and lose more. How somebody works can also change with results, the economy and how they are treated.')}`;
@@ -914,7 +925,7 @@ function ownerSheet() {
 let touring = -1;
 const keepSet = () => store.set('manager-settings', set), place = () => (tab === 'home' ? (last() ? 'after' : 'home') : tab === 'money' ? ui.report : tab === 'strategy' ? ui.page : tab);
 function tip(id, after) {
-  if (!set.tips || touring >= 0 || !after || !s.begun || !$('welcome').hidden && !$('welcome').classList.contains('out')) return; const now = `${Keep.idOf(s)}-${s.month}`; if (!Guide.due(set.seen, id, now)) return;
+  if (!set.tips || helped() === 'real' || touring >= 0 || !after || !s.begun || !$('welcome').hidden && !$('welcome').classList.contains('out')) return; const now = `${Keep.idOf(s)}-${s.month}`; if (!Guide.due(set.seen, id, now)) return;
   if (!set.seen[id]) { set.seen[id] = now; keepSet(); }
   after.insertAdjacentHTML('afterend', `<aside class="tip" data-tip="${id}">${ic('info')}<p>${esc(Guide.TIPS[id](s))}</p><button data-a="tipok" data-id="${id}">Got it</button></aside>`);
 }
@@ -972,7 +983,7 @@ function countrySheet(id) {
   open(`${title(x.name)}
     ${mk.wait ? `<section class="pan"><h2>Opens in ${opensIn(mk)}</h2><p class="mut" style="margin-top:4px">The company and the shop are being prepared. You can set the price and the ads now, and there have to be shoes in stock when it opens.</p></section>` : ''}
     ${h ? `<section class="pan"><p class="mut sm" id="fa-t"></p><p class="val" id="fa-n" style="text-align:left"></p>${l.length > 1 ? '<div class="chart" id="fa-c"></div>' : ''}</section>` : ''}
-    ${said.length ? `<section class="pan list">${said.map(v => `<div class="row adv"><span class="tile">${ic(E.role(s, v.who).icon)}</span><span class="t"><small>${E.role(s, v.who).name}</small><b class="fb">${v.title}</b><small>${v.text}</small></span></div>`).join('')}</section>` : ''}
+    ${said.length ? `<section class="pan list">${said.map(v => `<div class="row adv"><span class="tile">${ic(by(v.who).icon)}</span><span class="t"><small>${by(v.who).name}</small><b class="fb">${v.title}</b><small>${v.text}</small></span></div>`).join('')}</section>` : ''}
     <h3>Decisions</h3><section class="pan ads"><div class="adr"><div class="ch"><span class="t">Price<small id="fa-pn"></small></span><b id="fa-pv"></b></div>${Mk.locked(s, mk) ? '' : range2('price', lo, hi, step, mk.price, Mk.money(id, lo), Mk.money(id, hi))}</div>
       <div class="adr"><div class="ch"><span class="t">Ad spend<small id="fa-an"></small></span><b id="fa-av"></b></div>${range2('ads', 0, Mk.mostAds(id), 5000, mk.ads, '0', kr(Mk.mostAds(id)))}</div></section>
     <section class="pan list" style="--in:54px"><button class="row" role="checkbox" aria-checked="${mk.agent}" data-a="agent" data-id="${id}">${ck()}<span class="t">Sell to shops through an agent<small>The agent finds shops and keeps ${p1(x.agent)} of what they buy. Shops pay ${Math.round(C.wholesaleShare * 100)}% of the price</small></span></button></section>
@@ -1382,13 +1393,14 @@ function ending() {
 }
 
 /* ---------- Settings and start ---------- */
+const helpNote = () => ({ learn: 'An advisor tells you what stands out and what you could do about it.', normal: 'The managers you hire give advice about their own area.', real: 'No advice or tips from the app. Those you hire can be wrong.' })[helped()] + ' The economy stays as it is.';
 function settings() {
   open(`${title('Settings')}
    <section class="pan list"><label class="row"><span>Company name</span><input type="text" id="name" maxlength="28" value="${esc(s.name)}" autocomplete="off"></label><label class="row"><span>Your name</span><input type="text" id="owner" maxlength="28" value="${esc(s.owner)}" placeholder="Owner" autocomplete="off"></label></section>
    <h3>Appearance</h3>${seg('theme', [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], set.theme, 'Appearance')}
-   <h3>Game</h3><section class="pan list"><div class="row"><span class="t">Difficulty</span><span class="v">${E.LEVELS[s.level].name}</span></div><div class="row"><span class="t">Three-year run</span><span class="v">${s.month < E.RUN_MONTHS ? `Month ${s.month + 1} of ${E.RUN_MONTHS}` : 'Done'}</span></div></section>
+   <h3>Game</h3><section class="pan list"><div class="row"><span class="t">Economy<small>Chosen when the company started</small></span><span class="v">${E.LEVELS[s.level].name}</span></div><div class="row"><span class="t">Three-year run</span><span class="v">${s.month < E.RUN_MONTHS ? `Month ${s.month + 1} of ${E.RUN_MONTHS}` : 'Done'}</span></div></section>
    <section class="pan list icons">${s.history.length ? row({ a: 'again', icon: 'again', t: 'Restart this company', sub: 'Same choices, from January in year 1' }) : ''}${row({ a: 'restart', icon: 'plus', t: 'Start a new company', sub: 'Go through the setup again' })}${Keep.earlier().length ? row({ a: 'earlier', icon: 'doc', t: 'Earlier companies', sub: 'Open one you have played before' }) : ''}${row({ a: 'hello', icon: 'home', t: 'Welcome screen' })}</section>
-   <h3>Help</h3><section class="pan list icons"><button class="row" role="switch" aria-checked="${set.tips}" data-a="tipson"><span class="tile">${ic('info')}</span><span class="t">Tips<small>A short explanation the first time you open something. Turn them off and on to see them again</small></span><span class="sw"></span></button>${row({ a: 'taketour', icon: 'go', t: 'Take the tour', sub: 'The four tabs in half a minute' })}</section>
+   <h3>Help</h3>${seg('help', Object.entries(Coach.MODES).map(([k, x]) => [k, x.name]), helped(), 'Help')}<p class="mut sm wnote" id="help-n">${helpNote()}</p><section class="pan list icons"><button class="row" role="switch" aria-checked="${set.tips}" data-a="tipson"><span class="tile">${ic('info')}</span><span class="t">Tips<small>A short explanation the first time you open something. Turn them off and on to see them again</small></span><span class="sw"></span></button>${row({ a: 'taketour', icon: 'go', t: 'Take the tour', sub: 'The four tabs in half a minute' })}</section>
    <h3>App</h3><section class="pan list icons" id="upd" aria-live="polite"></section>
    <p class="mut sm" style="text-align:center">Manager ${VERSION}. <span id="kept2">${savedText()}</span></p>`);
   paintUpdate();
@@ -1489,7 +1501,6 @@ function priceStep() {
     <details class="more"${ui.more ? ' open' : ''}><summary><span class="t">More choices<small id="w-more"></small></span>${ic('go', 'go')}</summary><div class="gridgap">
       ${E.buys(d) ? '' : `<h3>Production</h3><section class="pan list"><div class="row"><span class="t">Production staff<small id="w-staff"></small></span>${cnt('workers', d.workers, 'production staff')}</div><div class="row"><span class="t">Production lines<small id="w-lines"></small></span>${cnt('lines', d.lines, 'production lines')}</div></section>`}
       ${(E.buys(d) ? [] : MORE).map(([k, t, names]) => `<h3>${t}</h3>${seg('w-' + k, C.setup[k].map(x => [x.id, names[x.id]]), w[k], t)}<p class="mut sm wnote" id="w-n-${k}"></p>`).join('')}
-      <h3>Difficulty</h3>${seg('level', Object.entries(E.LEVELS).map(([k, L]) => [k, L.name]), w.level, 'Difficulty')}
       <section class="pan" id="w-sum">${wizNumbers(d)}</section></div></details>`;
 }
 const pairCost = d => { if (E.buys(d)) { const ship = S.choice(d, 'delivery').cost; return `${wline('From the supplier abroad', num('w-mat', E.materialCost(d), 'kr'), 'Freight and customs included. The invoice is due after 30 days')}${wline('Delivery to the customer', num('w-time', ship, 'kr'))}${wline('Cost of a pair', num('w-made', E.materialCost(d) + ship, 'kr'), '', 'sum')}`; } const cap = E.capacity(d); return `${wline('Material', num('w-mat', E.materialCost(d), 'kr'), C.qualities.find(q => q.id === d.plan.quality).note)}${wline('Staff time', cap ? num('w-time', staffTime(d), 'kr') : '\u2013', `${kr(d.workers * Pay.worker(d))} a month \u00f7 ${fmt(cap)} pairs`)}${wline('Cost to make a pair', cap ? num('w-made', E.materialCost(d) + staffTime(d), 'kr') : '\u2013', '', 'sum')}`; };
@@ -1498,9 +1509,9 @@ function paintPrice() {
   const d = draft(), p = d.plan.price, i = $('w-price'), cap = E.capacity(d), made = E.materialCost(d) + staffTime(d), ship = S.choice(d, 'delivery').cost, shop = Math.round(p * C.wholesaleShare), pick = k => Setup.pickOf(setupOf(), k);
   i.value = p; slot('w-pv', `${fmt(p)}<small>kr</small>`); i.style.setProperty('--p', (p - i.min) / (i.max - i.min) * 100 + '%'); i.setAttribute('aria-valuetext', kr(p));
   slot('w-pair', pairCost(d));
-  if (E.buys(d)) slot('w-res', `${strip([['Left on a pair', num('w-l-on', p - made - ship, 'kr')]])}<p class="mut sm" style="margin-top:10px">It has to cover ${kr(here2(d))} a month for bookkeeping and systems, and any marketing. You take no salary.</p>`);
+  if (E.buys(d)) slot('w-res', `${strip([['Left on a pair', num('w-l-on', p - made - ship, 'kr')]])}<p class="mut sm" style="margin-top:10px">It has to cover ${kr(here2(d))} a month for bookkeeping and systems, and any marketing. You take no salary the first year.</p>`);
   else slot('w-res', cap ? `${strip([['Left on a pair online', num('w-l-on', p - made - ship, 'kr')], ...(w.sales === 'online' ? [] : [['Left on a pair to shops', num('w-l-sh', shop - made, 'kr')]])])}<p class="mut sm" style="margin-top:10px">Online you pay ${kr(ship)} for delivery.${w.sales === 'online' ? '' : ` Shops pay ${kr(shop)} a pair.`} What is left has to cover rent, wages for others, marketing and interest.</p>` : '<p class="mut">Nobody works in production, so no shoes are made.</p>');
-  if (E.buys(d)) slot('w-more', `${E.LEVELS[w.level].name} difficulty, ${kr(d.b.cash)} to start with`); else slot('w-more', `${pick('sales').name}, ${pick('money').name.toLowerCase()}, ${E.LEVELS[w.level].name.toLowerCase()}. You can leave this as it is`);
+  if (E.buys(d)) slot('w-more', `${modeOf().name}, ${kr(d.b.cash)} to start with`); else slot('w-more', `${pick('sales').name}, ${pick('money').name.toLowerCase()}, ${modeOf().name.toLowerCase()} mode. You can leave this as it is`);
   slot('w-staff', `${kr(d.workers * Pay.worker(d))} a month. ${d.workers} of ${d.lines * C.line.seats} places filled. Together they can make ${fmt(Math.min(d.lines * C.line.capacity, d.workers * E.output(d)))} pairs`); slot('w-lines', `${C.line.seats} places each. Room for ${fmt(d.lines * C.line.capacity)} pairs. One more costs ${kr(C.line.cost)} and ${kr(C.line.rent)} a month in rent`);
   slot('c-workers', d.workers); slot('c-lines', d.lines); slot('w-sum', wizNumbers(d));
   for (const [k] of MORE) slot('w-n-' + k, pick(k).note + (suits(k, w[k]) ? ' Suits your vision.' : ''));
@@ -1540,10 +1551,12 @@ function paintEven() {
     onPick: v => { const k = Math.round(v ?? x.pairs); slot('q-ct', `${fmt(k)} pairs: sales ${fmt(Math.round(sales(k)))}, fixed ${fmt(x.fixed)}, variable ${fmt(Math.round(k * per))}, left ${fmt(Math.round(sales(k) - total(k)))} kr`); } });
   roll($('q-res')); roll($('q-now')); $('q-use').disabled = !x.pairs;
 }
+const modeOf = () => Coach.MODES[Coach.byLevel(w.level)];
 function wizard(dir = 0) {
   const st = STEPS[w.i], end = w.i === STEPS.length - 1, need = st.k === 'vision' && !w.vision;
   const body = w.i === 0 ? `<label class="fld"><span>Company name</span><input type="text" id="newname" maxlength="28" value="${esc(w.name)}" placeholder="${C.defaultName}" autocomplete="off"></label>
       <label class="fld"><span>Your name</span><input type="text" id="newowner" maxlength="28" value="${esc(w.owner)}" placeholder="Shown at the top of the organisation" autocomplete="off"></label>
+      <h3>How do you want to play?</h3>${seg('level', Object.values(Coach.MODES).map(x => [x.level, x.name]), w.level, 'How do you want to play?')}<p class="mut sm wnote" id="w-mode">${modeOf().note}</p>
       <h3>How do you start?</h3><div class="opts" role="radiogroup" aria-label="How do you start?">${C.setup.place.map(x => option({ k: 'place' }, x)).join('')}</div>
       <h3>When do you take over?</h3>${seg('months', Further.STAGES.map(x => [String(x.id), x.name]), String(w.months), 'When do you take over?')}<p class="mut sm wnote" id="w-stage">${stageOf().note}</p>`
     : st.view ? st.view() : `<div class="opts" role="radiogroup" aria-label="${st.t}">${st.list().map(x => option(st, x)).join('')}</div><section class="pan" id="w-facts" aria-live="polite">${wizFacts()}</section>`;
@@ -1593,10 +1606,10 @@ const A = {
   openland: id => { s.plan.enter = s.plan.enter === id ? null : id; stay(() => countrySheet(id)); },
   lend: id => { const lack = Mk.entry(s, id) - s.b.cash - s.plan.loan; if (lack > 0) s.plan.loan += Math.ceil(lack / 10000) * 10000; E.cleanPlan(s); s.plan.enter = id; stay(() => countrySheet(id)); },
   leave: (id, _, el) => { s.plan.exit = s.plan.exit === id ? null : id; el.setAttribute('aria-checked', s.plan.exit === id); changed(); }, agent: (id, _, el) => { const mk = Mk.get(s, id); mk.agent = !mk.agent; el.setAttribute('aria-checked', mk.agent); changed(); },
-  advice: () => adviceSheet(), economy: () => abroad(shownLand(), economySheet), evenprice: p => { s.plan.price = +p; changed(); paintEven(); }, useprice: p => { s.plan.price = +p; changed(); pricingSheet(); }, usebudget: v => { Ads.budget(s, +v); changed(); tipsSheet(); },
+  advice: () => adviceSheet(), alone: () => aloneSheet(), economy: () => abroad(shownLand(), economySheet), evenprice: p => { s.plan.price = +p; changed(); paintEven(); }, useprice: p => { s.plan.price = +p; changed(); pricingSheet(); }, usebudget: v => { Ads.budget(s, +v); changed(); tipsSheet(); },
   seg: (id, v, el) => {
     const g = el.parentNode, b = [...g.children]; g.style.setProperty('--i', b.indexOf(el)); b.forEach(x => x.setAttribute('aria-pressed', x === el));
-    if (id === 'theme') { set.theme = v; keepSet(); theme(); } else if (id === 'q-kind') { sheet.need.kind = v; paintEven(); } else if (id === 'months') { w.months = +v; slot('w-stage', stageOf().note); } else if (id === 'level') { w.level = v; paintPrice(); }
+    if (id === 'theme') { set.theme = v; keepSet(); theme(); } else if (id === 'help') { s.help = v; save(); slot('help-n', helpNote()); draw(); } else if (id === 'q-kind') { sheet.need.kind = v; paintEven(); } else if (id === 'months') { w.months = +v; slot('w-stage', stageOf().note); } else if (id === 'level') { w.level = v; slot('w-mode', modeOf().note); paintPrice(); }
     else if (id === 'w-sales' || id === 'w-money') { w[id.slice(2)] = v; w.own[id.slice(2)] = true; paintPrice(); }
     else if (id === 'mspan') setTimeout(() => { if (sheet?.meet) meetingSheet(v); }, 240);
     else if (id === 'h-promo') { s.plan.promo = v; changed(); }
@@ -1618,7 +1631,7 @@ const A = {
   ownposts: (_, __, el) => { s.plan.ads.own = s.plan.ads.own ? 0 : 1; el.setAttribute('aria-checked', !!s.plan.ads.own); changed(); },
   early: () => { s.plan.early = true; save(); if (sheet?.key) edit(sheet.key); else draw(); },
   model: (_, __, el) => { s.plan.model = !s.plan.model; el.setAttribute('aria-checked', s.plan.model); changed(); },
-  growdo: () => { const g = Adv.growth(s); if (!g?.next) return; Adv.take(s, g); changed(); shut(); },
+  growdo: () => { const g = Adv.growth(Coach.coached(s)); if (!g?.next) return; Adv.take(s, g); changed(); shut(); },
   fill: () => { s.plan.workers = E.crew(s); changed(); },
   nudge: (key, v) => { if (key === 'workers') delete s.plan.cut; s.plan[key] += +v; changed(); },
   follow: () => { s.plan.follow = !s.plan.follow; if (s.plan.follow) s.plan.make = E.followed(s); changed(); const i = $('r-make'); if (i) { i.value = s.plan.make; paintEdit(); } },
@@ -1641,7 +1654,7 @@ const A = {
   prpoint: id => sheet?.point?.(id),
   latest: (_, __, el) => { el.disabled = true; el.textContent = 'Getting it'; Keep.refresh(); }, online: () => { const x = online; Keep.aside(); online = null; stored = 'ok'; Keep.load(); show(x.s); },
   again: () => againSheet(), hello: () => { shut(); welcome(true); }, enter: () => { enter(); if (s.over) ending(); else { draw(); greet(); } },
-  doagain: () => launch(E.newGame({ name: s.name, owner: s.owner, level: s.level, setup: { vision: s.vision, ...s.setup } })),
+  doagain: () => launch({ ...E.newGame({ name: s.name, owner: s.owner, level: s.level, setup: { vision: s.vision, ...s.setup } }), help: helped() }),
   begin: async (_, __, el) => {
     if (w.months) { el.disabled = true; el.textContent = 'Going through the years'; await new Promise(r => setTimeout(r, 60)); if (!w) return; } // up to a second on an older phone
     const g = Further.further({ name: w.name.trim() || C.defaultName, owner: w.owner.trim(), level: w.level, setup: setupOf() }, w.months);

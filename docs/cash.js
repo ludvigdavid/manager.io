@@ -4,6 +4,7 @@ import * as P from './people.js';
 import * as Pay from './pay.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Hire from './hiring.js';
 import * as Life from './model.js';
 import * as Mk from './markets.js';
 import * as Adv from './advice.js';
@@ -31,10 +32,7 @@ export function advice(s) {
   if (g?.kind === 'grow') { const cost = g.next.once + 3 * g.next.month; add('grow', cost, g.gain * 12 / cost, g.title, `${g.why}`, ['detail', 'grow']); }
   const b = Adv.adBudget(s), ads = Ads.total(s.plan.ads); if (b?.act === 'raise' && b.to > ads) add('ads', (b.to - ads) * 3, (b.last - 1) * 4, b.title, `The last krona of ads gives about ${b.last.toFixed(2)} kr back. The more you spend, the less the next krona gives, so go one step at a time.`, ['detail', 'adtips']);
   if (Life.due(s) && !full) { const cost = E.modelCost(s), month = u.want * Math.max(0, u.left) * Life.gain(s); add('model', cost, month * 12 / cost - 1, 'Start on a new model', `${Life.flopped(s) ? 'The last one didn\u2019t catch on' : `Interest in the one we have is ${r(s.fresh * 100)}, where 100 is ordinary, and it falls every month`}. A new one costs ${kr(cost)}, and more interest would leave about ${kr(r(month / 1000) * 1000)} a month. The next model can also do worse than the last.`, ['edit', 'model']); }
-  const hire = (id, gain, text) => { if (E.has(s, id) || s.plan.managers[id] || s.plan.place === 'home') return; const x = E.role(s, id), net = gain - x.wage; if (net > 0) add(id, x.wage * 3, net * 4 / x.wage, `Hire a ${x.name.toLowerCase()}`, `${text} That is worth about ${kr(r(gain / 1000) * 1000)} a month, against ${kr(x.wage)} in wages.`, ['boss', id]); };
-  const m = E.role(s, 'production'); hire('production', u.want * E.materialCost(s) * (m.saving || m.waste || 0) + (m.output ? s.workers * m.output / C.worker.output * Pay.worker(s) * (full ? 1 : 0) : 0), m.saving ? 'They get a lower price from the supplier.' : 'They waste less material and get more made.');
-  hire('sales', mean(h, x => x.wholesale) * (C.managers.find(x => x.id === 'sales').lift - 1) * Math.max(0, s.plan.price * C.wholesaleShare - E.materialCost(s)), 'Each shop orders more.');
-  hire('marketing', ads * (C.managers.find(x => x.id === 'marketing').power - 1) * (full ? 0 : 1), 'The ads reach further for the same money.');
+  for (const { id } of C.managers) { const x = Hire.worth(s, id); if (x && x.net > 0 && x.parts.length) add(id, x.wage * 3, x.net * 4 / x.wage, `Hire a ${id === 'ceo' ? 'CEO' : E.role(s, id).name.toLowerCase()}`, `${x.parts.map((p, i) => i ? p[0][0].toLowerCase() + p[0].slice(1) : p[0]).join(', ')}. That is worth about ${kr(r(x.sum / 1000) * 1000)} a month, against ${kr(x.wage)} in wages.`, ['boss', id]); }
   if (s.b.loan + s.plan.loan > 0) { const rate = cap ? cap.after : E.rate(s); add('loan', Math.min(Math.max(spare, 0), s.b.loan + s.plan.loan), rate, 'Pay off the loan', `It saves ${(E.rate(s) * 100).toFixed(1)}% a year in interest${rate < E.rate(s) - 0.0001 ? `, ${(rate * 100).toFixed(1)}% after tax` : ''}. That is safe, but ${rate < need ? 'less than your own money should earn' : 'worth it only while the loan is this dear'}.`, ['edit', 'loan']); }
   if (last.sat < s.want.satisfaction) add('sat', s.strategy.service === 'self' && s.plan.place !== 'home' ? S.options(s, 'service')[1].cost * 3 : 0, null, 'Better customer service', `Satisfaction is ${r(last.sat)}, and your target is ${s.want.satisfaction}. Happier customers come back more often, but I can\u2019t put a figure on it.`, ['edit', 'service'], true);
   { const o = Mk.outlook(s, spare); if (o) add('abroad', o.need, null, o.title, o.why, ['markets', o.id], true); }
