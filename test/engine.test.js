@@ -42,7 +42,7 @@ test('every setup starts balanced, can be played, and its vision can be followed
  for(let i=0;i<14&&!s.over;i++){for(const a of Setup.progress(s))assert(a.part>=0&&a.part<=1&&a.text&&!/NaN|undefined/.test(a.text),a.text);bots.matcher(s);s=step(s);assert(balances(s.b))}}});
 import * as M from '../docs/rivals.js';
 test('rivals keep sound books, stay within limits, and shares add up to the whole market',()=>{let closed=0,back=0,sale=0;for(const b of['careful','basic','premium','rich','matcher'])for(let i=0;i<12;i++){let s=newGame({seed:i*77+1,level:'easy'});
- while(s.month<60&&!s.over){bots[b](s);if(i%4===0&&s.month===20){const v=s.rivals.list[i/4];v.lines=1;v.b.loan=M.MAX_LOAN;v.b.cash=-1500000}s=step(s);assert(!s.rivals.list.find(v=>v.id==='holm').sale);const t=M.table(s),p=M.pressure(s);assert(Math.abs(t.reduce((a,x)=>a+x.share,0)-100)<.01);assert(p.factor>=.75*.58&&p.factor<=1.2);assert(Math.abs(p.parts.reduce((a,x)=>a+x.effect,0)-(p.factor-1)*100)<.1);
+ while(s.month<60&&!s.over){bots[b](s);if(i%4===0&&s.month===20){const v=s.rivals.list[i/4];v.lines=1;v.b.loan=M.MAX_LOAN;v.b.cash=-1500000}s=step(s);assert(!s.rivals.list.find(v=>v.id==='holm').sale);const t=M.table(s),p=M.pressure(s);assert(Math.abs(t.reduce((a,x)=>a+x.share,0)-100)<.01);assert(p.factor>.25&&p.factor<=1.9,p.factor);assert(Math.abs(p.parts.reduce((a,x)=>a+x.effect,0)-(p.factor-1)*100)<.1);
   assert.equal(s.history.at(-1).market.rank,t.filter(x=>x.rev>s.history.at(-1).pl.revenue).length+1);
   for(const v of s.rivals.list){assert(v.price>=500&&v.price<=1900);assert(v.b.inventory>=0&&v.b.equipment>=0&&v.units>=0&&v.b.loan>=0&&v.b.loan<=M.MAX_LOAN);for(const k in v.b)assert(Number.isInteger(v.b[k]),k+v.b[k]);assert(v.moves.length<=12&&v.hist.length<=24);closed+=v.closed===1;sale+=!!v.sale;back+=v.moves.some(x=>x.text.includes('new owners'))}}}
  assert(closed>0&&back>0&&sale>0,[closed,back,sale].join())});
@@ -82,7 +82,7 @@ test('too high an estimate is explained afterwards, without looking ahead',()=>{
  let t=newGame({seed:3,setup:{position:'value',sales:'online',start:{online:100,shops:0,price:990}}});t.plan.make=300;t=step(t);assert(!I.findings(t).some(x=>x.id==='estimate'))});
 test('managers: none at the start, a salary and an effect from the month after, notice pay when they leave',()=>{const make=o=>newGame({seed:3,level:'easy',setup:{position:'value',sales:'both'},...o});let a=make(),b=make();assert.deepEqual(a.managers,{});const cost=s=>I.fixedCosts(s).reduce((x,y)=>x+y[1],0);
  a.strategy.bonus=b.strategy.bonus=0;b.plan.managers={cfo:true,production:true,sales:true};a.plan.make=b.plan.make=500;a=step(a);b=step(b);assert.equal(a.history[0].pl.admin,b.history[0].pl.admin);assert.equal(a.history[0].b.cash,b.history[0].b.cash);
- assert.equal(En.capacity(b),560);for(const p of Object.values(b.people.list))p.start=null;assert.equal(cost(b)-cost(a),190000-Math.round(a.b.loan*En.rate(a)/12)+Math.round(b.b.loan*En.rate(b)/12));assert(En.rate(b)<En.rate(a));assert.equal(En.capacity(a),500);assert.equal(En.capacity(b),600);assert(En.materialCost(b)<En.materialCost(a));assert(En.demand(b).wholesale>En.demand(a).wholesale);assert.equal(En.demand(b).online,En.demand(a).online);
+ assert.equal(En.capacity(b),560);for(const p of Object.values(b.people.list))p.start=null;assert.equal(cost(b)-cost(a),190000-Math.round(a.b.loan*En.rate(a)/12)+Math.round(b.b.loan*En.rate(b)/12));assert(En.rate(b)<En.rate(a));assert.equal(En.capacity(a),500);assert.equal(En.capacity(b),600);assert(En.materialCost(b)<En.materialCost(a));assert(En.demand(b).wholesale>En.demand(a).wholesale);assert(Math.abs(En.demand(b).online/En.demand(a).online-1)<.02);
  a.plan.make=b.plan.make=500;const c=step(b),d=step(a);assert.equal(d.history[1].pl.admin-c.history[1].pl.admin,190000);c.plan.managers={};const e=step(c);assert.equal(e.history[2].pl.other-(c.history[1].pl.other),-190000);assert.deepEqual(e.managers,{})});
 test('a company saved before managers existed keeps its finance person and its costs',()=>{const s=En.upgrade(JSON.parse(rd(new URL('./save-0.6.json',import.meta.url))));assert.deepEqual(s.managers,{cfo:true});const c=Object.fromEntries(I.fixedCosts(s));assert.equal(c.Managers+c['Office and bookkeeping'],105000+7000*Math.max(0,s.workers+s.reps+({self:0,desk:1,personal:3})[s.strategy.service]-4))});
 test('staff and lines chosen before the start: more lines are paid from the starting cash',()=>{const mk=o=>newGame({seed:3,setup:{position:'value',sales:'online',start:{online:900,shops:0,...o}}}),a=mk({}),b=mk({workers:5,lines:3});assert.equal(a.lines,1);assert.equal(b.lines,3);assert.equal(b.workers,5);assert.equal(En.capacity(b),1250);assert.equal(a.b.cash-b.b.cash,900000);assert.equal(b.b.equipment-a.b.equipment,900000);assert.equal(a.b.capital,b.b.capital);
@@ -677,7 +677,7 @@ test('the old model goes to an outlet when the new one comes, and the books stil
 test('customer service grows with the orders, a bonus helps those who can reach it, and rivals answer a clear price cut', () => {
   const s = newGame({ seed: 2, level: 'easy' }), of = (n, id) => S.options({ ...s, history: [{ online: n }], staff: {} }, 'service').find(x => x.id === id); assert.deepEqual([of(200, 'personal').people, of(4000, 'personal').people, of(200, 'desk').people, of(4000, 'desk').people], [3, 8, 1, 2]); assert.equal(of(4000, 'desk').cost, 2 * of(200, 'desk').cost);
   const b = { bonus: { rule: { cap: 20, all: false }, now: [{ id: 'cfo', score: 1 }, { id: 'sales', score: 0 }] } }; assert(Pay.drive(b, 'cfo') > 0.1); assert.equal(Pay.drive(b, 'sales'), 0); assert.equal(Pay.drive(b, 'staff'), 0);
-  let n = 0, back = 0; for (let k = 0; k < 6; k++) { let c = newGame({ seed: k * 31 + 1, level: 'easy' }); c.b.cash += 2e7; c.b.capital += 2e7; for (let i = 0; i < 20; i++) { c.plan.make = 600; if (i === 6) { c.plan.price = 790; } if (i === 13) { c.plan.price = 1040; } c = step(c); if (i === 11) { n += c.rivals.list.some(v => v.moves.some(m => /to answer yours/.test(m.text))); assert(M.norm(c) <= 1); } } back += c.rivals.list.some(v => v.moves.some(m => /when yours went up/.test(m.text))); }
+  let n = 0, back = 0; for (let k = 0; k < 6; k++) { let c = newGame({ seed: k * 31 + 1, level: 'easy' }); c.b.cash += 2e7; c.b.capital += 2e7; for (let i = 0; i < 20; i++) { c.plan.make = 600; if (i === 6) { c.plan.price = 790; } if (i === 13) { c.plan.price = 1040; } c = step(c); if (i === 11) { n += c.rivals.list.some(v => v.moves.some(m => /to answer yours/.test(m.text))); } } back += c.rivals.list.some(v => v.moves.some(m => /when yours went up/.test(m.text))); }
   assert(n >= 5 && back >= 2, `${n} ${back}`);
 });
 
@@ -769,12 +769,12 @@ test('a new price applies at once, and the customers who are used to the old one
 test('competitors publish a report every year that agrees with what they did, and nothing else is free', () => {
   let s = newGame({ seed: 33, level: 'hard', setup: { place: 'factory' } }); assert(s.rivals.list.every(v => An.theirs(v).length === 1 && An.theirs(v)[0].y === 0));
   for (let i = 0; i < 24; i++) { bots.careful(s); s = step(s); }
-  for (const v of s.rivals.list) { if (v.closed) continue; const [b, a, first] = An.theirs(v); assert.deepEqual([b.y, a.y, first.y], [2, 1, 0]);
+  for (const v of s.rivals.list) { if (v.closed || v.entered !== undefined) continue; const [b, a, first] = An.theirs(v); assert.deepEqual([b.y, a.y, first.y], [2, 1, 0]);
     const l = v.hist.filter(h => h.m >= 12); assert(Math.abs(l.reduce((t, h) => t + h.rev, 0) - b.rev) < 2); assert(Math.abs(b.cash + b.stock + b.gear - b.bills - b.loan - b.equity) < 2); assert(Math.abs(b.cash - Math.max(0, l.at(-1).cash)) < 2.6e6);
     const paid = a.equity + b.net - b.equity; assert(Math.abs(paid - Math.round(paid / 1e6) * 1e6) < 30, v.id + ' ' + paid); // only a dividend comes between
     assert.equal(Rs.level(s, v.id), 1); assert.equal(Rs.quality(s, v), null); assert.deepEqual(Rs.moves(s, v).filter(x => !/^(Closed|Is back|Entered)/.test(x.text)), []); }
   assert(!Rs.market(s)); assert.equal(Rs.copies(s).length, 0); const me = An.yours(s, 2), l = s.history.slice(12); assert.equal(me.net, l.reduce((a, h) => a + h.pl.net, 0)); assert.equal(me.equity, En.equity({ b: l[11].b })); assert.equal(An.yours(s, 3), null);
-  for (const v of s.rivals.list) { delete v.books; delete v.cap; delete v.acc; } const old = En.upgrade(JSON.parse(JSON.stringify(s))); for (const v of old.rivals.list) if (!v.closed) { const b = An.theirs(v); assert.deepEqual(b.map(x => x.y), [2, 1]); assert(b.every(x => x.goods <= 0 && x.other <= 0)); }
+  for (const v of s.rivals.list) { delete v.books; delete v.cap; delete v.acc; } const old = En.upgrade(JSON.parse(JSON.stringify(s))); for (const v of old.rivals.list) if (!v.closed && v.entered === undefined) { const b = An.theirs(v); assert.deepEqual(b.map(x => x.y), [2, 1]); assert(b.every(x => x.goods <= 0 && x.other <= 0)); }
 });
 
 test('a company that has gone bankrupt gets a story that adds up and names what was done', () => {
@@ -860,3 +860,23 @@ test('the profit band peaks where marginal revenue meets marginal cost, and the 
   assert(ok / n > 0.9, `${ok} of ${n}`);
 });
 test('a demand report can be ordered in any month, also when the year is about to close',()=>{let s=newGame({seed:4,level:'easy'});for(let i=0;i<37&&!s.over;i++){if(i>21)assert(Dm.make(s,'quick').market);s.b.cash+=2e5;s.b.capital+=2e5;s.plan.make=300;s=step(s)}});
+import * as Ch from '../docs/choice.js';
+test('all companies share the same customers: what one wins the others lose, and the same shoe for less wins', () => {
+  const s = newGame({ seed: 7, level: 'normal' }), at = (f, x = structuredClone(s)) => { f(x); return x; }, sold = x => M.shared(x, En.pulls(x)), mid = x => x.rivals.list.find(v => v.id === 'midtown'), base = sold(s);
+  assert(Math.abs(base.parts.reduce((a, p) => a + p.to, 0) + base.you + base.none - 100) < 1e-6);
+  const same = (d, x = at(y => { y.plan.price = 1000; Object.assign(mid(y), { price: 1000 + d, brand: 40 }); })) => sold(x).parts.find(p => p.id === 'midtown').to; assert(same(-150) > same(0) * 1.25 && same(0) > same(150) * 1.25);
+  const cheap = at(x => { mid(x).price = 760; }), dear = at(x => { mid(x).price = 1300; }); assert(En.demand(cheap).online < En.demand(s).online && En.demand(dear).online > En.demand(s).online);
+  const low = at(x => { x.plan.price = 850; }); for (const k of Ch.IDS) assert(sold(low).all[k] < base.all[k], k); assert(sold(low).you > base.you);
+  const r = M.reasons(at(x => { x.plan.price = 1200; }), mid(s)); assert(r.find(x => x.id === 'price').n > 0 && r.every(x => Number.isFinite(x.n)));
+});
+test('good profits draw new companies, prices come down, and weak ones leave', () => {
+  let came = 0, left = 0, up = 0, n = 0; for (let k = 0; k < 6; k++) { let s = newGame({ seed: k * 17 + 2, level: 'easy' }); const std = () => { const l = s.rivals.list.filter(v => !v.closed && v.quality === 'basic').map(v => v.price); return l.length ? Math.min(...l) / (s.pay.prices || 1) : 760; }, first = std(); for (let i = 0; i < 84; i++) { s.over = false; s.b.cash += 1e5; s.b.capital += 1e5; s.plan.make = 300; s = step(s); assert(s.rivals.list.filter(v => !v.closed).length <= Co.choice.most); }
+    came += s.rivals.list.filter(v => v.entered !== undefined).length; left += s.rivals.list.some(v => v.moves.some(m => /^(Left the market|Closed)/.test(m.text))); up += std() > first; n++; } assert(came >= n, came); assert(left > 0); assert(up <= 1, up);
+});
+test('the same shoe and price do well in one country and badly in another', () => {
+  const pull = (id, q, k) => { const p = Ch.prefs(id), ref = Co.qualities.find(x => x.id === q); return Ch.total(Ch.price(q, k - 1, p)) * ref.reach * (Co.markets.find(x => x.id === id).taste[q]); }, best = (id, q) => [0.8, 0.95, 1.1, 1.3].map(k => [k, pull(id, q, k) * (k * Co.qualities.find(x => x.id === q).ref - 420)]).sort((a, b) => b[1] - a[1])[0][0];
+  assert(pull('no', 'premium', 1) / pull('no', 'basic', 1) > 2 * pull('de', 'premium', 1) / pull('de', 'basic', 1)); assert(best('no', 'premium') > best('de', 'premium')); assert(new Set(Co.markets.map(m => JSON.stringify(m.prefs))).size === Co.markets.length);
+});
+test('companies saved before the real market keep their orders at first', () => {
+  let n = 0; for (const file of ['0.45', '0.55', '0.2', '0.6', '0.15', '0.17']) { let t; try { t = readFileSync(new URL(`./save-${file}.json`, import.meta.url)); } catch { continue; } const s = En.upgrade(JSON.parse(t)), h = s.history.at(-1); if (!h?.market?.factor) continue; n++; const p = En.pulls(s), all = M.shared(s, p), now = Ch.total(Ch.times(p, all.all)) / Ch.total(p); assert(Math.abs(now * (1 - all.lost) / h.market.factor - 1) < 0.03, `${file} ${now} ${h.market.factor}`); assert(step(s).month === s.month + 1); } assert(n > 1, n);
+});

@@ -70,7 +70,7 @@ export const market = s => s.rivals.list.every(v => v.closed || est(s, v, 'rev')
 
 /* ---------- What they do ---------- */
 const HIDDEN = [[/^(Spends more on|Cut back on)/, 2], [/^(Borrowed|Bought another|Sold a production|Paid )/, 3], [/^Started work/, 4]];
-const seen = (s, id, x) => { const h = HIDDEN.find(y => y[0].test(x.text)); return /^(Closed down|Is back|Entered)/.test(x.text) || level(s, id) >= (h ? h[1] : 2); };
+const seen = (s, id, x) => { const h = HIDDEN.find(y => y[0].test(x.text)); return /^(Closed down|Is back|Entered|Left the market)/.test(x.text) || level(s, id) >= (h ? h[1] : 2); };
 export const moves = (s, v) => v.moves.filter(x => seen(s, v.id, x));
 export const movesIn = (s, month) => M.movesIn(s, month).filter(x => seen(s, x.id, x));
 /** What they seem to be planning. It is hearsay: some of it never happens. */

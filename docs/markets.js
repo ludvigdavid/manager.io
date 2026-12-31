@@ -57,7 +57,7 @@ function split(s, mk) { const n = mk.ads, k = info(mk.id).size; if (!n) return {
 
 /** What customers want this month in every open country. */
 export function orders(s, noise) {
-  return open(s).map(mk => { const v = view(s, mk), d = E.demand(v), shake = () => noise ? 0.9 + rnd(mk) * 0.2 : 1; return { mk, v, d, want: { online: r(d.online * shake()), wholesale: mk.agent ? r(d.wholesale * shake()) : 0 }, push: M.pressure(v), pull: M.playerPull(v) }; });
+  return open(s).map(mk => { const v = view(s, mk), d = E.demand(v), shake = () => noise ? 0.9 + rnd(mk) * 0.2 : 1; return { mk, v, d, want: { online: r(d.online * shake()), wholesale: mk.agent ? r(d.wholesale * shake()) : 0 }, push: d.market, pull: M.playerPull(v), pulls: E.pulls(v) }; });
 }
 /** Sells what the country got of the stock. goods is what those pairs cost. L are the ledger's helpers. Returns the month's figures. */
 export function sell(s, o, units, goods, L) {
@@ -68,7 +68,7 @@ export function sell(s, o, units, goods, L) {
   const sent = r(sold * cost(s, x.freight)), duty = r(rev * x.duty), back = r(online * x.returns * cost(s, x.back)), agent = r(shop * x.agent), out = sent + duty + back + agent, ads = r(mk.ads), rent = office(s, mk.id);
   L.spend('export', 'running', out); L.spend('adsAbroad', 'marketing', ads); L.spend('officeAbroad', 'running', rent);
   const wantAgain = Math.min(want.online, r(d.online ? want.online * d.again / d.online : 0)), again = Math.min(wantAgain, online), left = rev - goods - out - ads - rent; mk.total += left;
-  return { id: mk.id, sold, online, shops: whole, want: wanted, missed: wanted - sold, rev, goods, sent, duty, back, agent, adCost: ads, office: rent, left, price: mk.price, shelf: kr, rate: s.world[mk.id].rate, aware: r(d.aware), again, ads: Ads.share(d.paid, d.fresh, online - again), adsWant: want.online - wantAgain, wantAgain, fair: E.fairness(o.v, d), sales: { factor: o.push.factor, parts: o.push.parts } };
+  return { id: mk.id, sold, online, shops: whole, want: wanted, missed: wanted - sold, rev, goods, sent, duty, back, agent, adCost: ads, office: rent, left, price: mk.price, shelf: kr, rate: s.world[mk.id].rate, aware: r(d.aware), again, ads: Ads.share(d.paid, d.fresh, online - again), adsWant: want.online - wantAgain, wantAgain, fair: E.fairness(o.v, d), sales: { factor: o.push.factor, parts: o.push.parts, none: o.push.none, you: o.push.you } };
 }
 /** How the country reacts, and what the competitors there do. The same rules as at home. */
 export function react(s, o, h, noise) {
@@ -81,7 +81,7 @@ export function react(s, o, h, noise) {
   const room = mk.agent ? info(mk.id).shops * clamp((mk.brand + d.aware - 30) / 90, 0, 1.2) : 0; mk.shops = r(Math.max(0, mk.shops + (room - mk.shops) * (room > mk.shops ? 0.14 : 0.4) - mk.shops * miss * 0.15) * 10) / 10;
   Object.assign(h, { brand: r(mk.brand), sat: r(mk.sat), stores: mk.shops, base: K.size(mk.customers) });
   if (noise) {
-    M.play(mk.rivals, v, { month: s.month, mood: 1, pull: o.pull, price: h.shelf, quality: s.plan.quality, ads: mk.ads / info(mk.id).size });
+    M.play(mk.rivals, v, { month: s.month, mood: 1, pull: o.pull, pulls: o.pulls, price: h.shelf, quality: s.plan.quality, ads: mk.ads / info(mk.id).size });
     const rev = mk.rivals.list.map(y => { const z = y.hist[y.hist.length - 1]; return z?.m === s.month ? z.rev : 0; }); h.market = { ...h.sales, all: sum(rev, y => y) + h.rev, rank: 1 + rev.filter(y => y > h.rev).length };
   }
   delete h.sales; delete h.wantAgain;
