@@ -116,17 +116,26 @@ export function costPicture(el, { of, price, lines, dots, room, at, even, unit, 
   mark(null); return q => mark(q);
 }
 /** Demand month by month as bars, with what couldn't be delivered on top, an average as a line, and behind it all something from the world around as a quiet area without a scale. data: [{ x, met, missed, avg, back }], where avg and back can be null. */
+const smooth = p => { // a soft line through the points that never goes past them
+  const n = p.length, k = p.slice(1).map((q, i) => (q[1] - p[i][1]) / (q[0] - p[i][0])), m = p.map((_, i) => (!i ? k[0] : i === n - 1 ? k[n - 2] : k[i - 1] * k[i] <= 0 ? 0 : 2 / (1 / k[i - 1] + 1 / k[i]))), f = v => v.toFixed(1);
+  return `M${f(p[0][0])} ${f(p[0][1])}` + p.slice(1).map((q, i) => { const d = (q[0] - p[i][0]) / 3; return `C${f(p[i][0] + d)} ${f(p[i][1] + m[i] * d)} ${f(q[0] - d)} ${f(q[1] - m[i + 1] * d)} ${f(q[0])} ${f(q[1])}`; }).join('');
+};
 export function demandOver(el, { data, label, onPick }) {
-  const W = el.clientWidth || 320, H = 210, right = 44, X = W - right, base = H - 22, top = Math.max(1, ...data.map(d => d.met + d.missed)) * 1.08, y = v => base - v / top * (base - 12), w = X / Math.max(data.length, 6), x = i => i * w + w / 2, bw = Math.max(2, Math.min(22, w - (w > 8 ? 3 : 1))), f = n => n.toFixed(1), last = data.length - 1;
-  const l = data.map((d, i) => [i, d.back]).filter(d => d[1] !== null), lo = Math.min(...l.map(d => d[1])), hi = Math.max(...l.map(d => d[1])), mid = (lo + hi) / 2, half = Math.max((hi - lo) / 2, 4), by = v => base - (0.55 + (v - mid) / half * 0.35) * (base - 12);
-  const back = l.length > 1 ? `M${f(l[0][0] ? x(l[0][0]) : 0)} ${base}L${f(l[0][0] ? x(l[0][0]) : 0)} ${f(by(l[0][1]))}L${l.map(d => `${f(x(d[0]))} ${f(by(d[1]))}`).join('L')}L${f(Math.min(X, x(last) + w / 2))} ${f(by(l.at(-1)[1]))}V${base}Z` : '';
-  const bar = (i, a, b, c) => b > a ? `<path class="bar" data-i="${i}" d="M${f(x(i) - bw / 2)} ${f(y(a))}V${f(y(b))}h${f(bw)}V${f(y(a))}Z" fill="var(--${c})"/>` : '', avg = data.map((d, i) => [i, d.avg]).filter(d => d[1] !== null), step = 10 ** Math.floor(Math.log10(top)), tick = [1, 2, 5, 10].map(k => k * step / 2).filter(v => v <= top).at(-1) || top, every = Math.ceil(data.length * 40 / X);
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}"><path d="${back}" fill="var(--mute)" fill-opacity=".2"/>${[0, tick].map(v => `<path d="M0 ${f(y(v))}H${X}" stroke="var(--line)"/><text x="${W}" y="${f(y(v) + 4)}" text-anchor="end">${short(v)}</text>`).join('')}
-    ${data.map((d, i) => bar(i, 0, d.met, 'accent') + bar(i, d.met, d.met + d.missed, 'warn')).join('')}${avg.length > 1 ? `<path d="M${avg.map(d => `${f(x(d[0]))} ${f(y(d[1]))}`).join('L')}" fill="none" stroke="var(--panel)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M${avg.map(d => `${f(x(d[0]))} ${f(y(d[1]))}`).join('L')}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
-    ${data.map((d, i) => !d.x || (data.every(z => z.x) && (last - i) % every) ? '' : `<text x="${f(Math.max(16, x(i)))}" y="${H - 3}" text-anchor="middle">${d.x}</text>`).join('')}</svg>`;
+  const W = el.clientWidth || 320, H = 220, right = 40, X = W - right, base = H - 24, top = Math.max(1, ...data.map(d => d.met + d.missed)) * 1.12, y = v => base - v / top * (base - 8), n = data.length, w = X / n, x = i => i * w + w / 2, bw = Math.max(2, Math.min(24, w * 0.5)), f = v => v.toFixed(1), last = n - 1;
+  // The economy or the season lies behind, on one scale for all times: 100 in the middle, so that a small change looks small
+  const l = data.map((d, i) => [x(i), d.back]).filter(d => d[1] !== null), by = v => base - (0.5 + Math.max(-1, Math.min(1, (v - 100) / 50)) * 0.45) * (base - 8), pts = l.map(d => [d[0], by(d[1])]), back = pts.length > 1 ? smooth([...(pts[0][0] < w ? [[0, pts[0][1]]] : []), ...pts, [X, pts.at(-1)[1]]]) : '';
+  const bar = (i, a, b, c) => { const h = y(a) - y(b), q = Math.min(4, bw / 2, Math.max(0, h)), L = x(i) - bw / 2; return h < 0.5 ? '' : `<path class="${c}" d="M${f(L)} ${f(y(a))}V${f(y(b) + q)}q0 ${f(-q)} ${f(q)} ${f(-q)}h${f(bw - 2 * q)}q${f(q)} 0 ${f(q)} ${f(q)}V${f(y(a))}Z"/>`; };
+  const named = data.map((d, i) => (d.x ? i : -1)).filter(i => i >= 0), tight = named.length < n && named.length > 1 && x(named[1]) - Math.max(16, x(named[0])) < 38 ? named[0] : -1;
+  const avg = data.map((d, i) => [x(i), y(d.avg)]), step = 10 ** Math.floor(Math.log10(top)), tick = [1, 2, 5, 10].map(k => k * step / 2).filter(v => v <= top / 1.05).at(-1) || top, every = Math.ceil(n * 40 / X);
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}"><defs><linearGradient id="dv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--mute)" stop-opacity=".2"/><stop offset="1" stop-color="var(--mute)" stop-opacity="0"/></linearGradient></defs>
+    ${back ? `<path d="${back}V${base}H${pts[0][0] < w ? 0 : f(pts[0][0])}Z" fill="url(#dv)"/>` : ''}<path d="M0 ${f(y(tick))}H${X}" stroke="var(--line)" stroke-dasharray="2 4"/><path d="M0 ${base}H${X}" stroke="var(--line)"/><text x="${W}" y="${f(y(tick) + 4)}" text-anchor="end">${short(tick)}</text>
+    ${data.map((d, i) => `<g class="dv${w < 8 ? ' thin' : ''}" data-i="${i}">${bar(i, 0, d.met + d.missed, 'all')}${bar(i, 0, d.met, 'met')}</g>`).join('')}
+    <path d="${smooth(avg)}" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle class="now" r="5.5" fill="var(--accent)" stroke="var(--panel)" stroke-width="2.5"/>
+    ${data.map((d, i) => !d.x || i === tight || (data.every(z => z.x) && (last - i) % every) ? '' : `<text x="${f(Math.max(16, x(i)))}" y="${H - 4}" text-anchor="middle">${d.x}</text>`).join('')}</svg>`;
   el.tabIndex = 0; el.setAttribute('role', 'img'); el.setAttribute('aria-label', label); let cur = last;
-  const mark = i => { cur = i ?? last; el.querySelectorAll('.bar').forEach(b => { b.style.opacity = i === null || +b.dataset.i === i ? 1 : 0.35; }); onPick(cur); }, at = e => mark(Math.max(0, Math.min(last, Math.floor((e.clientX - el.getBoundingClientRect().left) / w))));
-  el.onpointerdown = el.onpointermove = at; el.onpointerleave = el.onpointercancel = el.onblur = () => mark(null);
+  const mark = i => { cur = i ?? last; el.querySelectorAll('.dv').forEach(b => b.classList.toggle('on', +b.dataset.i === i)); const c = el.querySelector('.now'); c.setAttribute('cx', f(avg[cur][0])); c.setAttribute('cy', f(avg[cur][1])); onPick(cur, i !== null); }, at = e => mark(Math.max(0, Math.min(last, Math.floor((e.clientX - el.getBoundingClientRect().left) / w))));
+  // A month that has been tapped stays chosen, so there is time to read about it
+  el.onpointerdown = el.onpointermove = at; el.onpointerleave = e => { if (e.pointerType === 'mouse') mark(null); }; el.onblur = () => mark(null);
   el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); mark(Math.max(0, Math.min(last, cur + d))); } }; mark(null);
 }
 export function chart(el, { type, data, label, onPick, axis = short, at: rest = data.length - 1 }) {
@@ -134,7 +143,7 @@ export function chart(el, { type, data, label, onPick, axis = short, at: rest = 
   const ys = data.map(d => d.y); let lo = Math.min(0, ...ys), hi = Math.max(0, ...ys);
   if (type === 'line') { lo = Math.min(...ys); hi = Math.max(...ys); if (lo > 0) lo = Math.max(0, lo - (hi - lo) * 0.35); }
   if (hi === lo) hi = lo + Math.max(1, Math.abs(lo) * 0.2);
-  const y = v => 8 + (hi - v) / (hi - lo) * (base - 14), w = (W - right) / Math.max(data.length, 6);
+  const y = v => 8 + (hi - v) / (hi - lo) * (base - 14), w = (W - right) / Math.max(data.length, 1);
   const x = i => type === 'line' ? 6 + (data.length > 1 ? i * (W - right - 14) / (data.length - 1) : 0) : i * w + w / 2;
   const ticks = lo < 0 && hi > 0 ? [hi, 0, lo] : [hi, lo];
   const spaced = ticks.filter((t, i) => !i || t === 0 || Math.abs(y(t) - y(0)) > 15 || !ticks.includes(0));

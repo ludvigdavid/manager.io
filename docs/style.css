@@ -244,3 +244,5 @@ dialog.tabs{height:min(88dvh,860px)}
 .pickc svg{pointer-events:none}.fdp{padding:14px 16px}.fd.by{border-top:0}
 /* A colour key beside a figure in the read-out above a chart */
 .key{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}
+.vo{display:flex;justify-content:space-between;align-items:flex-end;margin:16px 0 10px}.vo b{display:block;font-size:28px;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.vo>:last-child{text-align:right}.vo .avg{color:var(--accent)}.dv path{fill:var(--accent);transition:fill-opacity .2s}.dv .met{fill-opacity:.24}.dv .all{fill-opacity:.12}.dv.on .met{fill-opacity:.6}.dv.on .all{fill-opacity:.25}
+.dv.thin .met{fill-opacity:.15}.dv.thin .all{fill-opacity:.07}.vo b,.vo p{white-space:nowrap}@media(max-width:350px){.vo b{font-size:23px}}

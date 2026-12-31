@@ -46,7 +46,7 @@ import * as Guide from './guide.js';
 import * as Further from './further.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.63.3';
+export const VERSION = '0.63.4';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -538,12 +538,13 @@ function supplySheet() {
 /* Demand over time. A three-month average takes away the noise, and the economy or the season behind it helps to see what comes from outside. Only the company's own books and what anyone can read. */
 const demandLine = () => s.history.slice(-60).map(h => { const x = Mk.all(h), bulk = h.bulk || 0; return { m: h.m, want: x.want - bulk, missed: Math.min(x.missed, x.want - bulk) }; }), avg3 = (l, i) => (i < 2 ? null : Math.round((l[i].want + l[i - 1].want + l[i - 2].want) / 3));
 function volumeSheet() {
-  const l = demandLine(), view = ui.back || 'eco', year = s.seasons || C.season, ordinary = year.reduce((a, b) => a + b, 0) / 12, mood = new Map(s.eco.hist.map(x => [x.m, x.mood])), back = m => (view === 'eco' ? mood.get(m) ?? null : Math.round(year[m % 12] / ordinary * 100)), tr = (t, v, c) => `<div class="tr"><span>${c ? `<i class="key" style="background:var(--${c})"></i>` : ''}${t}</span><b>${v}</b></div>`;
-  open(`${title('Demand over time')}${l.length < 2 ? say('The chart starts when you have closed two months.') : `<section class="pan">${seg('vback', [['eco', 'Economy'], ['season', 'Season']], view, 'Behind the demand')}<p class="mut sm" id="vo-m" style="margin-top:14px"></p><div class="read" id="vo-r" style="margin-top:2px"></div><div class="chart" id="vo-c"></div></section>
-    <p class="mut sm" style="padding-inline:16px">${view === 'eco' ? 'The grey area is household confidence, where 100 is ordinary. It often turns before sales do, but not always.' : 'The grey area is the season for shoes, where 100 is an average month. It comes back every year.'} Large single orders are left out.</p>`}
+  const l = demandLine(), view = ui.back || 'eco', year = s.seasons || C.season, ordinary = year.reduce((a, b) => a + b, 0) / 12, mood = new Map(s.eco.hist.map(x => [x.m, x.mood])), back = m => (view === 'eco' ? mood.get(m) ?? null : Math.round(year[m % 12] / ordinary * 100)), mid = i => { const x = l.slice(Math.max(0, i - 2), i + 1); return Math.round(x.reduce((a, y) => a + y.want, 0) / x.length); };
+  open(`${title('Demand over time')}${l.length < 2 ? say('The chart starts when you have closed two months.') : `<section class="pan">${seg('vback', [['eco', 'Economy'], ['season', 'Season']], view, 'Behind the demand')}<div class="vo"><div><p class="mut sm" id="vo-m"></p><b id="vo-n"></b></div><div><p class="mut sm" id="vo-t"></p><b class="avg" id="vo-a"></b></div></div><div class="chart" id="vo-c"></div><p class="mut sm" id="vo-r" style="text-align:center;margin-top:8px"></p></section>
+    <p class="mut sm" style="padding-inline:16px">${view === 'eco' ? 'The grey shade behind is household confidence, and halfway up is an ordinary month. It often turns before sales do, but not always.' : 'The grey shade behind is the season for shoes, and halfway up is an average month. It comes back every year.'} Large single orders are left out.</p>`}
     <section class="pan list icons">${row({ a: 'economy', icon: 'gauge', t: 'The economy' })}${row({ a: 'detail', id: 'supply', icon: 'bars', t: 'Supply and demand' })}</section>`);
-  sheet.volume = true; if (l.length > 1) demandOver($('vo-c'), { data: l.map((x, i) => ({ x: l.length <= 24 ? mlabel(x.m) : x.m % 12 ? '' : E.calendar(x.m), met: x.want - x.missed, missed: x.missed, avg: avg3(l, i), back: back(x.m) })), label: `Pairs ordered each month: ${l.slice(-12).map(x => `${E.monthName(x.m)} ${x.want}`).join(', ')}. Use the arrow keys to look at one month.`,
-    onPick: i => { const x = l[i], a = avg3(l, i), b = back(x.m); slot('vo-m', E.dated(x.m)); slot('vo-r', `${tr('Demand', `${fmt(x.want)} pairs`, 'accent')}${tr('Of them not delivered', x.missed ? fmt(x.missed) : 'None', 'warn')}${tr('3-month average', a === null ? '\u2013' : fmt(a), 'ink')}${tr(view === 'eco' ? 'Household confidence' : 'Season', b === null ? '\u2013' : b, 'mute')}`); } });
+  sheet.volume = true; if (l.length > 1) demandOver($('vo-c'), { data: l.map((x, i) => ({ x: l.length <= 24 ? mlabel(x.m) : x.m % 12 ? '' : E.calendar(x.m), met: x.want - x.missed, missed: x.missed, avg: mid(i), back: back(x.m) })), label: `Pairs ordered each month: ${l.slice(-12).map(x => `${E.monthName(x.m)} ${x.want}`).join(', ')}. Use the arrow keys to look at one month.`,
+    onPick: (i, on) => { const x = l[i], b = back(x.m); $('vo-m').textContent = E.dated(x.m); $('vo-n').textContent = `${fmt(x.want)} pairs`; $('vo-t').textContent = i > 1 ? '3-month average' : 'Average so far'; $('vo-a').textContent = fmt(mid(i));
+      $('vo-r').textContent = on ? [x.missed ? `${fmt(x.missed)} not delivered` : 'All delivered', b === null ? '' : `${view === 'eco' ? 'confidence' : 'season'} ${b}`].filter(Boolean).join(' \u00b7 ') : 'Tap a month for more'; } });
 }
 /* Costs and price: what a pair costs in every sense of the word, and what the sales manager makes of it. */
 const PRICE = { a: 'detail', id: 'pricing', icon: 'gauge', t: 'Costs and price' }, seller = () => E.has(s, 'sales');
