@@ -20,10 +20,16 @@ export function value(v) {
 /** Something the seller hasn't told. A CFO finds it before the deal and gets the price down, otherwise it comes as a bill later. */
 export const FLAWS = { returns: 'a faulty series that customers are sending back', tax: 'unpaid tax from earlier years', lease: 'shop leases that can\u2019t be ended early' };
 export function flaw(s, v) { const f = s.rivals.flaws?.[v.id]; return f ? { id: f.id, text: FLAWS[f.id], cost: r(value(v).sales * f.share / 10000) * 10000 } : null; }
+/** The owners know what their customers and shops are worth to you, and want a part of it. */
+function share(s, v) {
+  if (E.buys(s) && s.place === 'home' || !s.history.length) return 0; const far = near(s, v), o = M.own(v), l = s.history.slice(-3), sold = sum(l, h => h.sold), left = sold ? sum(l, h => h.pl.gross + h.pl.shipping) / sold : 0;
+  return (o.online * D.keep[far] + o.shops * D.shops[far]) * Math.max(0, left) * 12 * D.years * D.share;
+}
 /** What the owners want. Those who do well want more, and those who have lost money for months are glad to sell. */
 export function ask(s, v) {
   const x = value(v), extra = v.red > 3 ? 1 : D.extra[M.about(v).like || v.id] ?? D.extra.other, f = E.has(s, 'cfo') ? flaw(s, v) : null;
-  return Math.max(D.least, r((Math.max(x.worth, 0) * extra - (f ? f.cost : 0)) / 50000) * 50000, Math.ceil(x.own / 50000) * 50000 - (f ? f.cost : 0));
+  const again = 1 + D.dearer * s.deals.length;
+  return Math.max(D.least, r((Math.max(x.worth, 0) * extra * again + share(s, v) * again - (f ? f.cost : 0)) / 50000) * 50000, Math.ceil(x.own / 50000) * 50000 - (f ? f.cost : 0));
 }
 /** What it costs to put the two companies together, paid at once. */
 export const joining = v => r(value(v).sales * D.joining / 10000) * 10000;

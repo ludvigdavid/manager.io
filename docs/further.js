@@ -18,6 +18,7 @@ function plan(s, few) {
   if (!h.length) { p.make = s.place === 'home' ? 60 : 300; if (s.place === 'home') p.ads = { ...p.ads, social: 5000 }; }
   else if (!E.has(s, 'production')) p.make = Math.max(20, Math.round((E.expected(s, s.month) * 1.25 - s.units) / 10) * 10);
   if (s.lines && !E.has(s, 'production') && gain < 0 && h.length > 2) p.workers = Math.max(1, Math.min(s.workers, Math.ceil(E.expected(s, s.month) / (E.capacity(s) / s.workers)))); // fewer hands when there is less to do
+  if (!E.has(s, 'sales') && s.fresh < 0.85 && !s.model && cash > E.modelCost(s) * 1.2) p.model = true; // people are tired of the old one
   if (s.place === 'home') { if (last && Mk.all(last).want > 75 && cash > 90000) p.place = 'store'; else if (last && s.month % 2 && cash > 60000) p.ads = { ...p.ads, social: Math.min(25000, (p.ads.social || 0) + 4000) }; }
   else for (const [id, need] of few && cash < 1500000 ? [] : HIRE) if (!E.has(s, id) && !p.managers[id] && rev > need && gain > E.role(s, id).wage * 0.7 && cash > E.role(s, id).wage * 3) { p.managers[id] = true; break; }
   s.people.rein = Object.fromEntries(Object.entries(LIMIT).filter(([id]) => E.has(s, id)));

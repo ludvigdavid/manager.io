@@ -19,7 +19,7 @@ export function fixedCosts(s) {
   const ads = Ads.total(s.plan.ads), service = St.serving(s).cost;
   return [
     ['Production staff', s.workers * Pay.worker(s)], ['Production lines, rent', s.lines * C.line.rent], ['Sales team', s.reps * Pay.rep(s)], ['Customer service', service], ['Marketing', ads],
-    ['Managers', E.managerCost(s)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', E.placeOf(s).rent], ['New model', s.model || s.plan.model ? r(E.modelCost(s) / C.model.months) : 0],
+    ['Managers', E.managerCost(s)], ['Your own pay', E.ownerCost(s)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', E.placeOf(s).rent], ['New model', s.model || s.plan.model ? r(E.modelCost(s) / C.model.months) : 0],
     ['Offices and ads abroad', Mk.fixed(s)], ['Interest', r(s.b.loan * E.rate(s) / 12)], ['Wear on equipment', s.lineAssets.reduce((a, x) => a + Math.min(x.left, x.monthly), 0)],
   ].filter(x => x[1]);
 }
@@ -33,6 +33,8 @@ export function findings(s, n = 1) {
   const rev = sum('revenue'), sold = tot('sold'), direct = -sum('material') - sum('shipping'), pre = sum('pretax') - sum('odd'), fixed = rev - direct - pre, left = sold ? (rev - direct) / sold : 0, wanted = tot('want'), missed = tot('missed');
 
   if (h.b.cash < 0) add('overdraft', 1e9, 'You are living on the overdraft', `The account is ${kr(-h.b.cash)} below zero. It costs ${E.OVERDRAFT_RATE * 100}% a year, and at ${kr(E.overdraft(s))} the bank says stop. A company fails when it can't pay, even if it makes a profit.`, [['Cash', kr(h.b.cash)], ['Owed by shops', kr(h.b.receivables)], ['Tied up in stock', kr(h.b.inventory)], ['Bills to pay', kr(h.b.payables)]], ['loan', 'terms', 'make']);
+
+  if (s.under) add('under', 9e8, 'The company owes more than it owns', `Equity is ${kr(E.equity(s))}, and it has been negative for ${s.under > 1 ? `${s.under} months` : 'a month'}. After ${C.bank.under} months in a row the bank says stop, even if there is money in the account.`, [['Equity', kr(E.equity(s))], ['Loan', kr(s.b.loan)]], ['price', 'channels']);
 
   if (pre < 0 && whole < 0 && sold && left <= 0) add('pair', -pre * 2, 'You lose money on every pair', `A pair brought in ${kr(rev / sold)} on average, but the variable costs, material and delivery, were ${kr(direct / sold)}. The contribution is negative, so selling more makes the loss bigger.`, [['Sales per pair', kr(rev / sold)], ['Variable costs per pair', kr(direct / sold)], ['Contribution per pair', kr(left)]], ['price', 'quality', 'delivery', 'promo']);
   else if (pre < 0 && whole < 0) add('breakeven', -pre * 1.5, sold ? 'Sales don\u2019t cover the fixed costs' : 'You had no shoes to sell', sold ? `Each pair contributed ${kr(left)} after its variable costs, material and delivery. The fixed costs were ${kr(per(fixed))}${each}, so it took ${pairs(Math.ceil(fixed / left / list.length))}${each} to break even. You sold ${E.fmt(per(sold))}. More pairs, a higher contribution per pair or lower fixed costs closes the gap.` : `The fixed costs of ${kr(per(fixed))}${each} are there also when nothing is sold. ${pairs(wanted)} were ordered, but the shelves were empty.`, [['Contribution per pair', kr(left)], ['Fixed costs' + each, kr(per(fixed))], ['Break-even', sold ? pairs(Math.ceil(fixed / left / list.length)) : '\u2013'], ['Sold' + each, pairs(per(sold))]], ['price', 'channels', 'workers', 'reps']);

@@ -210,6 +210,8 @@ export const followed = s => {
 };
 // What an accepted offer adds to the pairs needed, or takes away
 const taken = s => !s.accepted || !s.offer ? 0 : s.offer.id === 'bulk' ? s.offer.units : s.offer.id === 'surplus' ? -s.offer.units : 0;
+/** What the owner takes out to live on. */
+export const ownerCost = s => s.month < C.owner.after ? 0 : Pay.cost(s, C.owner.wage);
 export const managerCost = (s, on = s.managers) => C.managers.reduce((a, x) => a + (on?.[x.id] ? role(s, x.id).wage : 0), 0);
 export const equity = s => s.b.capital + s.b.retained;
 export const labour = s => buys(s) ? 0 : r(Pay.worker(s) / output(s));
@@ -244,7 +246,9 @@ export function loanCaps(s) {
   const assets = s.b.cash + s.b.receivables + s.b.inventory + s.b.equipment + s.b.goodwill, t = s.want.solidity / 100;
   return { bank: bankLimit(s), own: t ? Math.max(0, Math.floor((equity(s) / t - assets + s.b.loan) / 10000) * 10000) : Infinity };
 }
-export const loanLimit = s => Math.max(s.b.loan, bankLimit(s));
+/** In the month the bank gives you, it lends more than usual. */
+export const rescue = s => s.grace === s.month && s.b.cash < 0 ? LEVELS[s.level].overdraft * C.bank.rescue : 0;
+export const loanLimit = s => Math.max(s.b.loan, bankLimit(s)) + rescue(s);
 function bankLimit(s) {
   const last = s.history.slice(-6);
   const avg = last.length ? last.reduce((a, h) => a + h.pl.ebitda, 0) / last.length : buys(s) ? 0 : 20000;
@@ -337,7 +341,10 @@ export const dec = v => { const x = v.toFixed(1); return x === '-0.0' ? '0.0' : 
 export const fmt = n => r(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0').replace('-', '\u2212');
 
 /** Shops order from a price list, so the price and the shoe itself stay the same for a while after a change. */
-export const locked = s => !!s.held && s.month < s.held.until;
+export const locked = s => !!s.held && s.month < s.held.until && !s.plan.early;
+/** What it costs to change the price list before its time: shops and customers who just bought get money back. */
+export const earlyCost = s => { const l = s.history.slice(-3); return Math.max(C.price.least, r((l.length ? l.reduce((a, h) => a + h.pl.online + h.pl.wholesale, 0) / l.length : 0) * C.price.early / 1000) * 1000); };
+const running = s => !!s.held && s.month < s.held.until;
 
 const TEAM = { workers: 'the production staff', reps: 'the sales team', service: 'customer service' };
 /** Who leaves when, as in \u201c2 leave after March and 1 after May\u201d. */
@@ -377,12 +384,15 @@ export function cleanPlan(s) {
 export function step(old, { noise = true } = {}) {
   const s = cleanPlan(structuredClone(old));
   if (s.over) return s;
-  const pl = zero(PL), cf = zero(CF), open = { ...s.b }, plan = s.plan, notes = [], count = Pn.note(s);
+  const pl = zero(PL), cf = zero(CF), open = { ...s.b }, plan = s.plan, notes = [], count = Pn.note(s), ads = plan.ads; let broke = 0;
 
   if (s.held && (plan.price !== s.held.price || plan.quality !== s.held.quality)) {
+    if (running(s)) broke = earlyCost(s);
     s.held = { price: plan.price, quality: plan.quality, until: s.month + C.price.months }; s.pay.at = s.pay.prices;
     notes.push(`Your new price holds until ${monthName(s.held.until)}`);
   }
+  // Ads are paid by card. They stop when the account is empty and the bank says no
+  { const all = Ads.total(plan.ads), room = Math.max(0, s.b.cash + plan.loan - due(s) + overdraft(s) + Math.max(0, s.history[s.history.length - 1]?.cf.fromCustomers || 0)); if (all > room) { plan.ads = Object.fromEntries(Object.entries(ads).map(([k, v]) => [k, v > 1 ? Math.floor(v * room / all) : v])); notes.push(`The card was declined, so the ads stopped at ${fmt(Ads.total(plan.ads))} kr`); } }
   for (const mk of Mk.open(s)) if (mk.price !== mk.held) { mk.held = mk.price; mk.until = s.month + C.price.months; }
 
   const selling = plan.lines < 0 ? sale(s) : null; // the price that was shown
@@ -480,9 +490,11 @@ export function step(old, { noise = true } = {}) {
   spend('service', 'staff', St.serving(s).cost);
   spend('rent', 'running', placeOf(s).rent);
   spend('lineRent', 'running', s.lines * C.line.rent);
-  spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s));
+  spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s) + ownerCost(s));
   if (plan.model && !s.model) { s.model = C.model.months; notes.push('Started work on a new model'); }
   if (s.model) spend('design', 'running', r(modelCost(s) / C.model.months));
+
+  if (broke) { spend('other', 'running', broke); s.sat = clamp(s.sat - 4, 0, 100); notes.push(`Changing the price list early cost ${fmt(broke)} kr, paid back to shops and customers who had just bought`); }
 
   // 6. Wear on the equipment
   for (const a of s.lineAssets) { const w = Math.min(a.left, a.monthly); if (!a.left) a.extra = (a.extra || 0) + 1; a.left -= w; s.b.equipment -= w; result('depreciation', -w); }
@@ -585,12 +597,14 @@ export function step(old, { noise = true } = {}) {
   if (plan.managers.production && !has(s, 'production')) plan.follow = true; // a new production manager takes over the number of pairs
   if (plan.managers.marketing && !has(s, 'marketing')) { plan.adsBy = true; plan.adTotal = Ads.total(plan.ads); } // and a marketing manager the division of the ad budget
   s.place = plan.place; notes.push(...staffNotes(St.close(s, quits, s.month - 1, joined))); P.change(s); s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
-  delete plan.cut; plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0; plan.enter = plan.exit = plan.buy = null;
+  delete plan.cut; plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0; plan.enter = plan.exit = plan.buy = null; plan.ads = ads; delete plan.early;
   if (back !== undefined) plan.make = back;
   s.offer = null; s.accepted = false; s.news = null; delete s.notice;
-  if (s.b.cash < -overdraft(s)) s.over = true;
+  // The bank waits a month the first time, and a company can't owe more than it owns for ever
+  const last = s.b.cash < -overdraft(s) && !s.grace; if (last) s.grace = s.month; else if (s.b.cash < -overdraft(s)) { s.over = true; s.cause = 'cash'; }
+  s.under = equity(s) < 0 ? (s.under || 0) + 1 : 0; if (!s.over && s.under >= C.bank.under) { s.over = true; s.cause = 'equity'; }
   if (s.month === RUN_MONTHS) s.finished = true;
-  if (noise && !s.over) { surprise(s); if (fresh && !s.news) { const x = M.about(fresh[0]); s.news = { title: `${x.name} enters the market`, text: x.plan }; } if (s.month % 12 === 0) B.newBudget(s); }
+  if (noise && !s.over) { surprise(s); if (fresh && !s.news) { const x = M.about(fresh[0]); s.news = { title: `${x.name} enters the market`, text: x.plan }; } if (last) s.news = { title: 'The bank gives you one month', bank: true, text: `The account is ${fmt(-s.b.cash)} kr below zero, and the limit is ${fmt(overdraft(s))}. If it is still past the limit when ${monthName(s.month)} closes, the company is over. The bank can lend up to ${fmt(loanLimit(s))} kr in all this month. You can also sell what you have, or cut the costs.` }; else if (s.under === 1 || s.under === 9) s.news = { title: 'The company owes more than it owns', text: `Equity is ${fmt(equity(s))} kr. The bank accepts that for ${C.bank.under} months in a row${s.under > 1 ? `, and ${C.bank.under - s.under} are left` : ''}. A profit brings it back.` }; if (s.month % 12 === 0) B.newBudget(s); }
   if (noise && plan.adsBy && has(s, 'marketing')) plan.ads = Ads.divide(s, plan.adTotal);
   if (noise && plan.follow && has(s, 'production')) plan.make = followed(s);
   if (!plan.follow && plan.make > space(s)) notes.push(space(s) ? `There is only room for ${fmt(space(s))} more pairs, so the next order was lowered to that` : 'The storage is full, so nothing more fits until you have sold some');

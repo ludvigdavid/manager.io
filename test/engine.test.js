@@ -423,7 +423,7 @@ test('the DuPont factors multiply to the return on equity already shown, and the
 import * as Ad from '../docs/advice.js';
 test('the CFO and the managers count the same way on what can be paid for, and growth can mean own production', () => {
   const kinds = new Set(); let own = 0, loans = 0;
-  for (let k = 0; k < 14; k++) { let s = newGame({ seed: k * 19 + 1, level: 'easy', setup: { place: k % 2 ? 'home' : 'factory', position: 'value', sales: 'online' } }); s.b.cash += k * 1e5; s.b.capital += k * 1e5; if (k % 2) s.plan.place = 'store'; s.plan.make = 250; s.plan.ads = { social: k > 6 ? 120000 : 60000, creators: k > 6 ? 80000 : 0, community: 20000 };
+  for (const k of [...Array(14).keys(), 25, 27, 35]) { let s = newGame({ seed: k * 19 + 1, level: 'easy', setup: { place: k % 2 ? 'home' : 'factory', position: 'value', sales: 'online' } }); s.b.cash += k * 1e5; s.b.capital += k * 1e5; if (k % 2) s.plan.place = 'store'; s.plan.make = 250; s.plan.ads = { social: k > 6 ? 120000 : 60000, creators: k > 6 ? 80000 : 0, community: 20000 };
     for (let i = 0; i < 36 && !s.over; i++) { if (i === 1) s.plan.managers = { ...team }; if (i === 2) s.plan.follow = true; s = step(s); const g = Ad.growth(s); if (!g) continue; kinds.add(g.kind); assert(!/NaN|undefined|Infinity/.test(g.why + g.cfo + JSON.stringify(g.figures)));
       if (g.kind !== 'grow') continue; const x = structuredClone(s); if (g.own) own++; Ord.mad(x); const no = x.orders.held.find(y => y.key === g.next.key), yes = x.orders.done.find(y => y.key === g.next.key);
       if (g.cfo.startsWith('The money is there')) assert(!no || x.orders.done.length, g.cfo); if (/can.t pay/.test(g.cfo)) assert(!yes, g.cfo); if (yes && g.own) assert.equal(x.plan.lines, g.next.lines); if (x.orders.done.some(y => y.key === 'loan' && y.to > y.from)) loans++; if (yes && i % 4 === 0) s = x; } }
@@ -453,7 +453,7 @@ test('the safety stock is what the owner set, the pairs follow the plans, and ru
   for (const b of [0, 10, 20]) for (let k = 0; k < 6; k++) { let s = newGame({ seed: k * 31 + 7, level: 'easy', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 5e6; s.b.capital += 5e6; s.lines = 6; s.workers = s.plan.workers = 18; s.plan.make = 900; s.strategy.buffer = b;
     for (let i = 0; i < 30; i++) { if (i === 1) s.plan.managers.production = true; if (i > 2) { s.people.list.production.t = -0.8; assert.equal(En.extra(s), b);
         const x = En.followed(s), y = structuredClone(s); y.plan.ads = { social: 100000 }; assert(En.followed(y) >= x); if (!En.locked(y)) { y.plan.price = Math.round(y.plan.price * 1.2 / 10) * 10; y.plan.ads = s.plan.ads; assert(En.followed(y) <= x); } }
-      if (i === 24) { s.workers = s.plan.workers = 2; } s.b.cash = Math.max(s.b.cash, 1e6); s = step(s); const h = s.history.at(-1), w = Pn.why(h); if (i > 4 && i < 24 && h.missed) out[b]++; if (w) { assert(!/NaN|undefined/.test(w.text), w.text); if (w.id === 'staff') limits++; if (w.id === 'more') more++; } } }
+      if (i === 24) { s.workers = s.plan.workers = 2; } { const n = Math.max(0, 1e6 - s.b.cash); s.b.cash += n; s.b.capital += n; } s = step(s); const h = s.history.at(-1), w = Pn.why(h); if (i > 4 && i < 24 && h.missed) out[b]++; if (w) { assert(!/NaN|undefined/.test(w.text), w.text); if (w.id === 'staff') limits++; if (w.id === 'more') more++; } } }
   assert(out[0] > out[10] && out[10] > out[20], JSON.stringify(out)); assert(limits && more);
 });
 import * as Mk from '../docs/markets.js';
@@ -702,4 +702,13 @@ test('own production and suppliers can be swapped, and the purchasing manager we
   const o = Ord.mad(structuredClone(s)); assert(o.done.some(y => y.key === 'supplier' && y.to === 'direct'));
   const poor = structuredClone(s); poor.b.cash = 0; assert(!Adv.source(poor)?.can); const home = structuredClone(s); home.place = home.plan.place = 'home'; assert.equal(Adv.source(home), null);
   s.plan.supplier = 'direct'; for (let i = 0; i < 6; i++) { s = step(s); assert(balances(s.b)); assert(s.units <= En.storage(s)); } assert(s.history.at(-1).sold > 0);
+});
+
+test('the bank waits one month, stops a company that owes more than it owns for a year, and a price can be changed early at a cost', () => {
+  let s = newGame({ seed: 4, level: 'normal', setup: { place: 'home' } }); s.b.cash -= 200000; s.b.capital -= 200000; s.plan.make = 0; const normal = En.loanLimit(s);
+  s = step(s); assert(!s.over && s.grace === 1 && s.news.bank); assert(En.loanLimit(s) > normal && balances(s.b)); const t = structuredClone(s); s = step(s); assert(s.over && s.cause === 'cash');
+  t.plan.loan = 200000; let u = step(t); assert(!u.over); for (let i = 0; i < 14 && !u.over; i++) { u.b.cash += 20000; u.b.capital += 20000; u.b.loan += 20000; u.b.capital -= 20000; u.plan.make = 0; u = step(u); } assert(u.over && u.cause === 'equity' && u.under === 12);
+  let p = newGame({ seed: 4, level: 'easy', setup: { place: 'factory' } }); p.plan.make = 300; p.plan.price = 900; p = step(p); assert(En.locked(p)); const q = structuredClone(p); q.plan.early = true; assert(!En.locked(q)); const same = step(q); assert.deepEqual(same.b, step(p).b); assert(!same.plan.early);
+  q.plan.price = 1100; const cost = En.earlyCost(q), z = step(q); assert.equal(z.history.at(-1).price, 1100); assert(cost > 0 && -z.history.at(-1).pl.other >= cost); assert(En.locked(z) && balances(z.b));
+  const ads = newGame({ seed: 4, level: 'normal', setup: { place: 'home' } }); ads.plan.ads = { own: 1, social: 150000, creators: 250000 }; const y = step(ads); assert(-y.history[0].pl.marketing < 200000 && y.plan.ads.creators === 250000);
 });

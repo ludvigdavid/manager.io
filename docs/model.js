@@ -4,9 +4,11 @@
 import { COMPANY as C } from './company.js';
 
 const L = C.model, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), r = Math.round;
-export const LOW = 0.6;
+export const LOW = 0.15;
+/** Interest falls slowly at first, and faster when the model has become old-fashioned. */
+const old = x => (x < L.tired ? L.tired - (L.tired - x) * L.faster : x), less = x => Math.max(LOW, x - L.fade * (x <= L.tired ? L.faster : 1));
 /** How interested people are in a model that has been sold for so many months. */
-export const curve = (peak, age) => Math.max(LOW, peak - (age < L.grow ? L.below * (1 - age / L.grow) : age <= L.grow + L.top ? 0 : (age - L.grow - L.top) * L.fade));
+export const curve = (peak, age) => Math.max(LOW, old(peak - (age < L.grow ? L.below * (1 - age / L.grow) : age <= L.grow + L.top ? 0 : (age - L.grow - L.top) * L.fade)));
 /** A model that never caught on. It shows after a few months. */
 export const flopped = s => !!s.life && s.life.peak < 1 && s.life.flop && s.life.age >= 3;
 /** 0 new and unknown, 1 growing, 2 at the top or slowly losing, 3 old. */
@@ -17,7 +19,7 @@ export const ripe = s => !s.life || flopped(s) || s.life.age >= L.rest;
 export const gain = s => { let sum = 0; const p = 1 + (L.usual - 1) * rested(s, L.months), at = L.months; for (let i = 0; i < 12; i++) sum += curve(p, i) - later(s, at + i); return sum / 12; };
 /** Time to start on the next one: people are ready for it, and it would give clearly more than the one there is. */
 export const due = s => !s.model && !s.plan.model && ripe(s) && (flopped(s) || s.fresh < 1) && gain(s) > 0.06;
-const later = (s, i) => (s.life ? curve(s.life.peak, s.life.age + i) : Math.max(LOW, s.fresh - i * L.fade));
+const later = (s, i) => (s.life ? curve(s.life.peak, s.life.age + i) : Array.from({ length: i }).reduce(less, s.fresh));
 const rested = (s, more = 0) => (!s.life || s.life.flop ? 1 : clamp((s.life.age + more) / L.rest, 0, 1));
 /** The month's end. luck gives a number from 0 to 1, or null when nothing is left to chance. Returns 'new' when one was launched. */
 export function pass(s, luck) {
@@ -26,7 +28,7 @@ export function pass(s, luck) {
     s.life = { age: 0, flop, peak: flop ? L.miss : 1 + (L.usual - 1 + (b - 0.5) * L.spread) * rest, m: s.month + 1 };
     s.fresh = curve(s.life.peak, 0); return 'new';
   }
-  if (s.life) { s.life.age++; s.fresh = curve(s.life.peak, s.life.age); } else s.fresh = Math.max(LOW, s.fresh - L.fade);
+  if (s.life) { s.life.age++; s.fresh = curve(s.life.peak, s.life.age); } else s.fresh = less(s.fresh);
   return s.life && s.life.age === 3 ? (s.life.flop ? 'flop' : 'hit') : '';
 }
 /** Pairs nobody at full price wants any more: all of the old model when the next one arrives, and some of what has stood for a long time. usual: what is sold in an ordinary month. */

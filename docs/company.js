@@ -6,7 +6,11 @@ export const COMPANY = {
   season: [0.82, 0.85, 1.05, 1.18, 1.2, 1.0, 0.86, 1.06, 1.08, 0.98, 1.1, 1.3],
   // What it costs to be seen, compared with an ordinary month
   adSeason: [0.82, 0.88, 0.95, 1, 1.02, 1, 0.9, 0.95, 1, 1.05, 1.25, 1.32],
-  price: { min: 300, max: 2500, step: 10, start: 990, months: 6 },
+  price: { min: 300, max: 2500, step: 10, start: 990, months: 6, early: 0.12, least: 2000 },
+  // What the owner lives on. The first year it comes from savings
+  owner: { wage: 12000, after: 12 },
+  // under: months with negative equity before the bank stops the company. rescue: what it lends beyond the usual in the month it gives you, as a share of the usual overdraft
+  bank: { under: 12, rescue: 1 },
   wholesaleShare: 0.65, // what a retailer pays, as a share of the online price
   qualities: [
     { id: 'basic', name: 'Basic', note: 'Synthetic upper, simple sole', material: 150, buy: 390, ref: 790, target: 38, reach: 1.6, speed: 1.25, bulk: 0.25 },
@@ -83,7 +87,7 @@ export const COMPANY = {
   ],
   // grow: months until a new model is known, below: how far under its top it starts, top: months it stays there, fade: what it loses a month after that
   // usual and spread: how high it gets, flop: the chance that people don't like it, miss: what it reaches then, rest: months before people are ready for another
-  model: { cost: 240000, months: 3, grow: 4, below: 0.08, top: 3, fade: 0.014, usual: 1.15, spread: 0.12, flop: 0.15, miss: 0.9, rest: 11 },
+  model: { cost: 240000, months: 3, grow: 4, below: 0.08, top: 3, fade: 0.014, tired: 0.6, faster: 1.8, usual: 1.15, spread: 0.12, flop: 0.15, miss: 0.9, rest: 11 },
   bonus: { managers: 1.2, staff: 0.3 }, // how much better the work gets for each part of the salary that can be won
   outlet: { price: 0.4, months: 2, share: 0.15 }, // what an outlet pays of the cost, and the share of the pairs above so many months of sales that goes there each month
   // The competitors, all invented. guess: how far off their forecasts are. every/at: how often and when they look at the price, which then holds for price.months.
@@ -100,7 +104,7 @@ export const COMPANY = {
   ],
   // Buying a competitor. years: how many years of profit a company is paid for. extra: what the owners want on top, by how much they like their company. least: the lowest price.
   // keep and shops: share of customers and shops that stay, for the same kind of shoe, the next one and a very different one. clearing: what stock and lines nobody needs bring in. most: share of the market the competition authority allows. All figures are invented.
-  deals: { years: 4.5, extra: { holm: 1.35, neon: 1.1, midtown: 1.2, other: 1.2 }, least: 200000, joining: 0.03, keep: [0.42, 0.24, 0.1], shops: [0.7, 0.5, 0.3], clearing: 0.6, pairs: 700, upset: 6, most: 75 },
+  deals: { years: 4.5, extra: { holm: 1.35, neon: 1.1, midtown: 1.2, other: 1.2 }, least: 200000, joining: 0.03, share: 0.3, dearer: 0.25, keep: [0.42, 0.24, 0.1], shops: [0.7, 0.5, 0.3], clearing: 0.6, pairs: 700, upset: 6, most: 70 },
   // Those who enter when somebody has been bought. They play like one of the others
   newcomers: [
     { id: 'lyra', like: 'neon', name: 'Lyra', idea: 'New and loud', plan: 'Started by people who left the company you bought. Sells online first and spends on being seen.', price: 1040, brand: 46, aware: 26, shops: 5, lines: 1, most: 3, loan: 400000, cash: 1100000, units: 260 },

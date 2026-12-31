@@ -22,9 +22,9 @@ export function drive(s, id) {
 /** How the pay compares with what others pay, in percent. */
 export const gap = s => (own(s) / trade(s) - 1) * 100;
 /** How much people get done: a little more when they are well paid, less when they aren't. */
-export const effort = s => clamp(1 + gap(s) * (gap(s) < 0 ? 0.015 : 0.008), 0.7, 1.06) * (1 + drive(s, 'staff'));
+export const effort = s => clamp(1 + gap(s) * (gap(s) < 0 ? 0.02 : 0.008), 0.45, 1.06) * (1 + drive(s, 'staff'));
 /** The chance in a month that someone leaves for a better paid job. */
-export const quits = s => clamp((-gap(s) - 2) * 0.025, 0, 0.25);
+export const quits = s => clamp((-gap(s) - 2) * 0.03, 0, 0.6);
 /** The review itself, when January closes. */
 export function review(s) {
   const t = agreed(s), mine = raise(s), up = r(t * 0.67 * 10) / 10;
