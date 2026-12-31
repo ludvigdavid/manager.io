@@ -30,11 +30,30 @@ function rnd(m) {
 
 function fresh(x) {
   const v = { id: x.id, quality: x.quality, price: x.price, brand: x.brand, aware: x.aware, shops: x.shops, sat: x.sat, lines: x.lines, ads: x.ads, fresh: x.fresh, model: 0, hold: 0, sale: 0, units: x.units, wants: [], closed: 0, moves: [], hist: [], red: 0 };
-  v.b = { cash: x.cash, inventory: x.units * pairCost(v), equipment: x.lines * C.line.cost * 0.6, loan: x.loan };
+  v.b = { cash: x.cash, inventory: x.units * pairCost(v), equipment: x.lines * C.line.cost * 0.6, loan: x.loan }; v.cap = Math.max(100000, Math.min(500000, worthOf(v))); v.acc = null;
   return v;
 }
+/* The yearly reports, which are public. The figures of the year are added up month by month, and the report is made when December is closed. annual.js reads them. */
+const worthOf = v => v.b.cash + v.b.inventory + v.b.equipment - v.b.loan, SUM = ['rev', 'goods', 'other', 'staff', 'wear', 'interest', 'tax'];
+const book = (v, x) => { v.acc ||= { n: 0, ...Object.fromEntries(SUM.map(k => [k, 0])) }; for (const k in x) v.acc[k] += x[k]; };
+const file = (v, y, acc = v.acc) => { v.books = [...(v.books || []).filter(k => k.y !== y), { y, ...acc, b: { gear: v.b.equipment, stock: v.b.inventory, owed: 0, cash: v.b.cash, loan: v.b.loan, bills: 0, cap: v.cap } }].slice(-6); };
+/** The year before the player starts, played by themselves, so there is a report to read from the first day. What they own is what they start with. */
+function yearBefore(m, seed) {
+  const old = { seed: (seed ^ 0x1b873593) | 0, list: m.list.map(v => fresh({ ...info[v.id], id: v.id })) }, s = { plan: { price: C.price.start, quality: 'standard' }, history: [], rivals: old };
+  for (let i = 0; i < 12; i++) play(old, s, { month: i, mood: 1, pull: 0, price: C.price.start, quality: 'standard', ads: 0, want: 0, margin: 0, served: 0 });
+  for (const v of m.list) { const o = old.list.find(x => x.id === v.id), k = o.books?.at(-1); if (k) { const { y, b, ...acc } = k; file(v, 0, acc); } }
+  return m;
+}
+/** Companies saved before there were reports: made from what is remembered about each month. */
+export function oldBooks(m) {
+  for (const v of m.list) { if (v.books) continue; v.cap ||= Math.max(100000, Math.min(500000, worthOf(v))); v.books = [];
+    for (const y of [...new Set(v.hist.map(h => Math.floor(h.m / 12)))]) {
+      const l = v.hist.filter(h => Math.floor(h.m / 12) === y); if (l.at(-1).m % 12 !== 11) continue; const of = f => l.reduce((a, h) => a + f(h), 0), rev = of(h => h.rev), pre = of(h => h.pre), goods = Math.min(rev * 0.8, of(h => h.sold) * pairCost(v)), wear = r(v.lines * C.line.cost / C.line.life) * l.length, interest = r(v.b.loan * 0.08 / 12) * l.length, rest = rev - goods - wear - interest - pre, staff = r(Math.max(0, rest) * 0.3);
+      file(v, y + 1, { n: l.length, rev, goods: r(goods), other: rev - r(goods) - wear - interest - pre - staff, staff, wear, interest, tax: pre - of(h => h.net) }); v.books.at(-1).b.cash = l.at(-1).cash;
+    } }
+}
 export function newMarket(seed, defs = C.rivals) {
-  return { seed: (seed ^ 0x5bd1e995) | 0, list: defs.map(x => fresh(info[x.id])), flaws: flaws(seed) };
+  return yearBefore({ seed: (seed ^ 0x5bd1e995) | 0, list: defs.map(x => fresh(info[x.id])), flaws: flaws(seed) }, seed);
 }
 /** Some of them hide something that a buyer would have to pay for. Decided from the start, so nobody can try again. */
 export function flaws(seed) {
@@ -119,7 +138,7 @@ function imitate(m, v, s, you, month, say) {
     if (c.k <= 0) { say('x', 'Stopped selling its copy of your shoe'); v.copy = null; v.rest = month + 8; return; }
     if (alive && month >= c.hold) { const p = r(Math.max(floor, you.price * (0.95 - 0.05 * k)) / 10) * 10; if (Math.abs(p - c.price) >= 20) { say('tag', `${p < c.price ? 'Lowered' : 'Raised'} the price of its copy of your shoe from ${E.fmt(c.price)} to ${kr(p)}`); c.price = p; } c.hold = month + C.price.rivals; }
   } else if (h.v > 0.62 - 0.4 * k && v.b.cash > 600000 && month >= (v.rest || 0) && rnd(m) < 0.16 * k + 0.02) {
-    const price = r(Math.max(floor, you.price * (0.95 - 0.05 * k)) / 10) * 10; v.b.cash -= 250000;
+    const price = r(Math.max(floor, you.price * (0.95 - 0.05 * k)) / 10) * 10; v.b.cash -= 250000; book(v, { other: 250000 });
     v.copy = { quality: you.quality, price, k: 0.12, m: month, hold: month + C.price.rivals, left: 0 }; say('copy', `Brought out a ${q.name.toLowerCase()} shoe much like yours for ${kr(price)}`);
   }
   if (!v.serves && you.served >= 24 && h.v > 0.75 - 0.35 * k && v.b.cash > 700000 && rnd(m) < 0.09) { v.serves = true; say('truck', 'Offers quick delivery and a service desk, like you'); }
@@ -155,6 +174,7 @@ export function play(m, s, you) {
     if (v.closed) { if (v.bought === undefined) reopen(v, month); continue; }
     sell(m, v, o, season * k * Y.lift(s, v.quality), month, year, r((you.want || 0) * taken(s, v) * 0.7));
     decide(m, v, s, you, month);
+    if (month % 12 === 11 && !v.closed && v.acc) { file(v, Math.floor(month / 12) + 1); v.acc = null; }
   }
 }
 
@@ -181,6 +201,8 @@ function sell(m, v, o, mood, month, year, copied = 0) {
   const tax = pre > 0 ? r(pre * E.TAX) : 0, net = pre - tax;
   v.b.equipment -= wear;
   v.b.cash += rev - make * cost - running - model - interest - tax;
+  const people = r((v.shops / C.rep.retailers * C.rep.wage + x.care + (v.serves ? 38000 : 0)) * lvl(v)) + (staff - Math.min(staff, r(make * E.labour() * lvl(v)))), bought = more - extra;
+  book(v, { n: 1, rev, goods: used + bought, staff: people, other: running - people - bought + model, wear, interest, tax });
   const miss = wanted ? (wanted - sold) / wanted : 0, q = matter(v), value = q.ref * lvl(v) * dear(v) * (0.86 + v.brand / 360), fair = clamp((value - shelf(v)) / value, -0.4, 0.3) * 30;
   v.sat = clamp(v.sat + (x.sat + fair * 0.6 - miss * 70 - v.sat) * 0.25, 0, 100);
   v.brand = clamp(v.brand + (q.target + fair + x.lift - v.brand) * 0.07 + (v.sat - 60) * 0.02 - (v.sale ? 1.6 : 0) - Math.min(2, miss * 4), 5, 96);
@@ -233,7 +255,7 @@ function decide(m, v, s, you, month) {
   // Marketing
   const before = v.ads;
   if (poor) v.ads = Math.max(0, v.ads - 1); else if (x.follows && month % 3 === 1) v.ads = clamp(v.ads + (you.ads / 25000 > v.ads ? 1 : 0), 0, 4); else if (v.ads < x.ads && margin > 0) v.ads++;
-  if (rnd(m) < x.splash && v.b.cash > 500000) { v.b.cash -= 150000; v.aware = clamp(v.aware + 16, 0, 96); say('horn', 'Ran a big campaign'); }
+  if (rnd(m) < x.splash && v.b.cash > 500000) { v.b.cash -= 150000; book(v, { other: 150000 }); v.aware = clamp(v.aware + 16, 0, 96); say('horn', 'Ran a big campaign'); }
   else if (v.ads !== before && Math.abs(v.ads - x.ads) >= 1) say('horn', v.ads > before ? 'Spends more on marketing' : 'Cut back on marketing');
   // Short of money: borrow, then sell a line, then close
   if (v.b.cash < 0) {

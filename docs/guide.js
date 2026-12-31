@@ -20,7 +20,7 @@ export const TIPS = {
   cf: () => 'The cash flow shows why the account went up or down. Look here when the profit is good and the account is still empty.',
   budget: () => 'The budget is your own plan for the year. After each month it is compared with what really happened.',
   aims: () => 'The targets are yours. Nobody stops you from missing them, but each January you see how the year went against them.',
-  market: () => 'The competitors run their own companies, with their own ideas and mistakes. Tap one to see its price, its money and what it did lately.',
+  market: () => 'The competitors run their own companies, with their own ideas and mistakes. Tap one to see its price and its yearly report. The rest has to be found out with market research.',
   org: s => s.place === 'home' ? 'You are alone for now, and there is no place for staff at home. With a warehouse you can hire salespeople and managers here.' : 'Managers cost a salary each month. They tell you what they see, and can be given free rein in their own area. They aren\u2019t always right.',
   theory: () => 'Tap an idea to read it. The figures are your own and change as you play, so a page can say something else next year.',
   price: () => `A new price applies at once, but customers remember what they are used to. Price-conscious ones leave after a large rise, and small steps or a new model go down better. Under Your numbers you can work out what a pair has to cost to give the margin you want.`,

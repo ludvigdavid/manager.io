@@ -630,6 +630,7 @@ test('the price for a required margin or contribution covers all costs and leave
   const p = Setup.priceFor(y, 'unit', 400); assert(Math.abs(Setup.at(y, p).left - 400) <= 2);
 });
 
+import * as An from '../docs/annual.js';
 import * as Pcs from '../docs/prices.js';
 import * as Th from '../docs/theory.js';
 test('every theory can be written about every kind of company, from the first day to a poor one, without holes in the text', () => {
@@ -760,4 +761,15 @@ test('a new price applies at once, and the customers who are used to the old one
   for (const s of [low, fine, up.x]) assert(Math.abs(Object.values(Pcs.crowd(s).mix).reduce((a, x) => a + x, 0) - 1) < 0.01);
   assert(Pcs.crowd(low).mix.low > 0.4 && Pcs.crowd(fine).mix.high > 0.4); assert(Pcs.usual(up.x) > Pcs.usual(same.x));
   const old = JSON.parse(JSON.stringify(low)); delete old.crowd; delete old.eco.trend; old.held = { price: low.plan.price, quality: 'basic', until: 99 }; const n = step(old); assert(n.crowd && n.eco.trend && En.balances(n.b));
+});
+
+test('competitors publish a report every year that agrees with what they did, and nothing else is free', () => {
+  let s = newGame({ seed: 33, level: 'hard', setup: { place: 'factory' } }); assert(s.rivals.list.every(v => An.theirs(v).length === 1 && An.theirs(v)[0].y === 0));
+  for (let i = 0; i < 24; i++) { bots.careful(s); s = step(s); }
+  for (const v of s.rivals.list) { if (v.closed) continue; const [b, a, first] = An.theirs(v); assert.deepEqual([b.y, a.y, first.y], [2, 1, 0]);
+    const l = v.hist.filter(h => h.m >= 12); assert(Math.abs(l.reduce((t, h) => t + h.rev, 0) - b.rev) < 2); assert(Math.abs(b.cash + b.stock + b.gear - b.bills - b.loan - b.equity) < 2); assert(Math.abs(b.cash - Math.max(0, l.at(-1).cash)) < 2.6e6);
+    const paid = a.equity + b.net - b.equity; assert(Math.abs(paid - Math.round(paid / 1e6) * 1e6) < 30, v.id + ' ' + paid); // only a dividend comes between
+    assert.equal(Rs.level(s, v.id), 1); assert.equal(Rs.quality(s, v), null); assert.deepEqual(Rs.moves(s, v).filter(x => !/^(Closed|Is back|Entered)/.test(x.text)), []); }
+  assert(!Rs.market(s)); assert.equal(Rs.copies(s).length, 0); const me = An.yours(s, 2), l = s.history.slice(12); assert.equal(me.net, l.reduce((a, h) => a + h.pl.net, 0)); assert.equal(me.equity, En.equity({ b: l[11].b })); assert.equal(An.yours(s, 3), null);
+  for (const v of s.rivals.list) { delete v.books; delete v.cap; delete v.acc; } const old = En.upgrade(JSON.parse(JSON.stringify(s))); for (const v of old.rivals.list) if (!v.closed) { const b = An.theirs(v); assert.deepEqual(b.map(x => x.y), [2, 1]); assert(b.every(x => x.goods <= 0 && x.other <= 0)); }
 });

@@ -1,5 +1,5 @@
-// What you know about the competitors. The price, the models and the shops can be seen by anyone. Everything else has to be found out, comes as a range, and grows old.
-// Level 1 public, 2 estimates (sales, ads, orders they take), 3 insight (how customers see them, costs, finances), 4 early warning (what they plan). Pure functions.
+// What you know about the competitors. Anyone can see the price in the shops and read the yearly reports (annual.js), and has to make up their own mind. Everything else has to be found out, comes as a range, and grows old.
+// Level 1 public, 2 estimates (what kind of company it is, material, shops, sales, ads, orders they take), 3 insight (how customers see them, costs, finances), 4 early warning (what they plan). Pure functions.
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as M from './rivals.js';
@@ -9,7 +9,7 @@ import { help } from './coach.js';
 
 const R = C.research, r = Math.round, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), kr = n => E.fmt(n) + '\u00a0kr';
 export const LEVELS = [
-  { name: 'Public', note: 'Price, models and shops, which anyone can see' }, { name: 'Estimates', note: 'About what they sell, spend on ads and take from you' },
+  { name: 'Public', note: 'The price in the shops and the yearly report' }, { name: 'Estimates', note: 'Material, shops, sales, ads and what they take from you' },
   { name: 'Insight', note: 'How customers see them, what a pair costs them, and their finances' }, { name: 'Early warning', note: 'What they seem to be planning' },
 ];
 // The level each figure takes, and how wide the range is there: a share of the figure, or points for what is counted in points
@@ -53,9 +53,16 @@ export const off = (s, v, key) => { const p = points(s, v.id); return p >= R.lev
 /** A new model since the month means that the shoe that was taken apart is no longer sold. */
 const since = (v, m) => v.moves.some(x => x.m > m && /^Released/.test(x.text));
 
+/** The material of their shoe, or null when nobody has looked. */
+export const quality = (s, v) => (level(s, v.id) > 1 || mem(s, v.id).torn && !since(v, mem(s, v.id).torn.m) ? v.quality : null);
+/** Those who are known to sell a copy of the player's shoe. */
+export const copies = s => s.rivals.list.filter(v => v.copy && !v.closed && level(s, v.id) > 1);
+/** Is enough known about what everyone sells to say how large the market is, and the player's share of it? */
+export const market = s => s.rivals.list.every(v => v.closed || est(s, v, 'rev'));
+
 /* ---------- What they do ---------- */
 const HIDDEN = [[/^(Spends more on|Cut back on)/, 2], [/^(Borrowed|Bought another|Sold a production|Paid )/, 3], [/^Started work/, 4]];
-const seen = (s, id, x) => { const h = HIDDEN.find(y => y[0].test(x.text)); return !h || level(s, id) >= h[1]; };
+const seen = (s, id, x) => { const h = HIDDEN.find(y => y[0].test(x.text)); return /^(Closed down|Is back|Entered)/.test(x.text) || level(s, id) >= (h ? h[1] : 2); };
 export const moves = (s, v) => v.moves.filter(x => seen(s, v.id, x));
 export const movesIn = (s, month) => M.movesIn(s, month).filter(x => seen(s, x.id, x));
 /** What they seem to be planning. It is hearsay: some of it never happens. */
