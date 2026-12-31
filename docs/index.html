@@ -13,5 +13,8 @@
 <div id="dock"><button id="close" data-a="close"><span></span></button><nav id="tabs" aria-label="Main"></nav></div>
 <section id="welcome" hidden></section>
 <dialog id="sheet" aria-labelledby="sheet-title"><div id="grab"><i></i></div><div id="sheet-body"></div></dialog>
+<script>/* If the browser mixes old and new files the app can't start. Then the files are fetched again, once. */
+{ let up=0;const go=async()=>{if(up)return;up=1;if(document.documentElement.dataset.up)return;try{if(sessionStorage.getItem('manager-again'))throw 0;sessionStorage.setItem('manager-again','1');await Promise.allSettled(performance.getEntriesByType('resource').map(x=>x.name).filter(x=>x.startsWith(location.origin)).concat(location.href.split('#')[0]).map(f=>fetch(f,{cache:'reload'})));location.reload()}catch{document.querySelector('#view').innerHTML='<section class="pan"><h2>The app didn\u2019t start</h2><p class="mut">Your company is still kept in this browser. Close the page completely and open it again in a few minutes.</p></section>'}};
+addEventListener('error',go,true);addEventListener('unhandledrejection',go) }</script>
 <script type="module" src="app.js"></script>
 </body></html>

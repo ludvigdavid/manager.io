@@ -559,3 +559,15 @@ test('a competitor can be bought: the books balance, the people keep their time,
   // A company from before
   const old = JSON.parse(JSON.stringify(a)); old.v = 19; delete old.deals; delete old.b.goodwill; delete old.rivals.flaws; for (const h of old.history) { delete h.pl.impairment; delete h.pl.odd; delete h.cf.deals; } const up = En.upgrade(old); assert(balances(step(up).b));
 });
+
+test('nothing played is thrown away: a replaced, newer or broken company is kept, and an older one never saves over it', async () => {
+  const box = {}; let full = Infinity; globalThis.localStorage = { getItem: k => box[k] ?? null, setItem: (k, v) => { if (Object.entries(box).reduce((a, [x, y]) => a + (x === k ? 0 : y.length), 0) + v.length > full) throw Error('full'); box[k] = v; } };
+  const Keep = await import('../docs/keep.js'), at = n => { let s = newGame({ seed: 60 + n, name: 'C' + n }); s.begun = true; for (let i = 0; i < n; i++) s = step(s); return s; };
+  assert.equal(Keep.load().state, 'none'); const a = at(3), b = at(1); assert(Keep.save(a)); assert.equal(Keep.load().s.month, 3);
+  Keep.aside(); Keep.save(b); assert.deepEqual(Keep.earlier().map(x => x.name), ['C3']); assert.equal(Keep.bring(Keep.earlier()[0].at).s.name, 'C3'); Keep.save(a); assert.deepEqual(Keep.earlier().map(x => x.name), ['C1']);
+  // Another tab, with a later version of the app, has saved since
+  box['manager-game'] = JSON.stringify({ ...a, v: En.SAVE_VERSION + 1 }); assert(Keep.moved()); assert.equal(Keep.save(b), false); assert.equal(Keep.load().state, 'newer'); Keep.aside(); assert.equal(Keep.earlier().length, 2);
+  for (const t of ['{', '{}', '{"v":20,"history":[{}]}']) assert.equal(Keep.open(t).state, 'broken');
+  for (let i = 0; i < 8; i++) Keep.aside(JSON.stringify(at(1 + i))); assert.equal(Keep.earlier().length, 5);
+  full = JSON.stringify(a).length + 100; assert(Keep.save(a)); full = 10; assert.equal(Keep.save(a), false); assert(Keep.lost()); delete globalThis.localStorage;
+});
