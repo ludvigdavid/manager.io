@@ -7,7 +7,9 @@ const put = (k, v) => { try { localStorage.setItem(k, v); return true; } catch {
 const parse = t => { try { return JSON.parse(t); } catch { return null; } };
 let seen = null, failed = false; // seen: what this page last read or wrote, to notice when another tab has played on
 
+const tag = s => { s.id ||= 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }; // the same for as long as the company lives
 /** Opens a stored company. state: ok, none, newer (saved by a later version than this one) or broken. */
+export const idOf = g => g?.id || 'c' + ((g?.seed || 0) >>> 0); // older saves have no id until they are saved again
 export function open(text) {
   if (!text) return { state: 'none' }; const g = parse(text); if (!g?.history) return { state: 'broken' };
   if (g.v > SAVE_VERSION) return { state: 'newer', name: g.name, month: g.month };
@@ -16,6 +18,7 @@ export function open(text) {
 export function load() { seen = get(GAME); return open(seen); }
 /** Saves the company. A company from a later version is never written over; launch() puts it aside first. */
 export function save(s) {
+  tag(s);
   const was = get(GAME); if (was && was !== seen && parse(was)?.v > SAVE_VERSION) return false;
   const text = JSON.stringify(s); let ok = put(GAME, text);
   while (!ok && earlier().length && put(OLD, JSON.stringify(earlier().slice(0, -1)))) ok = put(GAME, text); // no room: the oldest one goes first
@@ -30,7 +33,7 @@ export const earlier = () => { const l = parse(get(OLD)); return Array.isArray(l
 /** Puts the stored company, or the one given, aside. One that was never played isn't worth keeping. */
 export function aside(text = get(GAME)) {
   if (!text) return; const g = parse(text); if (g && !g.history?.length) return;
-  const same = x => x.text === text || g && x.seed === g.seed && x.name === g.name && x.month <= g.month, old = earlier(), l = [{ at: Math.max(Date.now(), ...old.map(x => x.at + 1)), name: g?.name || 'A company', seed: g?.seed, month: g?.month ?? 0, text }, ...old.filter(x => !same(x))].slice(0, MOST);
+  const same = x => x.text === text || g && x.id === idOf(g) && x.month <= g.month, old = earlier(), l = [{ at: Math.max(Date.now(), ...old.map(x => x.at + 1)), name: g?.name || 'A company', id: g ? idOf(g) : undefined, month: g?.month ?? 0, text }, ...old.filter(x => !same(x))].slice(0, MOST);
   while (l.length && !put(OLD, JSON.stringify(l))) l.pop();
 }
 /** Opens one of them and puts the current one aside in its place. */
@@ -41,15 +44,47 @@ export async function refresh() {
   await Promise.race([Promise.allSettled(files.map(f => fetch(f, { cache: 'reload' }))), new Promise(r => setTimeout(r, 8000))]); location.reload();
 }
 
-/* The Claude preview: a page there can lose what the browser keeps, so the company is also kept in the preview's own database, for its owner only. */
-let doc = null, timer = 0, last = '';
-/** Calls found({ at, text }) with the company in the database, if there is one. Nothing is written there before it has been read. */
-export async function cloud(found) {
+/* The Claude preview: a page there can lose what the browser keeps, so every company is also kept in the preview's own database, one document each, for its owner
+   only. Nothing is written before the database has been read, and a company that has come further there is copied before an older one takes its place. */
+const code = async t => { if (!globalThis.CompressionStream) return { text: t }; const b = new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); let x = ''; for (let i = 0; i < b.length; i += 8192) x += String.fromCharCode(...b.subarray(i, i + 8192)); return { z: btoa(x) }; }; // a document holds 256 KB at most, a long game more
+const decode = async v => (typeof v?.text === 'string' ? v.text : v?.z ? new Response(new Blob([Uint8Array.from(atob(v.z), c => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : null);
+let base = null, timer = 0, busy = null, next = null, tell = () => {}; const kept = new Map(); // document: { doc, id, at, name, month, text }
+/** state: none (not in the preview), wait, on, fail (the last company could not be saved) or no (nothing can be saved here). at and month: what was saved last. */
+export const cloud = { state: 'none', at: 0, month: 0 };
+/** Connects to the database and reads what is there. change() is called whenever the state does. */
+export async function connect(change) {
+  tell = change; if (!globalThis.window?.claude?.use) return; cloud.state = 'wait'; tell();
   try {
-    const db = await window.claude?.use?.('db'); if (!db) return; const d = db.doc('saves/current'), x = await d.get();
-    if (x.metadata?.fromCache && !x.exists) return; const v = x.exists ? x.data() : null; doc = d; if (typeof v?.text === 'string') { last = v.text; found({ at: v.at, text: v.text }); }
-  } catch { /* not in the preview, or somebody else's */ }
+    const db = await window.claude.use('db'); if (!db) throw Error('no database'); const all = db.collection('saves'); let x = await all.get();
+    for (let i = 0; i < 3 && x.metadata?.fromCache; i++) { await new Promise(r => setTimeout(r, 1500 * (i + 1))); x = await all.get(); }
+    if (x.metadata?.fromCache) throw Error('no answer');
+    for (const d of x.docs) { try { const v = d.data(), text = await decode(v), g = text && parse(text); if (g?.history) kept.set(d.id, { doc: d.id, id: idOf(g), at: v.at || 0, name: g.name, month: g.month, text }); } catch { /* the others can still be read */ } }
+    base = db; cloud.state = 'on';
+    for (const e of earlier()) if (e.id && !(kept.get(e.id)?.month >= e.month)) await write(e.text, e.at); // those put aside in this browser are kept there too
+  } catch { if (!base) cloud.state = 'no'; }
+  tell();
 }
-export function send(s, wait = 2500) {
-  if (!doc) return; clearTimeout(timer); timer = setTimeout(async () => { const text = JSON.stringify(s); if (text === last) return; try { await doc.set({ at: Date.now(), name: s.name, month: s.month, text }); last = text; } catch { /* tried again at the next change */ } }, wait);
+async function write(text, at = Date.now()) {
+  const g = parse(text), id = idOf(g), was = kept.get(id); if (was?.text === text) return;
+  if (was && was.month > g.month) { const c = `${id}-${was.month}`; await base.doc('saves/' + c).set({ at: was.at, name: was.name, month: was.month, ...await code(was.text) }); kept.set(c, { ...was, doc: c }); }
+  await base.doc('saves/' + id).set({ at, name: g.name, month: g.month, ...await code(text) }); kept.set(id, { doc: id, id, at, name: g.name, month: g.month, text });
 }
+// One write at a time, always of the latest
+async function run() {
+  if (busy) return; busy = true;
+  while (next) { const t = next; next = null; try { await write(t); Object.assign(cloud, { state: 'on', at: Date.now(), month: parse(t).month }); } catch { cloud.state = 'fail'; if (!next) { clearTimeout(timer); timer = setTimeout(() => { next ||= t; run(); }, 15000); tell(); break; } } tell(); }
+  busy = false;
+}
+/** Saves the company there: at once when a month has closed or the page is put away, otherwise when the player has stopped for a moment. */
+export function send(s, now) {
+  if (!base) return; tag(s); next = JSON.stringify(s); clearTimeout(timer); const was = kept.get(idOf(s)); if (now || !was || was.month !== s.month) run(); else timer = setTimeout(run, 1500);
+}
+/** The companies kept in the preview, the latest first. */
+export const online = () => [...kept.values()].sort((a, b) => b.at - a.at);
+/** Everything put aside, here and in the preview, without the company that is open. */
+export function others(s) {
+  const l = earlier().map(x => ({ ...x, key: String(x.at) })), has = x => l.some(y => y.id === x.id && y.month >= x.month) || s?.begun && idOf(s) === x.id && s.month >= x.month;
+  return [...l, ...online().filter(x => x.month && !has(x)).map(x => ({ ...x, key: x.doc, online: true }))].sort((a, b) => b.at - a.at);
+}
+/** Opens one of others(), and puts the company that is open aside. */
+export function fetchBack(key) { const x = kept.get(key); if (!x) return bring(+key); const got = open(x.text); if (got.state === 'ok') { aside(); seen = get(GAME); } return got; }

@@ -31,9 +31,10 @@ import * as Adv from './advice.js';
 import * as Eco from './economics.js';
 import { TERMS } from './terms.js';
 import * as U from './update.js';
+import * as Further from './further.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.43.2';
+export const VERSION = '0.44.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -47,8 +48,8 @@ const set = { theme: 'auto', ...store.get('manager-settings') };
 let s, tab = 'home', busy = false, sheet = null;
 const ui = { hero: 'cash', report: 'bs', span: 'month', at: null, budget: 'follow', undo: null, page: 'aims', rank: 'share', areas: new Set() };
 // stored: how the company was found when the page opened. online: the one in the preview's database, when it isn't the one shown
-let stored = 'none', online = null;
-const save = () => { if (!s.begun) return; if (Keep.save(s)) Keep.send(s); };
+let stored = 'none', online = null, looking = false;
+const save = () => { if (!s.begun) return; if (Keep.save(s) || Keep.lost()) Keep.send(s); };
 
 const buys = () => E.buys(s), here = () => E.placeOf(s);
 const last = () => s.history[s.history.length - 1];
@@ -375,7 +376,7 @@ const V = {
       <p class="big" id="hero-n"></p><p class="mut sm" id="hero-t"></p><p class="sm hd" id="hero-d"></p><div class="chart" id="hero-c"></div></section>
     <div class="areas">${areasNow().map(areaBar).join('')}</div>
     <section class="pan list icons">${row({ a: 'numbers', icon: 'bars', t: 'Your numbers', sub: `Costs, capacity and season. Fixed costs are ${kr(I.fixedCosts(s).reduce((a, x) => a + x[1], 0))} a month` })}${row({ a: 'gomarket', icon: 'store', t: 'Competitors', sub: homeMarket(), v: l?.market ? num('h-share', shareNow(), 'pct') : '' })}</section>
-    ${insightView()}${news()}`;
+    ${insightView()}${news()}<p class="mut sm" style="text-align:center" id="kept">${keptText()}</p>`;
   },
   plan() { return planView(); },
   money() { return ui.report === 'budget' ? budgetView() : reportView(); },
@@ -1272,7 +1273,7 @@ function settings() {
    <h3>Game</h3><section class="pan list"><div class="row"><span class="t">Difficulty</span><span class="v">${E.LEVELS[s.level].name}</span></div><div class="row"><span class="t">Three-year run</span><span class="v">${s.month < E.RUN_MONTHS ? `Month ${s.month + 1} of ${E.RUN_MONTHS}` : 'Done'}</span></div></section>
    <section class="pan list icons">${s.history.length ? row({ a: 'again', icon: 'again', t: 'Restart this company', sub: 'Same choices, from January in year 1' }) : ''}${row({ a: 'restart', icon: 'plus', t: 'Start a new company', sub: 'Go through the setup again' })}${Keep.earlier().length ? row({ a: 'earlier', icon: 'doc', t: 'Earlier companies', sub: 'Open one you have played before' }) : ''}${row({ a: 'hello', icon: 'home', t: 'Welcome screen' })}</section>
    <h3>App</h3><section class="pan list icons" id="upd" aria-live="polite"></section>
-   <p class="mut sm" style="text-align:center">Manager ${VERSION}. ${savedText()}</p>`);
+   <p class="mut sm" style="text-align:center">Manager ${VERSION}. <span id="kept2">${savedText()}</span></p>`);
   paintUpdate();
 }
 /* Updates. ui.upd is the last answer; manager-update remembers which version a reload was meant to give. */
@@ -1290,15 +1291,18 @@ function paintUpdate() {
 async function lookForUpdate() { if (ui.upd?.state === 'busy') return; try { sessionStorage.removeItem('manager-update'); } catch { /* private mode */ } ui.upd = { state: 'busy' }; paintUpdate(); const [x] = await Promise.all([U.check(VERSION), new Promise(r => setTimeout(r, 500))]); ui.upd = x; paintUpdate(); }
 function update() { save(); try { sessionStorage.setItem('manager-update', ui.upd.version); } catch { /* private mode */ } ui.upd = { state: 'busy' }; paintUpdate(); Keep.refresh(); }
 /* ---------- Welcome and restart ---------- */
-const savedText = () => Keep.lost() ? 'This browser doesn\u2019t let the app save, so your company is gone when you close the page.' : window.claude?.use ? 'Saved in the preview. The website keeps its own company.' : 'Saved in this browser. A Home Screen icon, another browser and the preview keep their own company.';
+const clock = at => new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+// Said on Home too, but only in the preview: there the company is kept online, and that can fail
+const keptText = () => { const c = Keep.cloud; return c.state === 'none' ? '' : c.state === 'wait' ? 'Connecting to the online copy of your company' : c.state === 'on' ? (c.at ? `Saved online at ${clock(c.at)}, ${whenOf(c.month)}` : 'Your company is saved online when you play') : c.state === 'fail' ? 'The last changes aren\u2019t saved online yet. Trying again' : 'Nothing can be saved online here, so this company may be gone when you close the preview. The website keeps yours'; };
+const savedText = () => Keep.cloud.state !== 'none' ? `${keptText()}. The website keeps its own company.`.replace('keeps yours. The website keeps its own company.', 'keeps its own.') : Keep.lost() ? 'This browser doesn\u2019t let the app save, so your company is gone when you close the page.' : 'Saved in this browser. A Home Screen icon, another browser and the preview keep their own company.';
 const whenOf = m => `${E.monthName(m)}, year ${E.yearOf(m)}`;
 function earlierSheet() {
-  const l = Keep.earlier();
-  open(`${title('Earlier companies')}${l.length ? `<section class="pan list icons">${l.map(x => row({ a: 'bring', id: x.at, icon: 'store', t: esc(x.name), sub: `${whenOf(x.month)}. Put aside ${new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` })).join('')}</section>` : ''}${say(l.length ? 'Tap one to go on with it. The company you have now is put here instead. The latest five are kept.' : 'There are none yet. A company you replace is kept here.')}<button class="pri" data-a="shut">Done</button>`);
+  const l = Keep.others(s);
+  open(`${title('Earlier companies')}${l.length ? `<section class="pan list icons">${l.map(x => row({ a: 'bring', id: x.key, icon: 'store', t: esc(x.name), sub: `${whenOf(x.month)}. ${x.online ? 'Saved online' : 'Put aside'} ${new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` })).join('')}</section>` : ''}${say(l.length ? `Tap one to go on with it. The company you have now is put here instead.${Keep.cloud.state === 'on' ? '' : ' The latest five are kept.'}` : 'There are none yet. A company you replace is kept here.')}<button class="pri" data-a="shut">Done</button>`);
 }
 // What the welcome screen says when a company is there but can't be opened by this version, or is kept in the preview
 const foundText = () => stored === 'newer' ? `<section class="pan"><h2>Your company is safe</h2><p class="mut" style="margin-top:4px">The browser opened an older version of the app than the one you played last, and it can\u2019t read the company. Get the latest version to go on.</p></section>` : stored === 'broken' ? '<section class="pan"><h2>Your company couldn\u2019t be opened</h2><p class="mut" style="margin-top:4px">It is still kept in this browser. Get the latest version and try again.</p></section>'
-  : online ? `<section class="pan"><h2>${esc(online.s.name)}</h2><p class="mut" style="margin-top:4px">Kept in the preview, in ${whenOf(online.s.month)}.</p></section>` : '';
+  : online ? `<section class="pan"><h2>${esc(online.s.name)}</h2><p class="mut" style="margin-top:4px">Saved online, in ${whenOf(online.s.month)}.</p></section>` : looking ? '<section class="pan"><h2>Looking for your company</h2><p class="mut" style="margin-top:4px">If you have played here before, it is saved online. This can take a few seconds.</p></section>' : '';
 const foundGo = () => stored === 'newer' || stored === 'broken' ? '<button class="pri" data-a="latest">Get the latest version</button>' : online ? `<button class="${s.begun ? 'sec' : 'pri'}" data-a="online">Continue with ${esc(online.s.name)}${s.begun ? `, ${whenOf(online.s.month)}` : ''}</button>` : '';
 const NEWS = [['doc', 'Three linked reports', 'Every choice shows up in the income statement, balance sheet and cash flow.'], ['target', 'Your own targets', 'Choose a vision, set a budget and decide what margins you require.'], ['store', 'Four competitors', 'They have their own strategies, and their own mistakes.']];
 function welcome(show) {
@@ -1306,7 +1310,7 @@ function welcome(show) {
   e.innerHTML = `<div class="wl"><div class="brand"><span class="mark">${ic('bars')}</span><h1 id="wl-t" tabindex="-1">${on ? 'Welcome back' : 'Manager'}</h1><p class="mut">${on ? esc(s.owner ? `Good to see you, ${s.owner}.` : 'Your company is where you left it.') : 'Run your own company, one month at a time.'}</p></div>
     ${on ? `<section class="pan"><h2>${esc(s.name)}</h2><p class="mut sm" style="margin:2px 0 14px">${s.over ? 'Ended in' : ''} ${E.monthName(s.over ? s.month - 1 : s.month)}, year ${E.yearOf(s.over ? s.month - 1 : s.month)}${Setup.vision(s) ? ` \u00b7 ${Setup.vision(s).name}` : ''}</p>${strip([['Cash', num('wl-cash', s.b.cash, 'short')], ['Company value', num('wl-val', last()?.value ?? E.valuation(s), 'short')], m ? ['Market share', num('wl-share', shareNow(), 'pct')] : ['Solidity', num('wl-sol', E.solidity(s.b), 'pct')]])}</section>`
     : foundText() || `<div class="feat">${NEWS.map(x => `<div><span class="tile">${ic(x[0])}</span><p><b>${x[1]}</b><span class="mut">${x[2]}</span></p></div>`).join('')}</div>`}
-    <div class="go">${on ? `<button class="pri" data-a="enter">${s.over ? 'See how it ended' : 'Continue'}</button>${s.history.length ? '<button class="sec" data-a="again">Restart this company</button>' : ''}<button class="sec" data-a="restart">Start a new company</button>` : ''}${foundGo()}${on ? '' : `<button class="${foundText() ? 'sec' : 'pri'}" data-a="restart">Create ${foundText() ? 'a new' : 'your'} company</button>`}${Keep.earlier().length ? '<button class="sec" data-a="earlier">Earlier companies</button>' : ''}<p class="mut sm">${savedText()}</p></div></div>`;
+    <div class="go">${on ? `<button class="pri" data-a="enter">${s.over ? 'See how it ended' : 'Continue'}</button>${s.history.length ? '<button class="sec" data-a="again">Restart this company</button>' : ''}<button class="sec" data-a="restart">Start a new company</button>` : ''}${foundGo()}${on ? '' : `<button class="${foundText() ? 'sec' : 'pri'}" data-a="restart">Create ${foundText() ? 'a new' : 'your'} company</button>`}${Keep.others(online && !s.begun ? { ...online.s, begun: true } : s).length ? '<button class="sec" data-a="earlier">Earlier companies</button>' : ''}<p class="mut sm" id="kept3">${savedText()}</p></div></div>`;
   if (show) { e.hidden = false; e.classList.remove('out'); e.scrollTop = 0; for (const x of document.querySelectorAll('header,main,#dock')) x.inert = true; $('wl-t').focus({ preventScroll: true }); pin(); }
 }
 function enter() {
@@ -1315,10 +1319,18 @@ function enter() {
 }
 function launch(game) { Keep.aside(); if (online) { Keep.aside(online.text); online = null; } stored = 'ok'; Keep.load(); show(game); }
 function show(game) { s = game; s.begun = true; Object.assign(ui, { at: null, undo: null, budget: 'follow', page: 'aims', rank: 'share', seen: {}, areas: new Set() }); tab = 'home'; save(); enter(); shut(); draw(true); toTop(); }
+/* A company that already existed when the player came in: what there is to take over, from its own books. */
+function takeover() {
+  const y = s.history.slice(-12), sum = k => y.reduce((a, h) => a + h.pl[k], 0), who = C.managers.filter(x => E.has(s, x.id)), team = [s.workers && `${s.workers} in production`, s.reps && `${s.reps} in sales`].filter(Boolean).join(', ');
+  open(`${title(`You take over ${esc(s.name)}`)}${say(`It is ${E.monthName(s.month)}, year ${E.yearOf(s.month)}. From now on every decision is yours.`)}
+    <h3>The last twelve months</h3><section class="pan list">${fig('Revenue', kr(sum('revenue')))}${fig('Net profit', kr(sum('net')))}</section>
+    <h3>Today</h3><section class="pan list">${fig('Cash', kr(s.b.cash))}${fig('Loan', kr(s.b.loan))}${fig('Premises', E.placeOf(s).name, s.lines ? `${s.lines} production ${s.lines > 1 ? 'lines' : 'line'}` : 'You buy finished pairs from a supplier')}${team ? fig('Staff', s.workers + s.reps, team) : ''}${fig('Managers', who.length || 'None', who.map(x => E.role(s, x.id).name).join(', '))}</section>
+    ${say('Reports has every month since the start. The managers decide nothing on their own unless you give them free rein.')}<button class="pri" data-a="shut">Go to the company</button>`);
+}
 function againSheet() {
   const n = s.history.length, k = s.setup, name = x => Setup.pickOf(k, x).name;
   open(`${title('Restart this company?')}<section class="pan"><p>${esc(s.name)} goes back to January, year 1. The ${n > 1 ? `${n} months` : 'month'} you have played, your budget and your targets are replaced. You find them under Earlier companies in Settings.</p></section>
-    <h3>You start with the same choices</h3><section class="pan list">${[...(Setup.vision(s) ? [['Vision', Setup.vision(s).name]] : []), ...(k ? [['Start', name('place')], ['Strategy', name('position')], ...(k.place === 'home' ? [] : [['Sales', name('sales')], ['Financing', name('money')]]), ...(s.estimate ? [['First budget', `${fmt(s.estimate.online + s.estimate.shops)} pairs at ${kr(s.estimate.price)}`]] : [])] : []), ['Difficulty', E.LEVELS[s.level].name]].map(x => `<div class="row"><span class="t">${x[0]}</span><span class="v">${x[1]}</span></div>`).join('')}</section>
+    <h3>You start with the same choices</h3><section class="pan list">${[...(Setup.vision(s) ? [['Vision', Setup.vision(s).name]] : []), ...(k ? [['Beginning', name('place')], ['Strategy', name('position')], ...(k.place === 'home' ? [] : [['Sales', name('sales')], ['Financing', name('money')]]), ...(s.estimate ? [['First budget', `${fmt(s.estimate.online + s.estimate.shops)} pairs at ${kr(s.estimate.price)}`]] : [])] : []), ['Difficulty', E.LEVELS[s.level].name]].map(x => `<div class="row"><span class="t">${x[0]}</span><span class="v">${x[1]}</span></div>`).join('')}</section>
     ${say('Offers, news and what the competitors do will be different this time.')}
     <button class="pri" data-a="doagain">Restart</button><button class="sec" data-a="shut">Cancel</button>`);
 }
@@ -1328,15 +1340,16 @@ const STEPS = [
   { t: 'Your company', sub: () => s.history.length ? `${esc(s.name)} and its ${s.history.length} ${s.history.length > 1 ? 'months are' : 'month is'} kept under Earlier companies in Settings.` : 'You run a sneaker company one month at a time. Four short steps and you are open.' },
   { k: 'vision', t: 'What is your vision?', sub: () => 'This is what you want the company to be after three years. It sets your first targets.', list: () => Setup.VISIONS },
   { k: 'position', t: 'How will you compete?', sub: () => 'This decides the quality, what a pair costs you and what customers expect.', list: () => C.setup.position },
-  { t: 'Cost and price', sub: () => `What a pair costs you${w.place === 'home' ? '' : ' to make'}, and what you ask for it.`, view: () => priceStep() },
+  { t: 'Cost and price', sub: () => w.months ? 'What a pair cost and what you asked for it in the first January. The company runs from there until you take over.' : `What a pair costs you${w.place === 'home' ? '' : ' to make'}, and what you ask for it.`, view: () => priceStep() },
 ];
 const setupOf = () => ({ place: w.place, vision: w.vision, position: w.position, sales: w.sales, money: w.money, start: w.start });
 const draft = () => E.newGame({ seed: 1, level: w.level, name: w.name || C.defaultName, owner: w.owner, setup: setupOf() });
-function start() { w = { i: 0, name: s.history.length ? '' : s.name, owner: s.owner || '', level: s.history.length ? s.level : 'normal', vision: null, ...Setup.DEFAULT, place: 'home', own: {}, start: {} }; wizard(); }
+function start() { w = { i: 0, name: s.history.length ? '' : s.name, owner: s.owner || '', level: s.history.length ? s.level : 'normal', vision: null, ...Setup.DEFAULT, place: 'home', months: 0, own: {}, start: {} }; wizard(); }
 const suits = (k, id) => Setup.VISIONS.find(v => v.id === w.vision)?.suits[k] === id;
 const option = (st, x) => { const tip = st.k !== 'vision' && suits(st.k, x.id); return `<button class="opt" role="radio" aria-checked="${w[st.k] === x.id}" data-a="wpick" data-id="${st.k}" data-v="${x.id}"><span class="tile">${ic(x.icon)}</span><span class="t"><b>${x.name}</b><small>${x.note}</small>${x.risk ? `<em class="rk">${x.risk} risk</em>` : ''}${tip ? '<em>Suits your vision</em>' : ''}</span>${ck()}</button>`; };
 const strip = list => `<div class="est"${list.length === 1 ? ' style="grid-template-columns:1fr"' : list.length === 2 ? ' style="grid-template-columns:auto auto"' : ''}>${list.map(x => `<span>${x[0]}</span>`).join('')}${list.map(x => `<b>${x[1]}</b>`).join('')}</div>`;
 // What the choice on this step leads to
+const stageOf = () => Further.STAGES.find(x => x.id === w.months);
 function wizFacts() {
   const k = STEPS[w.i].k; if (!k) return '';
   if (k === 'vision') { const v = Setup.VISIONS.find(x => x.id === w.vision); return v ? `<div class="terms">${[['Risk', v.risk], ['Return', v.gain], ['Cash flow', v.cash]].map(x => `<span>${x[0]}</span><b>${x[1]}</b>`).join('')}</div><p class="mut sm" style="margin-top:14px">In three years</p>${v.aims.map(a => `<p class="aim">${ic('flag')}${a.name}</p>`).join('')}` : '<p class="mut sm">Pick one to see what it means in three years.</p>'; }
@@ -1377,7 +1390,7 @@ function paintPrice() {
   for (const id of ['w-pair', 'w-res', 'w-sum']) roll($(id));
 }
 const wizNumbers = d => `${strip([['Cash', num('w-cash', d.b.cash)], ['Loan', num('w-loan', d.b.loan)], ['Pairs a month', num('w-can', E.capacity(d))]])}
-  <p class="mut sm" style="margin-top:10px">The shelves are empty, so you ${E.buys(d) ? 'order' : 'make'} the first pairs in January. The bank stops at an overdraft of ${kr(E.overdraft(d))}.</p>`;
+  <p class="mut sm" style="margin-top:10px">${w.months ? 'This is what the company had in the first January.' : `The shelves are empty, so you ${E.buys(d) ? 'order' : 'make'} the first pairs in January.`} The bank stops at an overdraft of ${kr(E.overdraft(d))}.</p>`;
 /* Break-even, in Budget: the player's own count of pairs against today's costs. It starts from what was sold in the last months. */
 function evenSheet() {
   const h = s.history.slice(-3), avg = k => h.length ? Math.round(h.reduce((a, x) => a + x[k], 0) / h.length) : 0, q = { online: avg('online') }; if (s.place !== 'home' && (s.retailers >= 1 || s.reps || avg('wholesale'))) q.shops = avg('wholesale');
@@ -1399,11 +1412,12 @@ function wizard(dir = 0) {
   const st = STEPS[w.i], end = w.i === STEPS.length - 1, need = st.k === 'vision' && !w.vision;
   const body = w.i === 0 ? `<label class="fld"><span>Company name</span><input type="text" id="newname" maxlength="28" value="${esc(w.name)}" placeholder="${C.defaultName}" autocomplete="off"></label>
       <label class="fld"><span>Your name</span><input type="text" id="newowner" maxlength="28" value="${esc(w.owner)}" placeholder="Shown at the top of the organisation" autocomplete="off"></label>
-      <h3>Where do you start?</h3><div class="opts" role="radiogroup" aria-label="Where do you start?">${C.setup.place.map(x => option({ k: 'place' }, x)).join('')}</div>`
+      <h3>How do you start?</h3><div class="opts" role="radiogroup" aria-label="How do you start?">${C.setup.place.map(x => option({ k: 'place' }, x)).join('')}</div>
+      <h3>When do you take over?</h3>${seg('months', Further.STAGES.map(x => [String(x.id), x.name]), String(w.months), 'When do you take over?')}<p class="mut sm wnote" id="w-stage">${stageOf().note}</p>`
     : st.view ? st.view() : `<div class="opts" role="radiogroup" aria-label="${st.t}">${st.list().map(x => option(st, x)).join('')}</div><section class="pan" id="w-facts" aria-live="polite">${wizFacts()}</section>`;
   const html = `<div class="wbar" role="img" aria-label="Step ${w.i + 1} of ${STEPS.length}">${STEPS.map((_, i) => `<i class="${i <= w.i ? 'on' : ''}"></i>`).join('')}</div>
     <div class="wstep ${dir > 0 ? 'fwd' : dir < 0 ? 'bwd' : ''}"><div class="top"><h2 id="sheet-title" tabindex="-1">${st.t}</h2><button class="round" data-a="shut" aria-label="Cancel">${ic('x')}</button></div><p class="mut">${st.sub()}</p>${body}</div>
-    <div class="wfoot">${w.i ? `<button class="round" data-a="wgo" data-id="${w.i - 1}" aria-label="Back">${ic('back')}</button>` : ''}<button class="pri" id="w-next" data-a="${end ? 'begin' : 'wgo'}" data-id="${w.i + 1}" ${need ? 'disabled' : ''}>${end ? 'Start in January' : 'Next'}</button></div>`;
+    <div class="wfoot">${w.i ? `<button class="round" data-a="wgo" data-id="${w.i - 1}" aria-label="Back">${ic('back')}</button>` : ''}<button class="pri" id="w-next" data-a="${end ? 'begin' : 'wgo'}" data-id="${w.i + 1}" ${need ? 'disabled' : ''}>${end ? (w.months ? `Take over in January, year ${w.months / 12 + 1}` : 'Start in January') : 'Next'}</button></div>`;
   const old = dlg.querySelectorAll('.wbar .on').length;
   open(html); sheet.wiz = true; dlg.classList.add('wiz');
   paintPrice();
@@ -1448,7 +1462,7 @@ const A = {
   advice: () => adviceSheet(), economy: () => abroad(shownLand(), economySheet), useprice: p => { s.plan.price = +p; changed(); pricingSheet(); }, usebudget: v => { Ads.budget(s, +v); changed(); tipsSheet(); },
   seg: (id, v, el) => {
     const g = el.parentNode, b = [...g.children]; g.style.setProperty('--i', b.indexOf(el)); b.forEach(x => x.setAttribute('aria-pressed', x === el));
-    if (id === 'theme') { set.theme = v; store.set('manager-settings', set); theme(); } else if (id === 'level') { w.level = v; paintPrice(); }
+    if (id === 'theme') { set.theme = v; store.set('manager-settings', set); theme(); } else if (id === 'months') { w.months = +v; slot('w-stage', stageOf().note); } else if (id === 'level') { w.level = v; paintPrice(); }
     else if (id === 'w-sales' || id === 'w-money') { w[id.slice(2)] = v; w.own[id.slice(2)] = true; paintPrice(); }
     else if (id === 'mspan') setTimeout(() => { if (sheet?.meet) meetingSheet(v); }, 240);
     else if (id === 'h-promo') { s.plan.promo = v; changed(); }
@@ -1486,11 +1500,15 @@ const A = {
   meeting: n => meetingSheet(n), toreports: () => { ui.at = null; if (ui.report === 'budget') ui.report = 'pl'; tab = 'money'; draw(true); toTop(); },
   myvision: () => visionSheet(), rival: id => abroad(landOf(id), () => rivalSheet(id)), risk: () => riskSheet(), figures: at => figuresSheet(at), dupont: at => dupontSheet(at), numbers: () => numbersSheet(), finding: (id, n) => findingSheet(id, n), estimate: () => estimateSheet(), back: () => result(), position: () => positionSheet(), pressure: () => abroad(shownLand(), pressureSheet),
   gomarket: () => { ui.page = 'market'; tab = 'strategy'; draw(true); toTop(); },
-  earlier: () => earlierSheet(), bring: at => { const x = Keep.bring(+at); if (x?.state === 'ok') { stored = 'ok'; show(x.s); } else open(`${title('It can\u2019t be opened yet')}${say('It was saved by a later version of the app. Get the latest version and try again.')}<button class="pri" data-a="latest">Get the latest version</button>`); },
+  earlier: () => earlierSheet(), bring: at => { const x = Keep.fetchBack(at); if (x?.state === 'ok') { stored = 'ok'; show(x.s); } else open(`${title('It can\u2019t be opened yet')}${say('It was saved by a later version of the app. Get the latest version and try again.')}<button class="pri" data-a="latest">Get the latest version</button>`); },
   latest: (_, __, el) => { el.disabled = true; el.textContent = 'Getting it'; Keep.refresh(); }, online: () => { const x = online; Keep.aside(); online = null; stored = 'ok'; Keep.load(); show(x.s); },
   again: () => againSheet(), hello: () => { shut(); welcome(true); }, enter: () => { enter(); if (s.over) ending(); },
   doagain: () => launch(E.newGame({ name: s.name, owner: s.owner, level: s.level, setup: { vision: s.vision, ...s.setup } })),
-  begin: () => launch(E.newGame({ name: w.name.trim() || C.defaultName, owner: w.owner.trim(), level: w.level, setup: setupOf() })),
+  begin: async (_, __, el) => {
+    if (w.months) { el.disabled = true; el.textContent = 'Going through the years'; await new Promise(r => setTimeout(r, 60)); if (!w) return; } // up to a second on an older phone
+    const g = Further.further({ name: w.name.trim() || C.defaultName, owner: w.owner.trim(), level: w.level, setup: setupOf() }, w.months);
+    if (g.over) { const back = w; open(`${title('The company didn\u2019t last')}${say(`With these choices it went bankrupt in ${whenOf(g.month - 1)}, before you could take over. Try another price or strategy, or start it yourself in the first January.`)}<button class="pri" data-a="wgo" data-id="${STEPS.length - 1}">Change the choices</button>`); w = back; return; }
+    launch(g); if (g.further) takeover(); },
 };
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (el && !el.disabled) A[el.dataset.a]?.(el.dataset.id, el.dataset.v, el); });
 document.addEventListener('input', e => {
@@ -1516,19 +1534,27 @@ document.addEventListener('toggle', e => { if (e.target.matches?.('.more')) ui.m
 let rw = innerWidth; addEventListener('resize', () => { if (innerWidth !== rw) { rw = innerWidth; if (!dlg.open) draw(); } });
 
 /* ---------- Boot ---------- */
+let met = false;
+const rewelcome = () => { const e = $('welcome'); if (!e.hidden && !e.classList.contains('out') && !dlg.open) welcome(false); };
 function boot(kept) {
   const got = Keep.load(); let live = null; try { live = kept?.s?.begun && E.upgrade(kept.s); } catch (e) { console.error(e); }
   // A page that was open when the app was updated hands over its company. The stored one wins if another tab has played further with it
-  if (live && got.s && got.s.seed === live.seed && got.s.month > live.month) live = null;
+  if (live && got.s && Keep.idOf(got.s) === Keep.idOf(live) && got.s.month > live.month) live = null;
   stored = live ? 'ok' : got.state; s = live || got.s || E.newGame(); E.cleanPlan(s); if (kept?.tab && V[kept.tab]) tab = kept.tab;
   $('gear').innerHTML = ic('gear');
   $('tabs').innerHTML = TABS.map(t => `<button data-a="tab" data-id="${t[0]}">${ic(t[2])}${t[1]}</button>`).join('');
-  Keep.cloud(x => { const y = Keep.open(x.text); if (y.state !== 'ok' || !y.s.history.length) return; if (s.begun && s.seed === y.s.seed && s.month >= y.s.month) return Keep.send(s); online = { ...x, s: y.s }; if (!$('welcome').hidden && !$('welcome').classList.contains('out') && !w) welcome(false); }).then(() => s.begun && !online && Keep.send(s));
+  looking = !s.begun && !!window.claude?.use; if (looking) setTimeout(() => { if (looking) { looking = false; rewelcome(); } }, 12000);
+  Keep.connect(() => {
+    slot('kept', keptText()); for (const id of ['kept2', 'kept3']) slot(id, savedText()); if (met || !['on', 'no'].includes(Keep.cloud.state)) return; met = true; looking = false;
+    // The company played last, when there is none here, or the one here when it has come further online
+    for (const x of Keep.online()) { if (s.begun && !(x.id === Keep.idOf(s) && x.month > s.month)) continue; const y = Keep.open(x.text); if (y.state === 'ok') { online = { ...x, s: y.s }; break; } }
+    if (s.begun && !online) Keep.send(s, true); rewelcome();
+  });
   theme(); draw(true); if (!kept || kept.hi || !s.begun) welcome(true); if (kept?.w) { w = kept.w; wizard(); }
   document.documentElement.dataset.up = '1'; try { sessionStorage.removeItem('manager-again'); } catch { /* private mode */ } // the page works, so index.html needn't fetch it again
 }
 // Two tabs: the one you come back to goes on from what was saved last, instead of saving its own older company over it
 function rejoin() { if (document.hidden || busy || w || !Keep.moved()) return; const x = Keep.load(); if (x.state === 'ok') { if (dlg.open) shut(); s = x.s; stored = 'ok'; E.cleanPlan(s); draw(); if (!$('welcome').hidden) welcome(false); } else if (x.state === 'newer') Keep.refresh(); }
-document.addEventListener('visibilitychange', rejoin); addEventListener('pageshow', rejoin); addEventListener('focus', rejoin); addEventListener('storage', rejoin);
+document.addEventListener('visibilitychange', rejoin); addEventListener('visibilitychange', () => { if (document.hidden && s?.begun && !online) Keep.send(s, true); }); addEventListener('pageshow', rejoin); addEventListener('focus', rejoin); addEventListener('storage', rejoin);
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ s, tab, w, hi: !$('welcome').hidden }));
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);

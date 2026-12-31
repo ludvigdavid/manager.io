@@ -130,8 +130,8 @@ export const COMPANY = {
   // Choices when the company is started
   setup: {
     place: [
-      { id: 'home', icon: 'home', name: 'From home', idea: 'from home', note: 'You alone, with a little money. You buy finished pairs from a supplier abroad and pay the invoice after 30 days. No rent, staff or production.' },
-      { id: 'factory', icon: 'factory', name: 'With your own production', idea: 'with your own production', note: 'Premises, a production line and staff from the first day. More money, and a lot to pay every month.' },
+      { id: 'home', icon: 'home', name: 'Start small', idea: 'from home', note: 'From home, you alone and with a little money. You buy finished pairs from a supplier abroad and pay the invoice after 30 days. No rent, staff or production.' },
+      { id: 'factory', icon: 'factory', name: 'Start big', idea: 'with your own production', note: 'Your own production, with premises, a line and staff from the first day. More money, and a lot to pay every month.' },
     ],
     position: [
       { id: 'low', icon: 'tag', name: 'Low price', idea: 'affordable', note: 'Simple shoes that many can buy. Little is left on each pair, so volume matters.', quality: 'basic', price: 790, delivery: 'slow', workers: 3, brand: 46 },

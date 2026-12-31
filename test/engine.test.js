@@ -69,6 +69,7 @@ test('the reports add up group by group, in annual report order',()=>{for(const 
 test('a price below material and delivery is explained as a loss on every pair',()=>{let s=newGame({seed:3,level:'easy',setup:{position:'premium',sales:'online'}});s.plan.price=300;s.plan.make=500;s=step(s);const f=I.findings(s);assert(f.some(x=>x.id==='pair'));assert(!f.some(x=>x.id==='breakeven'))});
 test('a new company has empty shelves and nothing planned, so the first month starts with production',()=>{for(const level of['easy','normal','hard'])for(const position of['low','value','premium']){let s=newGame({seed:5,level,setup:{position}});assert.equal(s.units,0);assert.equal(s.b.inventory,0);assert.equal(s.stockLabour,0);assert.equal(s.plan.make,0);assert(s.want.l1>0&&s.want.l1<100);
  const a=step(structuredClone(s)).history[0];assert.equal(a.sold,0);assert(a.missed>0);const f=I.findings({...step(structuredClone(s))}).map(x=>x.id);assert(f.includes('missed')&&f.includes('breakeven')&&f.includes('idle'));s.plan.make=300;assert(step(s).history[0].sold>0)}});
+import * as Fu from '../docs/further.js';
 import * as St from '../docs/setup.js';
 const start={online:400,shops:120,price:1300,workers:3,reps:2,channels:['social','community'],service:'desk'};
 test('the first budget: costs shared by the pairs give the lowest price, and that price leaves neither profit nor loss',()=>{for(const position of['low','value','premium'])for(const sales of['online','both','shops'])for(const online of[60,300,900]){const s=newGame({seed:3,setup:{position,sales,start:{online,shops:200}}}),e=s.estimate,x=St.calc(s,e.online,e.shops);
@@ -570,4 +571,28 @@ test('nothing played is thrown away: a replaced, newer or broken company is kept
   for (const t of ['{', '{}', '{"v":20,"history":[{}]}']) assert.equal(Keep.open(t).state, 'broken');
   for (let i = 0; i < 8; i++) Keep.aside(JSON.stringify(at(1 + i))); assert.equal(Keep.earlier().length, 5);
   full = JSON.stringify(a).length + 100; assert(Keep.save(a)); full = 10; assert.equal(Keep.save({ ...a, name: 'A much longer name' }), false); assert(Keep.lost()); delete globalThis.localStorage;
+});
+
+test('a company that has run for some years is a whole one: it balances, has every report, and leaves the decisions to the player', () => {
+  for (const place of ['home', 'factory']) for (const position of ['low', 'value', 'premium']) for (const level of ['easy', 'normal', 'hard']) for (const months of [12, 24, 36]) {
+    const s = Fu.further({ name: 'T', level, setup: { place, position, vision: 'steady' } }, months, 40 + months), t = `${place} ${position} ${level} ${months}`;
+    assert(!s.over && s.month === months && s.history.length === months, t); assert(En.balances(s.b), t); assert.deepEqual(s.people.rein, {}, t); assert(s.b.cash > 0, t);
+    const n = step(JSON.parse(JSON.stringify(s))); assert.equal(n.month, months + 1); assert(En.balances(n.b), t);
+  }
+  assert.equal(Fu.further({ name: 'T', level: 'normal', setup: { place: 'home' } }, 0).month, 0);
+});
+
+test('the preview keeps every company online, and nothing there is written over by an older one', async () => {
+  const D = {}, box = {}; let down = false; globalThis.localStorage = { getItem: k => box[k] ?? null, setItem: (k, v) => { box[k] = v; } };
+  const snap = (id, v) => ({ id, exists: !!v, data: () => v }), db = { collection: () => ({ get: async () => ({ docs: Object.entries(D).map(([k, v]) => snap(k, v)), metadata: { fromCache: false } }) }), doc: p => ({ set: async v => { if (down) throw Error('down'); D[p.split('/')[1]] = v; } }) };
+  globalThis.window = { claude: { use: async () => db } }; const Keep = await import('../docs/keep.js?online'), rest = () => new Promise(r => setTimeout(r, 60));
+  let s = newGame({ seed: 5, name: 'One', setup: { place: 'home' } }); s.begun = true; for (let i = 0; i < 4; i++) s = step(s); const early = JSON.parse(JSON.stringify(s));
+  Keep.send(s, true); assert.deepEqual(D, {}); await Keep.connect(() => {}); assert.equal(Keep.cloud.state, 'on'); // not before the database has been read
+  Keep.send(s, true); await rest(); assert.equal(Object.keys(D).length, 1); assert(JSON.stringify(D).length < JSON.stringify(s).length / 2); early.id = s.id;
+  for (let i = 0; i < 3; i++) s = step(s); Keep.send(s); await rest(); assert.equal(Object.keys(D).length, 1); assert.equal(Object.values(D)[0].month, 7); // the same company, further on
+  Keep.send(early, true); await rest(); assert.deepEqual(Object.values(D).map(x => x.month).sort(), [4, 7]);
+  const two = step(newGame({ seed: 6, name: 'Two', setup: { place: 'home' } })); two.begun = true; Keep.send(two, true); await rest(); assert.equal(Object.keys(D).length, 3); assert.equal(Keep.online()[0].name, 'Two');
+  const x = Keep.others(two); assert.deepEqual(x.map(y => y.month).sort(), [4, 7]); assert.equal(Keep.fetchBack(x.find(y => y.month === 7).key).s.name, 'One');
+  down = true; Keep.send(step(two), true); await rest(); assert.equal(Keep.cloud.state, 'fail'); down = false; Keep.send(step(two), true); await rest(); assert.equal(Keep.cloud.state, 'on');
+  delete globalThis.localStorage; delete globalThis.window;
 });

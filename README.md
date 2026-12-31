@@ -13,6 +13,7 @@ A business simulation for the phone. You run a small sneaker company one month a
 | `docs/pay.js`, `docs/bonus.js` | Yearly pay review and what follows it, and bonuses by results |
 | `docs/cash.js` | How much cash is spare, and what it could do instead |
 | `docs/strategy.js` | Targets for solidity, satisfaction and delivery, and the choices behind them |
+| `docs/further.js` | A company that has run one to three years before the player takes over |
 | `docs/company.js` places | From home, a small warehouse or own production: rent, room and how much the bank allows |
 | `docs/setup.js` | Visions with their three-year aims, and how the choices in the setup wizard change the start |
 | `docs/customers.js` | The customer base: who may come back, who does and who leaves |
