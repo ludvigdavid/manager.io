@@ -114,6 +114,14 @@ const LOST = 0.2; // some of those who are turned away never come back, so a mis
 const SPEAKS = ['production', 'ceo', 'sales', 'marketing', 'cfo'];
 const paid = (cash, loan) => cash > 0 ? `The money is there. With usual sales about ${kr(cash)} is left in the account after the bills, this and three months of the new costs.` : loan >= -cash ? `There isn\u2019t enough in the account for this and three months of the new costs. It takes a loan of about ${kr(Math.ceil(-cash / 10000) * 10000)}, and the bank would lend it.` : `We can\u2019t pay for it now. About ${kr(-cash)} is missing, and the bank won\u2019t lend that much.`;
 /** What the plan already spends on more room this month. */
+/** Would it pay to let the supplier send what the stock can't cover, or to stop sending everything that way? What a pair leaves is counted both ways. */
+export function direct(s) {
+  const u = usual(s), h = s.history[s.history.length - 1]; if (!u || s.history.length < 3 || !E.buys(s) || s.plan.place !== s.place) return null;
+  const how = E.drop(s), each = E.shelfPrice(s) - E.dropPrice(s) - E.dropSend(s), web = h.want ? 1 - h.wholesale / h.want : 1;
+  if (how === 'none') { const n = r(u.missed * web * C.drop.stay.rest), gain = r(n * each); return n > Math.max(10, u.want * 0.08) && gain > 5000 ? { to: 'rest', n, each, gain } : null; }
+  if (how !== 'all' || s.place === 'home') return null;
+  const stock = E.shelfPrice(s) - E.materialCost(s) - 65, all = Math.min(E.flow(s), u.want / C.drop.stay.all), gain = r(all * stock - u.want * each); return gain > u.want * 20 ? { to: 'rest', n: r(all), each, stock, gain, back: true } : null;
+}
 /** Which supplier would leave the most in an ordinary month, counted on price, room and smallest order? Better workmanship is the owner's choice, since nobody can put a figure on it. */
 export function source(s) {
   const u = usual(s), last = s.history[s.history.length - 1], mine = E.supplier(s); if (!u || s.history.length < 3 || !E.buys(s) || s.plan.place !== s.place || s.model || s.plan.supplier !== mine.id) return null;
@@ -147,7 +155,7 @@ function steps(s, t, goal, most) {
   return out;
 }
 export function growth(s, limit = Infinity) {
-  const h = s.history[s.history.length - 1], p = s.plan; if (!h || s.over || s.place === 'home' && p.place === 'home' && !E.has(s, 'production')) return null;
+  const h = s.history[s.history.length - 1], p = s.plan; if (!h || s.over || E.drop(s) === 'all' || s.place === 'home' && p.place === 'home' && !E.has(s, 'production')) return null;
   const who = SPEAKS.find(id => E.has(s, id)); if (!who) return null;
   const lead = who === 'production', bold = P.style(s, 'production'), u = usual(s), l = s.history.slice(-3), got = Mk.all(h);
   // Large orders count when they have come more than once

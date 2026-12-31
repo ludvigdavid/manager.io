@@ -25,7 +25,7 @@ export function shifts(s) {
 }
 /** The order as the manager works it out: expected orders, safety stock, what is in stock and what stops it. kept is the safety stock that is left when the limit has taken its part, in percent. */
 export function order(s) {
-  const late = E.buys(s) && E.supplier(s).lead ? 1 : 0, want = E.expected(s, s.month + late), extra = E.extra(s), need = r(want * (1 + extra / 100)), top = (late ? Math.max(0, r(s.units - E.expected(s))) : s.units) + E.capacity(s), short = Math.max(0, need - top), buys = E.buys(s);
+  const late = E.buys(s) && E.supplier(s).lead ? 1 : 0, part = E.fromStock(s), want = E.expected(s, s.month + late) * part, extra = E.extra(s), need = r(want * (1 + extra / 100)), top = (late ? Math.max(0, r(s.units - E.expected(s) * part)) : s.units) + E.capacity(s), short = Math.max(0, need - top), buys = E.buys(s);
   const limit = !short ? null : buys || E.space(s) <= E.makes(s) ? 'storage' : s.lines * C.line.capacity <= s.workers * E.output(s) ? 'lines' : 'staff';
   return { want, extra, need, top, short, limit, kept: short && want ? r((top / want - 1) * 100) : extra };
 }

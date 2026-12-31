@@ -66,6 +66,13 @@ export const COMPANY = {
     { id: 'direct', name: 'Factory abroad', price: 0.8, target: 0, min: 400, lead: 1, credit: 0, note: 'At least 400 pairs an order, by sea and ready to sell next month. You pay when you order' },
     { id: 'near', name: 'European workshop', price: 1.1, target: 14, min: 50, lead: 0, credit: 1, note: 'At least 50 pairs an order, ready to sell this month. Better made, which helps your reputation. You pay after 30 days' },
   ],
+  // The supplier sends each pair to the customer. price: against the usual one, send: postage a pair, stay: the share of customers who order in spite of the wait (fewer when they came for a quick delivery), sat: what the wait does to satisfaction
+  drop: { price: 1.12, send: 55, stay: { all: 0.7, rest: 0.5 }, sat: -26 },
+  drops: [
+    { id: 'none', name: 'From your own stock', note: 'You need pairs on the shelves. Customers get them as fast as you have chosen' },
+    { id: 'rest', name: 'Stock first, then the supplier', note: 'Orders the stock can\u2019t cover are sent by the supplier. Those customers wait 3 to 5 weeks' },
+    { id: 'all', name: 'Straight from the supplier', note: 'Online orders need no stock or storage. Every customer waits 3 to 5 weeks, and some buy elsewhere. Shops still need stock' },
+  ],
   move: { store: 20000, depot: 60000 }, // to a warehouse, once
   collection: 30000, // a new model picked from the supplier's collection, instead of model.cost
   home: { cash: { easy: 80000, normal: 40000, hard: 25000 }, awareness: 3, brand: -7 }, // the start from home

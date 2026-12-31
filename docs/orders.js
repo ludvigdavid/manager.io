@@ -30,6 +30,7 @@ export const KEYS = {
   price: plan('price', 'Price', kr), promo: plan('promo', 'Promotion', v => ({ none: 'None', members: '\u221210%', sale: '\u221225%' })[v]), model: plan('model', 'New model', v => v ? 'Starting' : 'None', { later: true }),
   terms: way('terms', 'Payment terms for shops'), service: way('service', 'Customer service'), delivery: way('delivery', 'Delivery time'),
   supplier: plan('supplier', 'Supplier', v => (of('suppliers', v) || C.suppliers[0]).name, { edit: 'source' }),
+  drop: plan('drop', 'How orders are sent', v => (of('drops', v || 'none')).name),
   place: plan('place', 'Premises', v => of('places', v).name, { later: true }),
   dividend: { name: 'Dividend to you', get: s => s.strategy.dividend, put: (s, v) => { s.strategy.dividend = v; }, show: v => v ? v + '%' : 'None', edit: 'dividend' },
   loan: { name: 'Bank loan', get: s => s.b.loan + s.plan.loan, put: (s, v) => { s.plan.loan = v - s.b.loan; }, show: kr, edit: 'loan' },
@@ -149,6 +150,7 @@ function act(s, only, under = null, no = {}) {
   else if (g && g.who !== 'production' && list.some(x => x.id === g.who) && g.kind !== 'near') notes.push([g.who, `${g.title}. Production isn\u2019t my area, so that one is yours, or for somebody you hire.`]);
   if (has('production')) {
     const out = said('production', 'missed', 'out'), peak = said('production', 'peak'), idle = said('production', 'idle'), pile = said('production', 'stock', 'pile', 'full'), now = E.expected(s, s.month + 1), most = E.flow({ ...s, lines: s.lines + s.plan.lines, workers: s.plan.workers });
+    const dr = said('production', 'direct', 'shelf') && Adv.direct(s); if (dr) set('production', 'drop', dr.to, dr.back ? 'We have shelves, so we should use them.' : 'Better a late pair than none.');
     const src = said('production', 'source') && Adv.source(s); if (src) { if (src.can) set('production', 'supplier', src.x.id, src.x.lead ? `It saves about ${kr(r(src.gain / 1000) * 1000)} a month.` : 'We get more pairs into the same storage.', src.pay); else notes.push(['production', `The ${src.x.name.toLowerCase()} is cheaper, but the account can\u2019t carry paying up front yet.`]); }
     if ((out || peak || pile || g?.kind === 'few') && !s.plan.follow) set('production', 'follow', true, 'I set the pairs from the orders and the season from now on.');
     if (g && g.kind !== 'near' && g.kind !== 'few') { /* the room is seen to above */ }

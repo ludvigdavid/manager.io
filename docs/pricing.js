@@ -23,7 +23,7 @@ export function costs(s) {
   const part = (units, price, avc) => units ? { units: units / n, price, avc, left: price - avc } : null;
   const web = part(online, online ? sum(l, h => h.pl.online) / online : 0, goods + sent), shop = part(shops, shops ? sum(l, h => h.wholesale * r(h.price * C.wholesaleShare)) / shops : 0, goods);
   const both = online + shops, price = both ? ((web ? web.price * online : 0) + (shop ? shop.price * shops : 0)) / both : 0, avc = both ? goods + sent * online / both : 0;
-  const fixed = sum(l, h => (p => p.revenue + p.material + p.shipping - (p.ebit - (p.odd || 0)))(Mk.home(h.pl))) / n, q = sold / n, room = Math.max(E.flow(s), 1);
+  const fixed = sum(l, h => (p => p.revenue + p.material + p.shipping - (p.ebit - (p.odd || 0)))(Mk.home(h.pl))) / n, q = sold / n, room = Math.max(E.flow(s), 1, E.drop(s) === 'all' || l.some(h => h.direct) ? Math.ceil(Math.max(...l.map(h => h.sold)) * 1.5) : 0); // the supplier has no limit that you can see
   return { months: n, from: l[0].m, to: l[n - 1].m, q, web, shop, price, avc, fixed, afc: fixed / q, atc: avc + fixed / q, room, use: q / room, list: l[0].price,
     missed: sum(l, h => h.missed) / Math.max(1, sum(l, h => h.want)) };
 }

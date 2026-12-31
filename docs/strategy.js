@@ -20,10 +20,12 @@ export const choice = (s, k) => options(s, k).find(x => x.id === s.strategy[k]);
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 /** Where satisfaction is heading, and what adds to it or takes from it. */
+/** What customers feel about the delivery time, with those who waited for the supplier counted in. */
+export const speed = s => Math.round(choice(s, 'delivery').sat * (1 - (s.wait || 0)) + C.drop.sat * (s.wait || 0));
 export function satisfactionParts(s, fair, missedShare) {
   return [
     ['Starting point', 42],
-    ['Delivery time', choice(s, 'delivery').sat],
+    ['Delivery time', speed(s)],
     ['Customer service', serving(s).sat],
     ['Quality of the shoes', Math.round((E.quality(s).target - 38) / 42 * 14)],
     ['Price compared with what feels fair', Math.round(fair * 0.6)],

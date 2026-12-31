@@ -299,7 +299,7 @@ test('every employed manager has a point in the meeting, only about their own pa
 });
 import * as Ord from '../docs/orders.js';
 test('mad managers act within their own area, can be undone, and report the month after', () => {
-  const area = { cfo: ['loan', 'dividend', 'lines'], production: ['supplier', 'workers', 'lines', 'follow', 'buffer', 'place'], sales: ['reps', 'terms', 'price', 'model', 'service', 'delivery', 'promo'], marketing: ['ads', 'promo'] }, used = new Set(); let better = 0, worse = 0, held = 0;
+  const area = { cfo: ['loan', 'dividend', 'lines'], production: ['drop', 'supplier', 'workers', 'lines', 'follow', 'buffer', 'place'], sales: ['reps', 'terms', 'price', 'model', 'service', 'delivery', 'promo'], marketing: ['ads', 'promo'] }, used = new Set(); let better = 0, worse = 0, held = 0;
   for (let k = 0; k < 24; k++) {
     let s = newGame({ seed: k * 7 + 2, level: ['easy', 'normal', 'hard'][k % 3], setup: { place: k % 2 ? 'factory' : 'home', position: 'value', sales: k % 2 ? 'both' : 'online' } }); if (!(k % 2)) s.plan.place = 'store'; s.b.cash += k % 4 * 5e5; s.b.capital += k % 4 * 5e5; s.plan.make = 200; s.plan.ads = { social: 30000 };
     for (let i = 0; i < 26 && !s.over; i++) {
@@ -711,4 +711,13 @@ test('the bank waits one month, stops a company that owes more than it owns for 
   let p = newGame({ seed: 4, level: 'easy', setup: { place: 'factory' } }); p.plan.make = 300; p.plan.price = 900; p = step(p); assert(En.locked(p)); const q = structuredClone(p); q.plan.early = true; assert(!En.locked(q)); const same = step(q); assert.deepEqual(same.b, step(p).b); assert(!same.plan.early);
   q.plan.price = 1100; const cost = En.earlyCost(q), z = step(q); assert.equal(z.history.at(-1).price, 1100); assert(cost > 0 && -z.history.at(-1).pl.other >= cost); assert(En.locked(z) && balances(z.b));
   const ads = newGame({ seed: 4, level: 'normal', setup: { place: 'home' } }); ads.plan.ads = { own: 1, social: 150000, creators: 250000 }; const y = step(ads); assert(-y.history[0].pl.marketing < 200000 && y.plan.ads.creators === 250000);
+});
+
+test('the supplier can send online orders straight to the customers: no stock, a long wait, and the books still add up', () => {
+  const base = newGame({ seed: 6, level: 'normal', setup: { place: 'home' } }); base.plan.make = 12; base.plan.ads = { own: 1, social: 15000 };
+  const run = how => { let s = structuredClone(base); s.plan.drop = how; for (let i = 0; i < 6; i++) { if (how === 'all') s.plan.make = 0; else s.plan.make = 12; s = step(s); assert(balances(s.b)); const f = Stock.flow(s.history.at(-1)); assert.equal(f.open, i ? s.history.at(-2).units : 0); assert.equal(f.open + f.made - f.sold - (f.aged?.n || 0), f.left); assert.equal(CF.reduce((a, k) => a + s.history.at(-1).cf[k], 0), s.b.cash - s.history.at(-1).open.cash); } return s; };
+  const none = run('none'), rest = run('rest'), all = run('all'), sum = (s, f) => s.history.reduce((a, h) => a + f(h), 0);
+  assert.equal(sum(none, h => h.direct || 0), 0); assert(sum(rest, h => h.sold) > sum(none, h => h.sold) && sum(rest, h => h.direct || 0) > 0); assert(sum(all, h => h.sold) > 0 && all.b.inventory === 0 && all.b.payables === 0); assert.equal(all.wait, 1); assert(all.history.at(-1).parts.find(x => x[0] === 'Delivery time')[1] < 0);
+  for (const h of all.history) { assert.equal(h.direct, h.online); assert.equal(h.missed, 0); }
+  const own = newGame({ seed: 6, setup: { place: 'factory' } }); own.plan.drop = 'all'; assert.equal(En.drop(own), 'none');
 });

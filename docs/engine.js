@@ -203,9 +203,9 @@ const atHome = (s, h, m) => {
 export const extra = s => s.strategy.buffer;
 export const followed = s => {
   if (!s.history.length) return s.plan.make;
-  const need = m => expected(s, m) * (1 + extra(s) / 100), most = flow(s), early = s.model === 1 ? 0 : Math.max(0, need(s.month + 1) - most); // nothing is built up of a model that is about to be replaced
+  const need = m => expected(s, m) * fromStock(s) * (1 + extra(s) / 100), most = flow(s), early = s.model === 1 ? 0 : Math.max(0, need(s.month + 1) - most); // nothing is built up of a model that is about to be replaced
   // Pairs that come next month are ordered for that month, and what this month leaves is counted off
-  if (buys(s) && supplier(s).lead) return whole(s, Math.max(0, Math.min(capacity(s), r(need(s.month + 1)) - Math.max(0, r(s.units - taken(s) - expected(s, s.month))))));
+  if (buys(s) && supplier(s).lead) return whole(s, Math.max(0, Math.min(capacity(s), r(need(s.month + 1)) - Math.max(0, r(s.units - taken(s) - expected(s, s.month) * fromStock(s))))));
   return whole(s, Math.max(0, Math.min(capacity(s), r(need(s.month) + early) - s.units + taken(s))));
 };
 // What an accepted offer adds to the pairs needed, or takes away
@@ -223,6 +223,13 @@ export const bulkCut = (s, q = quality(s), v = volume(s)) => q.bulk * (1 - Math.
 /** Profit before tax as a share of sales over the last year, as in the yearly accounts everyone can read. */
 const earned = s => { const l = s.history.slice(-12), rev = l.reduce((a, h) => a + h.pl.revenue, 0); return rev ? l.reduce((a, h) => a + h.pl.pretax, 0) / rev * 100 : 0; };
 export const pairPrice = (s, q) => { const m = has(s, 'production') ? role(s, 'production') : {}; return r((buys(s) ? q.buy * supplier(s).price * (1 - (m.saving || 0) * P.skill(s, 'production')) : q.material * (1 - (m.waste || 0) * P.skill(s, 'production'))) * s.materials.factor * Y.goods(s) * Pay.prices(s) * (1 - bulkCut(s, q))); };
+/** How online orders get to the customers. Only a supplier can send them, so not with own production. */
+export const drop = s => (buys(s) && C.drops.some(x => x.id === s.plan.drop) ? s.plan.drop : 'none');
+/** What the supplier takes for a pair sent straight to a customer, postage apart. Single pairs get no volume discount. */
+export const dropPrice = s => r(C.qualities.find(q => q.id === s.plan.quality).buy * C.drop.price * s.materials.factor * Y.goods(s) * Pay.prices(s));
+export const dropSend = s => Pay.cost(s, C.drop.send);
+/** The part of the expected orders that has to come from stock. */
+export const fromStock = s => { const h = s.history[s.history.length - 1]; return drop(s) !== 'all' || !h ? 1 : h.sold ? h.wholesale / h.sold : 0; };
 export const materialCost = s => pairPrice(s, quality(s));
 export const unitCost = s => materialCost(s) + labour(s);
 export const shelfPrice = s => r(s.plan.price * (1 - promo(s).cut));
@@ -361,6 +368,7 @@ export function cleanPlan(s) {
   p.ads = Object.fromEntries(channelsFor(s).map(c => [c.id, c.cost ? clamp(r(p.ads[c.id] || 0), 0, c.most) : p.ads[c.id] ? 1 : 0]).filter(x => x[1] > 0));
   if (locked(s)) { p.price = s.held.price; p.quality = s.held.quality; }
   p.price = clamp(p.price, C.price.min, topPrice(s));
+  if (!C.drops.some(x => x.id === p.drop)) p.drop = 'none';
   if (!C.suppliers.some(x => x.id === p.supplier)) p.supplier = C.suppliers[0].id;
   p.make = whole(s, clamp(p.make, 0, capacity(s)));
   if (!has(s, 'production')) p.follow = false;
@@ -447,14 +455,16 @@ export function step(old, { noise = true } = {}) {
   // 4. Demand and sales
   const push = M.pressure(s), pull = M.playerPull(s), mood = s.market.factor;
   const d = demand(s), shake = () => (noise ? 0.92 + rnd(s) * 0.16 : 1);
-  const want = { online: r(d.online * shake()), wholesale: r(d.wholesale * shake()) };
+  const how = drop(s), want = { online: r(d.online * shake() * (how === 'all' ? C.drop.stay.all : 1)), wholesale: r(d.wholesale * shake()) };
   const sellable = s.units;
   const bulkSold = bulk ? Math.min(bulk.units, s.units) : 0; s.units -= bulkSold;
   // The markets share what there is after how much they want
-  const far = Mk.orders(s, noise), asked = want.online + want.wholesale, wide = far.reduce((a, o) => a + o.want.online + o.want.wholesale, 0), short = asked + wide > s.units ? s.units / (asked + wide) : 1, kept = wide ? Math.min(s.units, Math.ceil(asked * short)) : s.units;
-  const online = Math.min(want.online, kept); s.units -= online;
+  const far = Mk.orders(s, noise), asked = (how === 'all' ? 0 : want.online) + want.wholesale, wide = far.reduce((a, o) => a + o.want.online + o.want.wholesale, 0), short = asked + wide > s.units ? s.units / (asked + wide) : 1, kept = wide ? Math.min(s.units, Math.ceil(asked * short)) : s.units;
+  const shelf = how === 'all' ? 0 : Math.min(want.online, kept); s.units -= shelf;
+  // The supplier sends the rest, to those who are willing to wait
+  const direct = how === 'all' ? want.online : how === 'rest' ? r((want.online - shelf) * C.drop.stay.rest) : 0, online = shelf + direct;
   const wantAgain = Math.min(want.online, r(d.online ? want.online * d.again / d.online : 0)), again = Math.min(wantAgain, online); // regulars are served first
-  const wholesale = Math.min(want.wholesale, kept - online); s.units -= wholesale;
+  const wholesale = Math.min(want.wholesale, kept - shelf); s.units -= wholesale;
   for (const o of far) { const n = o.want.online + o.want.wholesale; o.units = Math.min(s.units, short < 1 ? r(n * short) : n); s.units -= o.units; }
   const sold = bulkSold + online + wholesale;
   const missed = want.online + want.wholesale - online - wholesale;
@@ -471,10 +481,11 @@ export function step(old, { noise = true } = {}) {
   if (bulkRev) { result('wholesale', bulkRev); s.b.receivables += bulkRev; s.due.push({ in: bulk.wait || 2, amount: bulkRev }); }
   const value = s.b.inventory, work = s.stockLabour, part = (v, n) => r(v * n / sellable) || 0, gone = [];
   for (const o of far) { const g = Math.min(s.b.inventory, part(value, o.units)), w = Math.min(g, s.stockLabour, part(work, o.units)); s.b.inventory -= g; s.stockLabour -= w; gone.push(Mk.sell(s, o, o.units, g, { cash, result, spend })); }
-  const cogs = s.units === 0 ? s.b.inventory : Math.min(s.b.inventory, part(value, sold));
-  const cogsLabour = s.units === 0 ? Math.min(cogs, s.stockLabour) : Math.min(cogs, s.stockLabour, part(work, sold));
+  const cogs = s.units === 0 ? s.b.inventory : Math.min(s.b.inventory, part(value, sold - direct));
+  const cogsLabour = s.units === 0 ? Math.min(cogs, s.stockLabour) : Math.min(cogs, s.stockLabour, part(work, sold - direct));
   s.b.inventory -= cogs; s.stockLabour -= cogsLabour; result('material', cogsLabour - cogs); result('making', -cogsLabour);
-  spend('shipping', 'running', online * S.choice(s, 'delivery').cost);
+  spend('shipping', 'running', shelf * S.choice(s, 'delivery').cost + direct * dropSend(s)); if (direct) spend('material', 'toSuppliers', direct * dropPrice(s)); // the supplier is paid for each order
+  s.wait = online ? direct / online : 0;
   // Pairs that are too old for the shop go to an outlet for less than they cost
   const l3 = [...s.history.slice(-2).map(h => Mk.all(h).want), sold + missed + wide], usual = s.history.length > 1 ? l3.reduce((a, x) => a + x, 0) / l3.length : 0, clearing = s.model || (usual > 0 && sellable > usual * C.outlet.months), out = Math.min(s.units, Life.dead(s, usual)); let aged = null;
   if (out > 0) {
@@ -570,7 +581,7 @@ export function step(old, { noise = true } = {}) {
   s.history.push({ ...(count ? { count } : {}), ...(taken ? { taken } : {}),
     m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made: made + lot, missed, units: s.units, use: share, can: can + lot, climate: r(Y.lift(old, plan.quality) * Math.exp(2.5 * (1 - Y.strict(old)) * (shelfPrice(old) / d.worth - 1)) * 1000) / 1000, shops: s.retailers,
     place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), stand: r(standing(s)), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
-    fair: r(fair * 10) / 10, parts, promo: plan.promo, quality: plan.quality, fresh: was, ...(aged ? { aged } : {}),
+    fair: r(fair * 10) / 10, parts, promo: plan.promo, quality: plan.quality, fresh: was, ...(aged ? { aged } : {}), ...(direct ? { direct } : {}),
     ...(gone.length ? { abroad: gone } : {}), shelf: shelfPrice(old), ads: Ads.share(d.paid, d.fresh, online - again), adsWant: Ads.share(d.paid, d.fresh, want.online - wantAgain).reduce((a, x) => a + x.orders, 0),
   });
   s.history[s.history.length - 1].value = valuation(s);
@@ -585,7 +596,7 @@ export function step(old, { noise = true } = {}) {
   }
   if (noise && s.month % 12 === 11) s.reviews.push(B.review(s, s.month));
   if (noise) {
-    M.play(s.rivals, s, { month: s.month, mood, pull, price: shelfPrice(old), quality: plan.quality, ads: Ads.total(plan.ads), want: online + wholesale + missed, margin: earned(s), served: S.choice(s, 'delivery').sat + St.serving(s).sat });
+    M.play(s.rivals, s, { month: s.month, mood, pull, price: shelfPrice(old), quality: plan.quality, ads: Ads.total(plan.ads), want: online + wholesale + missed, margin: earned(s), served: S.speed(s) + St.serving(s).sat });
     const rev = s.rivals.list.map(v => { const x = v.hist[v.hist.length - 1]; return x?.m === s.month ? x.rev : 0; }), mine = pl.online + pl.wholesale;
     s.history[s.history.length - 1].market = { all: rev.reduce((a, x) => a + x, mine), rank: 1 + rev.filter(x => x > mine).length, factor: push.factor, parts: push.parts };
   }

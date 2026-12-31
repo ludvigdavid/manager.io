@@ -21,6 +21,7 @@ export const TERMS = {
   'Return on equity': 'Net profit as a share of your own money in the company. Compare it with what the same money could earn somewhere else, which is your opportunity cost.',
   'Return on capital employed': 'EBIT as a share of all money that wants a return: yours and the bank\u2019s. When it is higher than the interest, loans raise your return on equity.',
   'Lead time': 'The time from when you order until the pairs can be sold. The longer it is, the earlier you have to decide how many you need.',
+  'Direct shipping': 'The supplier sends each pair straight to your customer, also called dropshipping. You never own the stock, so little money is tied up, but the wait is long.',
   'Minimum order': 'The smallest number of pairs a supplier will make for you.',
   'Working capital': 'Money tied up in running the business: stock and unpaid customer invoices, minus what you owe suppliers. Growth usually needs more of it.',
   'Inventory turnover': 'How many times a year the stock is sold and replaced. A higher figure means less money standing on the shelves.',
