@@ -17,7 +17,7 @@ test('orders and missed orders are kept apart for online and shops, also in mont
   for (const seed of [4, 11]) { let s = grown(seed, 6); s.plan.reps = 3; let both = 0; for (let i = 0; i < 10; i++) { s.plan.make = Math.round(En.expected(s) * (i % 2 ? 0.6 : 1.2)); En.cleanPlan(s); s = step(s); const h = s.history.at(-1), x = Shp.split(h); assert.equal(x.web.want + x.shops.want, h.want - (h.bulk || 0)); assert.equal(x.web.missed + x.shops.missed, h.missed); assert(x.web.want - x.web.missed === h.online && x.shops.missed <= x.shops.want); if (x.shops.missed && x.web.missed) both++; const { web, ...old } = h, y = Shp.split(old); if (y.known) assert.deepEqual([y.web, y.shops], [x.web, x.shops]); assert(web >= 0); } }
 });
 import * as Post from '../docs/mail.js';
-import * as Sa from '../docs/shares.js';import * as Mn from '../docs/mna.js';
+import * as Sa from '../docs/shares.js';import * as Af from '../docs/after.js';import * as Mn from '../docs/mna.js';
 test('the analyst explains the month from the books, costs a wage and repeats nothing', () => {
   let s = newGame({ seed: 134, level: 'hard', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 3e6; s.b.capital += 3e6; const letters = [], told = {}; let without = null;
   for (let i = 0; i < 30; i++) {
@@ -1029,4 +1029,13 @@ test('the M&A manager compares every open company, writes seldom, and says why',
   for (let i = 0; i < 36; i++) { s.plan.workers = 3; s.plan.make = Math.max(300, Math.round(En.expected(s) * 1.1)); if (i > 7) s.plan.mna = true; En.cleanPlan(s); s = step(s); Post.arrive?.(s); if (!s.mna) continue; months++; const l = Mn.letter(s); if (l) { letters++; assert(l.title && l.text.length && l.text.every(x => !/undefined|NaN|null/.test(x))); }
     for (const x of Mn.all(s)) { assert(Mn.word(x)); assert(!/undefined|NaN/.test(Mn.say(s, x) + x.risks.join())); if (x.best) assert(x.best.worth >= x.best.price && x.best.price <= En.equity(s) * Co.mna.most); } }
   assert(letters > 1 && letters < months / 2, `${letters} ${months}`);
+});
+test('managers follow up a new price, and take it back or say so when it did not work', () => {
+  const run = (rein, by = 1.35) => { let s = newGame({ seed: 5, level: 'normal', setup: { place: 'factory', position: 'low', sales: 'both' } }); s.b.cash += 3e6; s.b.capital += 3e6; const said = []; let old, back = null;
+    for (let i = 0; i < 24; i++) { if (i < 9) { s.plan.reps = 1; s.plan.ads = { social: 25000, creators: 10000, outdoor: 0 }; } s.plan.make = s.history.length ? Math.round(En.expected(s) * 1.1) : 300; s.plan.workers = 3; if (i === 8) s.plan.managers = { cfo: true, production: true, sales: true, marketing: true }; if (i === 14) { old = s.plan.price; s.plan.price = Math.round(old * by / 10) * 10; }
+      En.cleanPlan(s); s = step(JSON.parse(JSON.stringify(s))); if (i > 14) said.push(...Voice.voices(s).filter(v => v.id.startsWith('sales-after-price'))); if (rein && i >= 14) { s.people.rein = { sales: 300000 }; Ord.rein(s); if (s.plan.price === old && back === null) back = i - 14; } }
+    return { s, said, back, old }; };
+  const a = run(false); assert.equal(a.s.tried.find(x => x.k === 'price').by, 'you'); assert.match(a.said[0].title, /isn\u2019t working/); assert.match(a.said[0].text, /I would go back/); assert(!/undefined|NaN|null/.test(a.said.map(x => x.text).join()));
+  assert(Af.failed(a.s, 'price', Math.round(a.old * 1.35), a.old)); assert(!Af.failed(a.s, 'price', a.old * 0.9, a.old)); assert.equal(run(true).back, 2);
+  assert(!(run(false, 1.01).s.tried || []).some(x => x.k === 'price')); // a small change isn't worth a follow-up
 });

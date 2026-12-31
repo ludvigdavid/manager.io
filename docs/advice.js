@@ -10,6 +10,7 @@ import * as E from './engine.js';
 import * as Mk from './markets.js';
 import * as De from './deals.js';
 import * as Sa from './shares.js';
+import * as After from './after.js';
 import * as Ads from './ads.js';
 import * as Eco from './economics.js';
 import { fixedCosts } from './insights.js';
@@ -129,7 +130,8 @@ export function direct(s) {
   const stock = E.shelfPrice(s) - E.materialCost(s) - 65, all = Math.min(E.flow(s), u.want / C.drop.stay.all), gain = r(all * stock - u.want * each); return gain > u.want * 20 ? { to: 'rest', n: r(all), each, stock, gain, back: true } : null;
 }
 /** Which supplier would leave the most in an ordinary month, counted on price, room and smallest order? Better workmanship is the owner's choice, since nobody can put a figure on it. */
-export function source(s) {
+export function source(s) { const x = sourceFor(s); return x && After.failed(s, 'supplier', x.x.id) ? null : x; }
+function sourceFor(s) {
   const u = believes(s, 'production'), last = s.history[s.history.length - 1], mine = E.supplier(s); if (!u || s.history.length < 3 || !E.buys(s) || s.plan.place !== s.place || s.model || s.plan.supplier !== mine.id) return null;
   const q = E.quality({ ...s, plan: { ...s.plan, supplier: C.suppliers[0].id } }), now = E.materialCost(s), bold = P.style(s, 'production');
   const at = x => { const t = { ...s, plan: { ...s.plan, supplier: x.id } }, cost = E.pairPrice(t, q), most = E.flow(t), sells = Math.min(u.want, most * (x.lead ? 0.85 : 1)); return { x, cost, most, sells, fits: !x.min || u.want >= x.min * 1.05 && most >= x.min }; };
@@ -253,7 +255,9 @@ export function crewNeed(s) {
 }
 /** What the marketing manager says about the total ad budget: raise, keep, lower or stop. From what the ads gave in the last three closed months, after shoes, delivery and the ads themselves.
     The change is a step from last month, so next month shows if it was right. */
-export function adBudget(s) {
+/** The same, but not more again when more was tried not long ago and didn't pay. */
+export function adBudget(s) { const b = budgetFor(s); return b && b.act === 'raise' && After.failed(s, 'ads', b.to, b.was) ? { ...b, act: 'keep', to: b.was, title: 'I would keep the ad budget', why: 'By the clicks there is room for more, but we tried that not long ago and it didn\u2019t pay.' } : b; }
+function budgetFor(s) {
   const bold = P.style(s, 'marketing'), nerve = bold * (bold > 0 ? 0.9 : 0.1); // a bold manager takes larger steps up and waits longer before going down
   const h = s.history.slice(-3).filter(x => x.ads), l = h[h.length - 1]; if (!l || !E.has(s, 'marketing')) return null;
   const t = Ads.sum(h), was = Ads.sum([l]).spend, round = v => Math.max(0, r(v / 5000) * 5000);

@@ -22,6 +22,7 @@ import * as De from './deals.js';
 import * as W from './watch.js';
 import * as Coach from './coach.js';
 import * as Ch from './change.js';
+import * as After from './after.js';
 import * as Hire from './hiring.js';
 import * as Life from './model.js';
 
@@ -105,6 +106,7 @@ export function voices(real, help = true, all = false) {
   const g = Adv.growth(s); if (g) out.push({ who: g.who, area: 'production', id: `${g.who}-grow-${g.kind}`, level: r(g.level * 100) / 100, title: g.title, text: `${g.brief || g.why}${Adv.reined(s, g)}`, link: ['detail', 'grow'], ...(g.large ? { rest: 1 } : {}) });
   for (const c of [(s.month % 3 === 1 ? Ch.advice(s) : null)]) if (c) out.push({ who: c.who, area: 'product', id: `${c.who}-shoe-${c.quality}`, level: 0.6, title: `I would change to a ${nameOf(c.quality)} shoe`, text: `At ${kr(c.price)} I count on ${band(c.orders.later)} pairs a month once people believe in it, and about ${kr(r(c.gain / 1000) * 1000)} more a month than today. ${c.cost > 5000 ? `Before that it costs about ${kr(r(c.cost / 10000) * 10000)}. ` : ''}The price, the pairs${c.staff === null ? '' : ', the staff'} and the shoe have to change together, so I have made one plan.`, link: ['shoe', c.quality] });
   { const c = Ch.follow(s); if (c) out.push({ who: c.who, area: 'product', id: `${c.who}-shift-${c.m}-${c.plain ? 0 : c.n}`, level: c.undo || c.price || c.state === 'under' ? 0.75 : 0.45, title: `The ${nameOf(c.shoe)} shoe after ${c.n} ${c.n > 1 ? 'months' : 'month'}`, text: `${E.fmt(c.want)} pairs a month were ordered${c.plain ? '' : `, and I counted on ${band([c.lo, c.hi])}`}. The result before tax was ${kr(c.pre)} a month, against ${kr(c.before)} before the change. ${c.undo ? `It isn\u2019t working, and I would go back to ${nameOf(c.from)}.` : c.price ? s.plan.price === c.price.price || s.auto?.m === s.month && s.auto.done.some(x => x.key === 'price') ? `So I have changed the price to ${kr(s.plan.price)}.` : `I would ${c.price.price > s.plan.price ? 'raise' : 'lower'} the price to ${kr(c.price.price)} now.` : c.state === 'under' ? 'I would keep the price and make fewer pairs until the orders come.' : 'I would keep going as planned.'}`, link: c.undo ? ['shoe', c.from] : c.price ? ['shoe', c.shoe] : ['edit', 'price'] }); }
+  for (const x of After.looks(s)) { const id = After.who(s, x.k); if (P.free(s, id) && (x.state === 'same' || x.state === 'unclear' && x.by !== 'you')) continue; const done = s.auto?.m === s.month && s.auto.done.some(y => y.key === x.k && y.to === x.from), w = After.words(s, x, done); out.push({ who: id, area: AREA[id], id: `${id}-after-${x.k}-${x.m}-${x.n}`, level: { failed: 0.65, unclear: 0.5, worked: 0.35, same: 0.25 }[x.state], title: w.title, text: w.text, link: After.LINK[x.k] }); }
   const ask = Hire.asks(real); if (ask) out.push({ who: ask.who, area: 'management', id: `${ask.who}-hire-${ask.id}`, level: ask.can ? 0.5 : 0.35, title: ask.title, text: ask.text, link: ['boss', ask.id] });
   // What only the advisor says points at something that can be opened without the manager, and what belongs to an employed CFO is left out
   const list = !s.coach ? out : out.map(v => (s.coach[v.who] ? { ...v, who: 'advisor', link: OPENS[v.link[1]] || v.link } : v)).filter(v => v.who !== 'advisor' || !['meeting', 'proposal'].includes(v.link[0]) && v.link[1] !== 'cash');
@@ -116,7 +118,7 @@ const YOURS = /^\w+-(outlook|shoe-|buy-|spare|makebuy|hire-|over|limit|budget-(f
 const OTHERS = [[/^production-(pile|clear|full)/, ['marketing', 'sales']], [/^(production-cost|cfo-lag)/, ['sales']], [/^(cfo|sales|marketing)-grow-/, ['production', 'ceo']]];
 function trusted(s, v) {
   if (!P.free(s, v.who)) return [v];
-  if (YOURS.test(v.id) || /-shift-/.test(v.id)) return [{ ...v, rest: Math.max(12, v.rest || 0) }];
+  if (YOURS.test(v.id) || /-(shift|after)-/.test(v.id)) return [{ ...v, rest: Math.max(12, v.rest || 0) }];
   const o = OTHERS.find(x => x[0].test(v.id)); if (o && !o[1].some(id => P.free(s, id))) return [v];
   return WAITS.test(v.id) && !(s.auto?.m === s.month && s.auto.done.some(x => x.who === v.who)) ? [{ ...v, level: Math.min(v.level, 0.3), once: 1 }] : [];
 }

@@ -19,6 +19,7 @@ import * as Sh from './stores.js';
 import * as Y from './economy.js';
 import * as Pn from './planning.js';
 import * as Change from './change.js';
+import * as After from './after.js';
 import * as Mk from './markets.js';
 import * as Life from './model.js';
 import * as De from './deals.js';
@@ -448,7 +449,7 @@ export function cleanPlan(s) {
 export function step(old, { noise = true, rivals = noise } = {}) {
   const s = cleanPlan(structuredClone(old));
   if (s.over) return s;
-  if (noise) Change.note(s);
+  if (noise) { Change.note(s); After.note(s); }
   const pl = zero(PL), cf = zero(CF), open = { ...s.b }, plan = s.plan, notes = [], count = Pn.note(s), ads = plan.ads;
 
   if (s.held && (plan.price !== s.held.price || plan.quality !== s.held.quality)) {
@@ -686,6 +687,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   s.under = equity(s) < 0 ? (s.under || 0) + 1 : 0; if (!s.over && s.under >= C.bank.under) { s.over = true; s.cause = 'equity'; }
   if (s.month === RUN_MONTHS) s.finished = true;
   if (noise && !s.over) { surprise(s); if (fresh && !s.news) { const x = M.about(fresh[0]); s.news = { title: `${x.name} enters the market`, text: 'It sells to the same customers as you. You can see its price under Strategy and Market.' }; } if (last) s.news = { title: 'The bank gives you one month', bank: true, text: `The account is ${fmt(-s.b.cash)} kr below zero, and the limit is ${fmt(overdraft(s))}. If it is still past the limit when ${monthName(s.month)} closes, the company is over. The bank can lend up to ${fmt(loanLimit(s))} kr in all this month. You can also sell what you have, or cut the costs.` }; else if (s.under === 1 || s.under === 9) s.news = { title: 'The company owes more than it owns', text: `Equity is ${fmt(equity(s))} kr. The bank accepts that for ${C.bank.under} months in a row${s.under > 1 ? `, and ${C.bank.under - s.under} are left` : ''}. A profit brings it back.` }; if (s.month % 12 === 0) B.newBudget(s); }
+  if (noise) After.learn(s);
   if (noise && plan.adsBy && has(s, 'marketing')) plan.ads = Ads.divide(s, plan.adTotal);
   if (noise && plan.follow && has(s, 'production')) plan.make = followed(s);
   const wasMake = plan.make, chosen = plan.wish; cleanPlan(s);

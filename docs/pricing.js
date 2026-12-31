@@ -9,6 +9,7 @@ import * as Eco from './economics.js';
 import * as Pc from './prices.js';
 import * as M from './rivals.js';
 import * as Up from './upcoming.js';
+import * as After from './after.js';
 
 const r = Math.round, sum = (l, f) => l.reduce((a, x) => a + f(x), 0), kr = n => E.fmt(n) + '\u00a0kr', step = v => r(v / C.price.step) * C.price.step;
 
@@ -111,4 +112,4 @@ export function words(s, x) {
   return { title: T[0], why: T[1] + slow + long };
 }
 /** Is the sales manager ready to act? */
-export const wants = (s, x = advice(s)) => x && ['raise', 'lower', 'try'].includes(x.act) && s.plan.price !== x.to ? x : null;
+export const wants = (s, x = advice(s)) => x && ['raise', 'lower', 'try'].includes(x.act) && s.plan.price !== x.to && !After.failed(s, 'price', x.to, s.plan.price) ? x : null;

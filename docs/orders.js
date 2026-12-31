@@ -16,6 +16,7 @@ import * as W from './watch.js';
 import * as Ceo from './ceo.js';
 import * as Price from './pricing.js';
 import * as Ch from './change.js';
+import * as After from './after.js';
 import * as Meet from './meeting.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', of = (k, id) => C[k].find(x => x.id === id);
@@ -160,6 +161,8 @@ function act(s, only, under = null, no = {}) {
   const doer = has('production') ? 'production' : !E.has(s, 'production') && E.has(s, 'ceo') && s.plan.managers.ceo && (!only || under) ? 'ceo' : null, limit = !only ? Infinity : under ? under.limit ?? Infinity : s.people.rein[doer] ?? Infinity, g = Adv.growth(s, limit);
   if (doer) room(doer, g);
   else if (g && g.who !== 'production' && list.some(x => x.id === g.who) && g.kind !== 'near') notes.push([g.who, `${g.title}. Production isn\u2019t my area, so that one is yours, or for somebody you hire.`]);
+  // What didn't work is taken back first, so that nothing else is decided on top of it
+  for (const [who, key] of [['sales', 'price'], ['marketing', 'ads'], ['production', 'supplier']]) { const x = has(who) && After.back(s, key); if (x) set(who, key, x.from, `It left less than before${x.by === 'you' ? '' : ', and it was my idea'}.`); }
   if (has('production')) {
     const out = said('production', 'missed', 'out'), peak = said('production', 'peak'), idle = said('production', 'idle'), pile = said('production', 'stock', 'pile', 'full'), now = E.expected(s, s.month + 1), most = E.flow({ ...s, lines: s.lines + s.plan.lines, workers: s.plan.workers });
     { const c = said('production', 'cover') && Adv.cover(s); if (c) set('production', 'fill', c.to, `More is ordered than we can make, and a bought pair leaves ${kr(Math.max(c.g.web, c.g.shops))}.`); }
