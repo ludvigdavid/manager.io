@@ -39,7 +39,9 @@ export const CF = ['fromCustomers', 'toSuppliers', 'staff', 'marketing', 'runnin
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const r = Math.round;
 const zero = keys => Object.fromEntries(keys.map(k => [k, 0]));
-export const quality = s => C.qualities.find(q => q.id === s.plan.quality);
+/** Who the finished pairs come from. A company with its own production has nobody. */
+export const supplier = s => (C.places.find(p => p.id === s.place)?.id !== 'factory' && C.suppliers.find(x => x.id === s.plan.supplier)) || C.suppliers[0];
+export const quality = s => { const q = C.qualities.find(q => q.id === s.plan.quality), up = supplier(s).target; return up ? { ...q, target: q.target + up } : q; };
 export const promo = s => C.promos.find(p => p.id === s.plan.promo);
 export const monthName = m => MONTHS[m % 12];
 export const yearOf = m => Math.floor(m / 12) + 1;
@@ -172,7 +174,13 @@ export const space = s => Math.max(0, storage(s) - s.units - (s.accepted && s.of
 /** What staff and lines can make in a month. */
 export const makes = s => Math.min(s.lines * C.line.capacity, s.workers * output(s));
 /** The most that can be ordered or made this month. Stock and new pairs have to fit together. */
-export const capacity = s => buys(s) ? space(s) : Math.min(makes(s), space(s));
+export const capacity = s => buys(s) ? space(s) >= supplier(s).min ? space(s) : 0 : Math.min(makes(s), space(s));
+/** Pairs that can be sold in an ordinary month, once and for all: what can be made, or what the storage lets through. Pairs that come a month later have to stand next to those being sold, so half of it. */
+export const flow = s => buys(s) ? r(storage(s) * (supplier(s).lead ? 0.5 : 1)) : makes(s);
+/** Pairs that can be delivered this month: the stock, and what can still be ordered or made in time. */
+export const within = s => s.units + (buys(s) && supplier(s).lead ? 0 : capacity(s));
+/** An order the supplier takes: nothing, or at least the smallest one. */
+export const whole = (s, n) => { const min = buys(s) ? supplier(s).min : 0; return n >= min || !min ? n : n >= min / 2 && capacity(s) >= min ? min : 0; };
 export const manager = id => C.managers.find(x => x.id === id);
 /** What a manager is called, costs and does where the company is now. Without own production, the production manager is a purchasing manager. */
 export const role = (s, id) => { const x = manager(id), y = x.buying && buys(s) ? { ...x, output: 0, waste: 0, ...x.buying, ...(large(s) ? {} : { saving: 0 }) } : x; const w = P.get(s, id)?.w ?? 1; return Pay.own(s) === 1 && w === 1 ? y : { ...y, wage: Pay.wage(s, Math.round(y.wage * w)) }; };
@@ -195,8 +203,10 @@ const atHome = (s, h, m) => {
 export const extra = s => s.strategy.buffer;
 export const followed = s => {
   if (!s.history.length) return s.plan.make;
-  const need = m => expected(s, m) * (1 + extra(s) / 100), most = buys(s) ? storage(s) : makes(s), early = s.model === 1 ? 0 : Math.max(0, need(s.month + 1) - most); // nothing is built up of a model that is about to be replaced
-  return Math.max(0, Math.min(capacity(s), r(need(s.month) + early) - s.units + taken(s)));
+  const need = m => expected(s, m) * (1 + extra(s) / 100), most = flow(s), early = s.model === 1 ? 0 : Math.max(0, need(s.month + 1) - most); // nothing is built up of a model that is about to be replaced
+  // Pairs that come next month are ordered for that month, and what this month leaves is counted off
+  if (buys(s) && supplier(s).lead) return whole(s, Math.max(0, Math.min(capacity(s), r(need(s.month + 1)) - Math.max(0, r(s.units - taken(s) - expected(s, s.month))))));
+  return whole(s, Math.max(0, Math.min(capacity(s), r(need(s.month) + early) - s.units + taken(s))));
 };
 // What an accepted offer adds to the pairs needed, or takes away
 const taken = s => !s.accepted || !s.offer ? 0 : s.offer.id === 'bulk' ? s.offer.units : s.offer.id === 'surplus' ? -s.offer.units : 0;
@@ -210,7 +220,7 @@ export const volume = s => { const l = s.history.slice(-6); return l.length < 3 
 export const bulkCut = (s, q = quality(s), v = volume(s)) => q.bulk * (1 - Math.exp(-Math.max(0, v - C.volume.from) / C.volume.wide));
 /** Profit before tax as a share of sales over the last year, as in the yearly accounts everyone can read. */
 const earned = s => { const l = s.history.slice(-12), rev = l.reduce((a, h) => a + h.pl.revenue, 0); return rev ? l.reduce((a, h) => a + h.pl.pretax, 0) / rev * 100 : 0; };
-export const pairPrice = (s, q) => { const m = has(s, 'production') ? role(s, 'production') : {}; return r((buys(s) ? q.buy * (1 - (m.saving || 0) * P.skill(s, 'production')) : q.material * (1 - (m.waste || 0) * P.skill(s, 'production'))) * s.materials.factor * Y.goods(s) * Pay.prices(s) * (1 - bulkCut(s, q))); };
+export const pairPrice = (s, q) => { const m = has(s, 'production') ? role(s, 'production') : {}; return r((buys(s) ? q.buy * supplier(s).price * (1 - (m.saving || 0) * P.skill(s, 'production')) : q.material * (1 - (m.waste || 0) * P.skill(s, 'production'))) * s.materials.factor * Y.goods(s) * Pay.prices(s) * (1 - bulkCut(s, q))); };
 export const materialCost = s => pairPrice(s, quality(s));
 export const unitCost = s => materialCost(s) + labour(s);
 export const shelfPrice = s => r(s.plan.price * (1 - promo(s).cut));
@@ -299,7 +309,7 @@ const OFFERS = {
   },
   prepay: {
     title: 'Discount from your supplier', yes: 'Take the deal', no: 'Keep normal terms',
-    ok: s => s.materials.months === 0 && large(s), make: s => ({ cut: r(between(s, 3, 18)) / 100, months: 3, min: rnd(s) < 0.6 ? Math.max(10, r(usual(s) * between(s, 0.6, 3.5) / 10) * 10) : 0 }),
+    ok: s => s.materials.months === 0 && large(s) && (!buys(s) || supplier(s).credit > 0), make: s => ({ cut: r(between(s, 3, 18)) / 100, months: 3, min: rnd(s) < 0.6 ? Math.max(10, r(usual(s) * between(s, 0.6, 3.5) / 10) * 10) : 0 }),
     text: o => `What you buy gets ${r(o.cut * 100)}% cheaper for ${o.months} months, but you pay on delivery instead of a month later.${o.min ? ` You have to take at least ${fmt(o.min)} pairs this month, and pay also for those you have no room for.` : ''}`,
   },
   surplus: {
@@ -344,7 +354,8 @@ export function cleanPlan(s) {
   p.ads = Object.fromEntries(channelsFor(s).map(c => [c.id, c.cost ? clamp(r(p.ads[c.id] || 0), 0, c.most) : p.ads[c.id] ? 1 : 0]).filter(x => x[1] > 0));
   if (locked(s)) { p.price = s.held.price; p.quality = s.held.quality; }
   p.price = clamp(p.price, C.price.min, topPrice(s));
-  p.make = clamp(p.make, 0, capacity(s));
+  if (!C.suppliers.some(x => x.id === p.supplier)) p.supplier = C.suppliers[0].id;
+  p.make = whole(s, clamp(p.make, 0, capacity(s)));
   if (!has(s, 'production')) p.follow = false;
   if (!has(s, 'marketing')) p.adsBy = false;
   p.reps = clamp(p.reps, 0, 12);
@@ -415,12 +426,13 @@ export function step(old, { noise = true } = {}) {
 
   // 3. Production. Material and the staff time used become stock, spare staff time is a cost.
   const can = capacity(s), made = Math.min(Math.max(plan.make, least), can), material = made * materialCost(s);
-  if (prepaid) cash('toSuppliers', -material); else s.b.payables += material;
-  s.b.inventory += material;
+  const late = buys(s) && supplier(s).lead > 0;
+  if (prepaid || (buys(s) && !supplier(s).credit)) cash('toSuppliers', -material); else s.b.payables += material;
+  if (!late) s.b.inventory += material;
   if (least > made) { const n = (least - made) * materialCost(s); spend('other', 'toSuppliers', n); notes.push(`You paid ${fmt(n)} kr for ${fmt(least - made)} pairs you had no room for`); }
   const wages = s.workers * Pay.worker(s), used = Math.min(wages, made * labour(s));
   cash('staff', -wages); s.b.inventory += used; s.stockLabour += used; result('idle', -(wages - used));
-  s.units += made;
+  if (!late) s.units += made;
 
   // 4. Demand and sales
   const push = M.pressure(s), pull = M.playerPull(s), mood = s.market.factor;
@@ -460,6 +472,7 @@ export function step(old, { noise = true } = {}) {
     s.units -= out; s.b.inventory -= v; s.stockLabour -= w; result('material', got + w - v); result('making', -w); cash('fromCustomers', got); aged = { n: out, lost: v - got, end: s.model === 1 };
     notes.push(`${aged.end ? `The last ${fmt(out)} pairs of the old model` : `${fmt(out)} pairs that had stood too long`} went to an outlet for ${fmt(got)} kr. That is ${fmt(v - got)} kr less than they cost`);
   }
+  if (late && made) { s.units += made; s.b.inventory += material; } // by sea: on the shelves when the month is over
 
   // 5. Running costs
   spend('marketing', 'marketing', Ads.total(plan.ads));

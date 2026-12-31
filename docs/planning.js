@@ -25,12 +25,12 @@ export function shifts(s) {
 }
 /** The order as the manager works it out: expected orders, safety stock, what is in stock and what stops it. kept is the safety stock that is left when the limit has taken its part, in percent. */
 export function order(s) {
-  const want = E.expected(s), extra = E.extra(s), need = r(want * (1 + extra / 100)), top = s.units + E.capacity(s), short = Math.max(0, need - top), buys = E.buys(s);
+  const late = E.buys(s) && E.supplier(s).lead ? 1 : 0, want = E.expected(s, s.month + late), extra = E.extra(s), need = r(want * (1 + extra / 100)), top = (late ? Math.max(0, r(s.units - E.expected(s))) : s.units) + E.capacity(s), short = Math.max(0, need - top), buys = E.buys(s);
   const limit = !short ? null : buys || E.space(s) <= E.makes(s) ? 'storage' : s.lines * C.line.capacity <= s.workers * E.output(s) ? 'lines' : 'staff';
   return { want, extra, need, top, short, limit, kept: short && want ? r((top / want - 1) * 100) : extra };
 }
 /** Kept with the closed month: what the manager counted on, so that it can be told afterwards. */
-export const note = s => { const h = s.history[s.history.length - 1]; if (!h || !s.plan.follow || !E.has(s, 'production')) return null; const o = order(s); return { want: r(o.want), extra: o.extra, limit: o.limit, top: o.top }; };
+export const note = s => { const h = s.history[s.history.length - 1]; if (!h || !s.plan.follow || (E.buys(s) && E.supplier(s).lead) || !E.has(s, 'production')) return null; const o = order(s); return { want: r(o.want), extra: o.extra, limit: o.limit, top: o.top }; };
 /** Why the stock ran out in a closed month although there was a safety stock. Null when nobody but the player set the number. */
 export function why(h) {
   const c = h.count, got = all(h); if (!c || got.missed <= 0) return null;

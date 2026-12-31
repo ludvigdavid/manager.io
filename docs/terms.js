@@ -20,6 +20,8 @@ export const TERMS = {
   'Operating leverage': 'How strongly profit reacts to sales. With 3, a 1% change in sales moved EBIT by about 3%, up or down. High fixed costs give high leverage.',
   'Return on equity': 'Net profit as a share of your own money in the company. Compare it with what the same money could earn somewhere else, which is your opportunity cost.',
   'Return on capital employed': 'EBIT as a share of all money that wants a return: yours and the bank\u2019s. When it is higher than the interest, loans raise your return on equity.',
+  'Lead time': 'The time from when you order until the pairs can be sold. The longer it is, the earlier you have to decide how many you need.',
+  'Minimum order': 'The smallest number of pairs a supplier will make for you.',
   'Working capital': 'Money tied up in running the business: stock and unpaid customer invoices, minus what you owe suppliers. Growth usually needs more of it.',
   'Inventory turnover': 'How many times a year the stock is sold and replaced. A higher figure means less money standing on the shelves.',
   'Economies of scale': 'The more you sell, the fewer kronor of fixed costs each pair carries. It works in reverse when sales fall.',

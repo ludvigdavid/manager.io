@@ -23,7 +23,7 @@ export function costs(s) {
   const part = (units, price, avc) => units ? { units: units / n, price, avc, left: price - avc } : null;
   const web = part(online, online ? sum(l, h => h.pl.online) / online : 0, goods + sent), shop = part(shops, shops ? sum(l, h => h.wholesale * r(h.price * C.wholesaleShare)) / shops : 0, goods);
   const both = online + shops, price = both ? ((web ? web.price * online : 0) + (shop ? shop.price * shops : 0)) / both : 0, avc = both ? goods + sent * online / both : 0;
-  const fixed = sum(l, h => (p => p.revenue + p.material + p.shipping - (p.ebit - (p.odd || 0)))(Mk.home(h.pl))) / n, q = sold / n, room = Math.max(E.buys(s) ? E.storage(s) : E.makes(s), 1);
+  const fixed = sum(l, h => (p => p.revenue + p.material + p.shipping - (p.ebit - (p.odd || 0)))(Mk.home(h.pl))) / n, q = sold / n, room = Math.max(E.flow(s), 1);
   return { months: n, from: l[0].m, to: l[n - 1].m, q, web, shop, price, avc, fixed, afc: fixed / q, atc: avc + fixed / q, room, use: q / room, list: l[0].price,
     missed: sum(l, h => h.missed) / Math.max(1, sum(l, h => h.want)) };
 }
@@ -54,7 +54,7 @@ const copied = s => s.rivals.list.some(v => v.copy && !v.closed && v.copy.qualit
 export function advice(s) {
   const c = costs(s), h = s.history[s.history.length - 1]; if (!c) return null;
   const el = elasticity(s), bold = P.style(s, 'sales'), most = 0.08 + 0.04 * bold, avg = near(s), off = avg ? h.price / avg - 1 : 0, changed = s.plan.price !== h.price || s.plan.quality !== h.quality;
-  const place = c.price < c.avc ? 'under' : c.price < c.atc ? 'between' : 'over', full = E.expected(s) > (E.buys(s) ? E.storage(s) : E.makes(s)) * 0.97, short = c.missed > 0.08;
+  const place = c.price < c.avc ? 'under' : c.price < c.atc ? 'between' : 'over', full = E.expected(s) > (E.flow(s)) * 0.97, short = c.missed > 0.08;
   // Demand that falls by the same share for each krona: what the next pair adds is the price less price / elasticity
   // Customers need time to leave or come back, so over the years demand is more elastic than the first months show
   const e = el?.clear ? el.e * (copied(s) ? COPIED : LONG) : null, mr = e ? c.price * (1 - 1 / e) : null, up = e ? c.avc + c.price / e : null, wage = c.use > 0.5 && !E.buys(s) ? E.labour(s) + r((C.line.rent + C.line.cost / C.line.life) / C.line.capacity) : 0, down = e ? up + wage : null;

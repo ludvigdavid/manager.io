@@ -41,7 +41,7 @@ export function advice(s) {
 /** Every way to borrow that exists in the game, by yearly rate, the cheapest first. */
 export function sources(s) {
   const own = E.equity(s), now = own > 0 ? at(s, s.b.loan) : null, tax = saves(s) ? E.TAX : 0, owed = s.due.reduce((a, x) => a + x.amount, 0), fee = s.offer?.id === 'factoring' ? s.offer.fee / s.offer.amount : E.FACTORING, wait = owed ? s.due.reduce((a, x) => a + x.in * x.amount, 0) / owed : 1;
-  const offer = s.offer?.id === 'prepay' ? s.offer.cut : 0, paidNow = s.materials.prepay;
+  const offer = s.offer?.id === 'prepay' ? s.offer.cut : 0, paidNow = s.materials.prepay || (E.buys(s) && !E.supplier(s).credit);
   const list = [
     { id: 'supplier', rate: offer ? offer / (1 - offer) * 12 : 0, offer, off: paidNow },
     { id: 'loan', rate: E.rate(s) }, { id: 'overdraft', rate: E.OVERDRAFT_RATE }, { id: 'invoices', rate: fee / (1 - fee) * 12 / Math.max(1, wait), wait, fee },

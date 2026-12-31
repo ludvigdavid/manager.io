@@ -299,7 +299,7 @@ test('every employed manager has a point in the meeting, only about their own pa
 });
 import * as Ord from '../docs/orders.js';
 test('mad managers act within their own area, can be undone, and report the month after', () => {
-  const area = { cfo: ['loan', 'dividend', 'lines'], production: ['workers', 'lines', 'follow', 'buffer', 'place'], sales: ['reps', 'terms', 'price', 'model', 'service', 'delivery', 'promo'], marketing: ['ads', 'promo'] }, used = new Set(); let better = 0, worse = 0, held = 0;
+  const area = { cfo: ['loan', 'dividend', 'lines'], production: ['supplier', 'workers', 'lines', 'follow', 'buffer', 'place'], sales: ['reps', 'terms', 'price', 'model', 'service', 'delivery', 'promo'], marketing: ['ads', 'promo'] }, used = new Set(); let better = 0, worse = 0, held = 0;
   for (let k = 0; k < 24; k++) {
     let s = newGame({ seed: k * 7 + 2, level: ['easy', 'normal', 'hard'][k % 3], setup: { place: k % 2 ? 'factory' : 'home', position: 'value', sales: k % 2 ? 'both' : 'online' } }); if (!(k % 2)) s.plan.place = 'store'; s.b.cash += k % 4 * 5e5; s.b.capital += k % 4 * 5e5; s.plan.make = 200; s.plan.ads = { social: 30000 };
     for (let i = 0; i < 26 && !s.over; i++) {
@@ -682,4 +682,24 @@ test('the points on the cost curve: break-even, efficient scale, margin of safet
   assert.equal(p.even, 38); assert(profit(p.even) >= 0 && profit(p.even - 1) < 0); assert(p.fits && Math.abs(p.safety - 64.8) < 0.1); assert.equal(p.shut, 592);
   assert(p.scale <= 120 && Pr.atc(c, p.scale) <= p.low * 1.05 + 1e-9 && Pr.atc(c, p.scale - 1) > p.low * 1.05);
   const low = Pr.points({ ...c, price: 500 }); assert.equal(low.even, null); assert.equal(low.safety, null); assert.equal(Pr.points({ ...c, price: 600 }).fits, false); assert.equal(Pr.points({ ...c, fixed: 0 }).scale, null);
+});
+
+test('suppliers differ in price, smallest order, delivery time and payment, and the books still add up', () => {
+  let s = newGame({ seed: 9, level: 'easy', setup: { place: 'home' } }); s.b.cash += 5e6; s.b.capital += 5e6;
+  const old = structuredClone(s); delete old.plan.supplier; assert.deepEqual(step(old).history[0].b, step(s).history[0].b); // saved before there was a choice
+  s.plan.supplier = 'direct'; s.plan.make = 100; En.cleanPlan(s); assert.equal(s.plan.make, 0); assert.equal(En.capacity(s), 0); // the order doesn't fit at home
+  s.plan.supplier = 'agent'; s.plan.place = 'depot'; s = step(s); const t = structuredClone(s);
+  const buy = (id, n) => { const x = structuredClone(t); x.plan.follow = false; x.plan.supplier = id; x.plan.make = n; return [x, step(x)]; };
+  const [a, a1] = buy('agent', 500), [d, d1] = buy('direct', 500), [n, n1] = buy('near', 500), h = d1.history.at(-1);
+  assert(En.materialCost(d) < En.materialCost(a) && En.materialCost(a) < En.materialCost(n)); assert(En.quality(n).target > En.quality(a).target);
+  assert.equal(h.sold, Math.min(t.units, h.sold)); assert(d1.units >= 500); assert.equal(d1.b.payables, 0); assert(h.cf.toSuppliers <= -500 * En.materialCost(d) + 500); assert(a1.b.payables > 0 && n1.b.payables > a1.b.payables);
+  for (const x of [a1, d1, n1]) assert(balances(x.b)); const d2 = step(d1); assert(d2.history.at(-1).sold > 0); assert(balances(d2.b));
+  assert.equal(buy('direct', 250)[1].history.at(-1).made, 400); assert.equal(buy('direct', 100)[1].history.at(-1).made, 0);
+});
+test('own production and suppliers can be swapped, and the purchasing manager weighs suppliers on price, room and money', () => {
+  let s = newGame({ seed: 5, level: 'easy', setup: { place: 'home' } }); s.b.cash += 2e7; s.b.capital += 2e7; s.plan.place = 'depot'; s = step(s); s.plan.managers = { production: true }; s.plan.follow = true; s.plan.ads.social = 150000; s.plan.ads.creators = 150000; for (let i = 0; i < 8; i++) s = step(s);
+  const x = Adv.source(s); assert(x && x.x.id === 'direct' && x.gain > 0 && x.can, JSON.stringify(x)); assert(Voice.voices(s).some(v => v.id.startsWith('production-source')));
+  const o = Ord.mad(structuredClone(s)); assert(o.done.some(y => y.key === 'supplier' && y.to === 'direct'));
+  const poor = structuredClone(s); poor.b.cash = 0; assert(!Adv.source(poor)?.can); const home = structuredClone(s); home.place = home.plan.place = 'home'; assert.equal(Adv.source(home), null);
+  s.plan.supplier = 'direct'; for (let i = 0; i < 6; i++) { s = step(s); assert(balances(s.b)); assert(s.units <= En.storage(s)); } assert(s.history.at(-1).sold > 0);
 });

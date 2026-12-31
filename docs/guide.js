@@ -24,7 +24,7 @@ export const TIPS = {
   org: s => s.place === 'home' ? 'You are alone for now, and there is no place for staff at home. With a warehouse you can hire salespeople and managers here.' : 'Managers cost a salary each month. They tell you what they see, and can be given free rein in their own area. They aren\u2019t always right.',
   theory: () => 'Tap an idea to read it. The figures are your own and change as you play, so a page can say something else next year.',
   price: () => `A new price holds for ${C.price.months} months. Under Your numbers you can work out what a pair has to cost to give the margin you want.`,
-  make: s => `Pairs you don\u2019t sell stay on the shelf and tie up money. Pairs you don\u2019t have are lost sales, and some of those customers don\u2019t come back.${E.buys(s) ? ' The supplier is paid the month after.' : ''}`,
+  make: s => `Pairs you don\u2019t sell stay on the shelf and tie up money. Pairs you don\u2019t have are lost sales, and some of those customers don\u2019t come back.${E.buys(s) ? E.supplier(s).credit ? ' The supplier is paid the month after.' : ' The supplier is paid when you order.' : ''}`,
   channels: () => 'Ads work at once and fade quickly. Raise one a little at a time, and see what the extra orders cost.',
   loan: () => 'A loan gives cash today and interest every month. It isn\u2019t income, so it never shows as a profit.',
   managers: () => 'Hire someone when there is more to watch than you have time for, and enough sales to carry the salary.',

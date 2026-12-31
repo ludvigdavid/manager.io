@@ -37,7 +37,7 @@ export function due(s) {
 /** Every larger step from here, the smallest first: people for the lines there are, more lines with people, or a larger warehouse. */
 function rooms(s, t) {
   const fixed = x => I.fixedCosts(x).reduce((a, y) => a + y[1], 0), now = fixed(t), out = [];
-  if (E.buys(t)) { if (t.place === 'store') { const x = { ...t, place: 'depot' }; out.push({ set: { place: 'depot' }, name: 'a larger warehouse', most: E.storage(x), month: r(fixed(x) - now), once: C.move.depot, full: true }); } return out; }
+  if (E.buys(t)) { if (t.place === 'store') { const x = { ...t, place: 'depot' }; out.push({ set: { place: 'depot' }, name: 'a larger warehouse', most: E.flow(x), month: r(fixed(x) - now), once: C.move.depot, full: true }); } return out; }
   const one = E.output(s), had = E.makes(t);
   for (let l = t.lines; l <= Math.max(t.lines, Math.min(E.MOST_LINES, s.lines + 10)); l++) for (let w = t.workers; w <= Math.max(t.workers, l * C.line.seats); w++) {
     const x = { ...t, lines: l, workers: w }, most = Math.min(l * C.line.capacity, w * one), n = w - t.workers, m = l - t.lines; if (!n && !m) continue; const before = out.length ? out[out.length - 1].most : had; if (most <= before) { if (w * one >= l * C.line.capacity) break; continue; }
@@ -57,7 +57,7 @@ export function propose(s, notes = []) {
 
   // Sales: orders in an ordinary month, half of the growth, the season, and no more than can be made or stored
   const shops = mean(all, x => x.sold ? x.wholesale / x.sold : 0), level = l => mean(l, x => (x.want - (x.bulk || 0)) / Y.seasonOf(x.m, x.sold ? x.wholesale / x.sold : 0)), now = level(all), before = s.history.slice(-6, -3), grown = before.length === 3 && level(before) > 0 ? clamp(now / level(before), 0.8, 1.3) : 1;
-  const most = E.buys(t) ? E.storage(t) : E.makes(t); let later = most; // later: the room from next month, when the plan is to grow
+  const most = E.flow(t); let later = most; // later: the room from next month, when the plan is to grow
   const room = i => i ? later : most, count = v => at.reduce((a, m, i) => a + Math.min(room(i), v * Y.seasonOf(m, shops)), 0);
   const trust = 0.5 + 0.35 * P.style(s, 'cfo'); let base = now * (1 + (grown - 1) * trust), price = p.price, adCut = 1, sway = 1;
   for (const k of notes) {

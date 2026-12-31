@@ -15,8 +15,10 @@ const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pairs = n => `${E.fmt(n)}
 export const ABOUT = { bulk: 'production', surplus: 'production', prepay: 'production', machine: 'production', fair: 'sales', factoring: 'cfo' };
 /** Money that has to be there for a month: bills for fixed costs, without the wear. */
 const bills = s => fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0);
+/** Shoes from a supplier who is paid when they are ordered. */
+const goods = (s, n) => E.buys(s) && !E.supplier(s).credit ? r(n * E.materialCost(s)) : 0;
 /** The account at the end of the month if the sales are as usual, the bills are paid and so is this. */
-const after = (s, u, pay = 0) => r(s.b.cash + u.income - E.due(s) - bills(s) - pay);
+const after = (s, u, pay = 0) => r(s.b.cash + u.income - E.due(s) - goods(s, u.now) - bills(s) - pay);
 /** Ordinary orders and what a pair contributes, from the last three closed months. */
 function usual(s) {
   const l = s.history.slice(-3); if (!l.length) return null;
@@ -26,7 +28,7 @@ function usual(s) {
 }
 
 /** The one answer to "can we pay for it": what is left at the end of the month with the usual sales, after the bills, the price and three months of the new costs. Used by everyone who asks. */
-export const afford = (s, once = 0, month = 0) => { const u = usual(s); return u ? after(s, u, once + 3 * month) : r(s.b.cash - E.due(s) - bills(s) - once - 3 * month); };
+export const afford = (s, once = 0, month = 0) => { const u = usual(s); return u ? after(s, u, once + 3 * month) : r(s.b.cash - E.due(s) - goods(s, s.plan.make) - bills(s) - once - 3 * month); };
 /** How orders have moved over half a year, season left out: the part of it a manager counts on for the coming year. */
 function trend(s) {
   const l = s.history.slice(-3), b = s.history.slice(-9, -6); if (b.length < 3) return 0;
@@ -34,7 +36,7 @@ function trend(s) {
 }
 /** Would it pay to make the shoes ourselves? As many lines as the orders need and the money allows, against staying with the supplier in the premises we have. */
 function own(s, u, want, cap) {
-  const here = Math.min(want, E.storage(s)), now = here * u.left - E.placeOf(s).rent - E.officeCost(s), saved = E.materialCost(s) - E.materialCost({ ...s, place: 'factory' }), one = E.output(s), list = [];
+  const here = Math.min(want, E.flow(s)), now = here * u.left - E.placeOf(s).rent - E.officeCost(s), saved = E.materialCost(s) - E.materialCost({ ...s, place: 'factory' }), one = E.output(s), list = [];
   for (let l = 1; l <= Math.min(C.hall.lines, Math.max(3, Math.ceil(want / C.line.capacity))); l++) {
     const q = Math.min(want, l * C.line.capacity, l * C.line.seats * one), n = Math.min(l * C.line.seats, Math.max(1, Math.ceil(q * 1.05 / one))), t = { ...s, place: 'factory', lines: l, workers: n }, month = r(n * Pay.worker(s) + l * (C.line.rent + C.line.cost / C.line.life) + E.placeOf(t).rent + E.officeCost(t) - E.placeOf(s).rent - E.officeCost(s)), gain = r(q * (u.left + saved) - month - here * u.left);
     list.push({ lines: l, staff: n, month, gain, once: l * C.line.cost, saved, add: q - here, gives: gain + month, name: `our own production with ${l > 1 ? `${l} lines` : 'one line'} and ${n > 1 ? `${n} people` : 'one person'}`, key: 'place', to: 'factory' });
@@ -50,7 +52,7 @@ export const normal = s => usual(s);
 const SOON = 3.5;
 const JUDGE = {
   bulk(s, o, u) {
-    const cost = E.materialCost(s), most = s.units + E.capacity(s), give = Math.min(o.units, most), lost = Math.max(0, Math.min(u.now, most) - (most - give)), extra = o.extra || 0, wait = o.wait || 2;
+    const cost = E.materialCost(s), most = E.within(s), give = Math.min(o.units, most), lost = Math.max(0, Math.min(u.now, most) - (most - give)), extra = o.extra || 0, wait = o.wait || 2;
     const own = give * (o.price - cost) - extra, gone = lost * Math.max(0, u.left), gain = own - gone, cash = after(s, u, give * cost + extra), tight = gain > 0 && cash < 0, need = Math.ceil(Math.min(most, give + u.now) - s.units);
     return { yes: gain > 0 && !tight, gain,
       why: o.price <= cost ? `They pay ${kr(o.price)} for a pair that costs ${kr(cost)}. Every pair is sold at a loss.`
@@ -112,6 +114,20 @@ const LOST = 0.2; // some of those who are turned away never come back, so a mis
 const SPEAKS = ['production', 'ceo', 'sales', 'marketing', 'cfo'];
 const paid = (cash, loan) => cash > 0 ? `The money is there. With usual sales about ${kr(cash)} is left in the account after the bills, this and three months of the new costs.` : loan >= -cash ? `There isn\u2019t enough in the account for this and three months of the new costs. It takes a loan of about ${kr(Math.ceil(-cash / 10000) * 10000)}, and the bank would lend it.` : `We can\u2019t pay for it now. About ${kr(-cash)} is missing, and the bank won\u2019t lend that much.`;
 /** What the plan already spends on more room this month. */
+/** Which supplier would leave the most in an ordinary month, counted on price, room and smallest order? Better workmanship is the owner's choice, since nobody can put a figure on it. */
+export function source(s) {
+  const u = usual(s), last = s.history[s.history.length - 1], mine = E.supplier(s); if (!u || s.history.length < 3 || !E.buys(s) || s.plan.place !== s.place || s.model || s.plan.supplier !== mine.id) return null;
+  const q = E.quality({ ...s, plan: { ...s.plan, supplier: C.suppliers[0].id } }), now = E.materialCost(s), bold = P.style(s, 'production');
+  const at = x => { const t = { ...s, plan: { ...s.plan, supplier: x.id } }, cost = E.pairPrice(t, q), most = E.flow(t), sells = Math.min(u.want, most * (x.lead ? 0.85 : 1)); return { x, cost, most, sells, fits: !x.min || u.want >= x.min * 1.05 && most >= x.min }; };
+  const here = at(mine), left = u.left + now - here.cost, list = C.suppliers.filter(x => x !== mine && !x.target && !mine.target).map(x => {
+    const y = at(x), saves = y.sells * (here.cost - y.cost), lost = (here.sells - y.sells) * Math.max(0, left) * (1 + LOST), gain = r(saves - lost);
+    // The first pairs from far away come a month late, and are paid for at once
+    const gap = x.lead && !mine.lead ? r(Math.max(0, u.now - s.units) * Math.max(0, left)) : 0, pay = !x.credit && mine.credit ? r(u.now * y.cost) : 0;
+    return { ...y, saves: r(saves), lost: r(lost), gain, gap, pay };
+  }).filter(y => y.fits && y.gain > u.want * here.cost * (0.05 - 0.02 * bold) && y.gap < y.gain * (6 + 3 * bold)), best = list.reduce((a, y) => !a || y.gain > a.gain ? y : a, null);
+  if (!best) return null;
+  return { ...best, from: mine, was: here, want: r(u.want), can: !best.pay || afford(s, best.pay) > bills(s), last };
+}
 export const booked = s => E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0) + De.planned(s);
 const heads = n => n > 1 ? `${n} people` : 'one person', step3 = x => x.once + 3 * x.month;
 /** What premises, lines and people cost a month together. */
@@ -119,7 +135,7 @@ const running = t => t.workers * Pay.worker(t) + (E.buys(t) ? 0 : t.lines * (C.l
 /** Every larger step from t: people for the lines there are, more lines with people, or a larger warehouse. */
 function steps(s, t, goal, most) {
   const now = running(t);
-  if (E.buys(t)) { const x = { ...t, place: 'depot' }, add = E.storage(x) - most; return add > 0 ? [{ key: 'place', to: 'depot', name: 'a larger warehouse', add, once: C.move.depot, month: r(running(x) - now) }] : []; }
+  if (E.buys(t)) { const x = { ...t, place: 'depot' }, add = E.flow(x) - most; return add > 0 ? [{ key: 'place', to: 'depot', name: 'a larger warehouse', add, once: C.move.depot, month: r(running(x) - now) }] : []; }
   const out = [], one = E.output(s);
   for (let l = t.lines; l <= Math.min(E.MOST_LINES, s.lines + 10); l++) {
     const room = Math.min(l * C.line.capacity, l * C.line.seats * one), w = Math.max(t.workers, Math.min(l * C.line.seats, Math.ceil(Math.min(Math.max(goal, most + 1), room) / one))), add = Math.min(room, w * one) - most; if (add <= 0) continue;
@@ -136,7 +152,7 @@ export function growth(s, limit = Infinity) {
   const lead = who === 'production', bold = P.style(s, 'production'), u = usual(s), l = s.history.slice(-3), got = Mk.all(h);
   // Large orders count when they have come more than once
   const big = s.history.slice(-12).filter(x => x.bulk > 0), extra = big.length > 1 ? big.reduce((a, x) => a + x.bulk, 0) / Math.min(12, s.history.length) : 0, want = u.want + extra, goal = want * (1 + trend(s));
-  const t = { ...s, place: p.place, lines: s.lines + p.lines, workers: p.workers }, room = x => E.buys(x) ? E.storage(x) : E.makes(x), most = room(t), before = room(s), ordered = most > before * 1.01, changed = h.can !== undefined && before > h.can * 1.05 && h.can >= h.made * 0.97 && h.made >= h.can * 0.97;
+  const t = { ...s, place: p.place, lines: s.lines + p.lines, workers: p.workers }, room = x => E.flow(x), most = room(t), before = room(s), ordered = most > before * 1.01, changed = h.can !== undefined && before > h.can * 1.05 && h.can >= h.made * 0.97 && h.made >= h.can * 0.97;
   const missed = r(mean(l, x => Mk.all(x).missed)), full = l.some(x => Mk.all(x).missed > Mk.all(x).want * 0.03), large = missed > u.want * 0.15 && missed > 100, worth = r(Math.max(0, missed * u.left) / 1000) * 1000;
   if (!most || !lead && !(missed > u.want * 0.08 && missed > 10)) return null;
   const buys = E.buys(t), turned = `${pairs(missed)} a month were ordered and not delivered${worth ? `, and they would have contributed about ${kr(worth)}` : ''}`, base = { who, large, missed };

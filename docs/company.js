@@ -56,6 +56,12 @@ export const COMPANY = {
   // Customers who come back. back: share of the waiting ones who order in an ordinary month. rest: months before anyone needs a new pair.
   // leave: share who go elsewhere each month at a satisfaction of 60, how much one point changes it, and the share of those turned away by an empty shelf.
   customers: { fresh: 0.86, back: 0.04, rest: 3, leave: { at60: 0.1, point: 0.002, least: 0.03, most: 0.2, refused: 0.6 } },
+  // Who makes the shoes when the company doesn't. price: against the usual one, target: what the workmanship adds to the reputation, min: the smallest order, lead: months until the pairs can be sold, credit: months until the invoice is due
+  suppliers: [
+    { id: 'agent', name: 'Trading agent', price: 1, target: 0, min: 0, lead: 0, credit: 1, note: 'Any number of pairs, ready to sell this month. You pay after 30 days' },
+    { id: 'direct', name: 'Factory abroad', price: 0.8, target: 0, min: 400, lead: 1, credit: 0, note: 'At least 400 pairs an order, by sea and ready to sell next month. You pay when you order' },
+    { id: 'near', name: 'European workshop', price: 1.1, target: 14, min: 50, lead: 0, credit: 1, note: 'At least 50 pairs an order, ready to sell this month. Better made, which helps your reputation. You pay after 30 days' },
+  ],
   move: { store: 20000, depot: 60000 }, // to a warehouse, once
   collection: 30000, // a new model picked from the supplier's collection, instead of model.cost
   home: { cash: { easy: 80000, normal: 40000, hard: 25000 }, awareness: 3, brand: -7 }, // the start from home
