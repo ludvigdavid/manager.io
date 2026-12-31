@@ -14,6 +14,11 @@ export const single = h => (h.bulk || 0) + (h.deals || 0);
 const book = s => (s.stores ||= { list: {} });
 /** How much of the ordinary orders at home came from shops, delivered or not. Months before 0.69 only know what was sold. */
 export const part = h => h.web === undefined ? h.sold ? Math.max(0, h.wholesale - (h.deals || 0)) / h.sold : 0 : (all => all > 0 ? Math.max(0, all - h.web) / all : 0)(h.want - single(h));
+/** What was ordered at home, online and by shops with an agreement or without, and what of it that wasn't delivered. Single large orders are left out. Online is served before the shops, so older months can often be told apart as well. known: false when they can't. */
+export function split(h) {
+  const want = h.want - (h.bulk || 0), miss = Math.min(h.missed, want), put = (web, late, known = true) => ({ web: { want: web, missed: late }, shops: { want: Math.max(0, want - web), missed: Math.max(0, miss - late) }, known });
+  if (h.web !== undefined) return put(h.web, Math.max(0, h.web - h.online)); if (!miss || h.wholesale > (h.deals || 0)) return put(h.online, 0); return h.shops >= 1 || h.deals ? put(h.online, 0, false) : put(h.online + miss, miss);
+}
 export const at = (s, id) => s.stores?.list[id];
 export const deals = s => Object.entries(s.stores?.list || {}).filter(([, x]) => x.at === 'deal').map(([id, x]) => ({ id, ...x }));
 /** Pairs there can be in a month, with those that are bought next to the own ones. */

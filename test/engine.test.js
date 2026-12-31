@@ -13,6 +13,9 @@ test('managers with free rein act instead of listing problems, and only ask for 
   let own = 0, trusted = 0, months = 0; for (const seed of [4, 11, 18]) { let s = grown(seed, 10); s.plan.managers = { cfo: true, production: true, sales: true, marketing: true }; s = step(s); for (let i = 0; i < 10 && !s.over; i++) { own += Voice.voices(s, true, true).length; s.people.rein = { cfo: 300000, production: 1500000, sales: 300000, marketing: 200000 }; Ord.rein(s); const l = Voice.voices(s); trusted += l.filter(v => !v.once).length; months++; for (const v of l) assert(!/undefined|NaN/.test(v.title + v.text + v.id)); for (const a of Meet.agenda(s, 1)) if (a.free) assert.equal(a.bad.length, 0); Ord.settle(s); s = step(s); } }
   assert(trusted < own * 0.6, `${trusted} of ${own} in ${months}`);
 });
+test('orders and missed orders are kept apart for online and shops, also in months from older versions', () => {
+  for (const seed of [4, 11]) { let s = grown(seed, 6); s.plan.reps = 3; let both = 0; for (let i = 0; i < 10; i++) { s.plan.make = Math.round(En.expected(s) * (i % 2 ? 0.6 : 1.2)); En.cleanPlan(s); s = step(s); const h = s.history.at(-1), x = Shp.split(h); assert.equal(x.web.want + x.shops.want, h.want - (h.bulk || 0)); assert.equal(x.web.missed + x.shops.missed, h.missed); assert(x.web.want - x.web.missed === h.online && x.shops.missed <= x.shops.want); if (x.shops.missed && x.web.missed) both++; const { web, ...old } = h, y = Shp.split(old); if (y.known) assert.deepEqual([y.web, y.shops], [x.web, x.shops]); assert(web >= 0); } }
+});
 import * as Post from '../docs/mail.js';
 test('the analyst explains the month from the books, costs a wage and repeats nothing', () => {
   let s = newGame({ seed: 134, level: 'hard', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 3e6; s.b.capital += 3e6; const letters = [], told = {}; let without = null;
