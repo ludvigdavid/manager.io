@@ -30,7 +30,7 @@ import * as Eco from './economics.js';
 import { TERMS } from './terms.js';
 import * as U from './update.js';
 
-export const VERSION = '0.40.0';
+export const VERSION = '0.41.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -235,13 +235,26 @@ function numbersSheet() {
 
 /* ---------- Areas on Home: one bar for each part of the company. It opens in place, with the decisions inside ---------- */
 const makeStep = () => E.capacity(s) < 200 || E.capacity(s) % 10 ? 1 : 10;
+// People and lines belong together: every line has places for so many
+const leaving = () => (s.plan.cut ? Math.max(0, Math.min(s.plan.cut, s.workers) - s.plan.workers) : 0), some = n => (n > 1 ? `${n} people` : 'one person'), lineCount = () => s.lines + s.plan.lines, lineWord = () => `${lineCount()} ${lineCount() === 1 ? 'line' : 'lines'}`;
+const placesText = () => { const n = E.seats(s), v = s.plan.workers; return v > n ? `${v} people on ${n} places. They can stay, but nobody more fits` : `${v} of ${n} places filled${v === n ? '. More people take another line' : ''}`; };
+const canMake = () => Math.min(lineCount() * C.line.capacity, s.plan.workers * E.output(s));
+const leaveText = () => leaving() ? ` ${leaving() > 1 ? `${leaving()} people no longer have` : 'One person no longer has'} a place and ${leaving() > 1 ? 'leave' : 'leaves'}, with one month\u2019s wage` : '';
+/* After buying a line: the people for it in the same step, with what it all costs. */
+const fillRow = () => { const n = E.crew(s) - s.plan.workers; if (s.plan.place !== 'factory' || s.plan.lines <= 0 || n <= 0) return ''; const now = E.linesCost(s, s.plan.lines), month = n * Pay.worker(s);
+  return `<button class="row fillup" data-a="fill"><span class="tile">${ic('people')}</span><span class="t">Hire ${some(n)} to run ${s.plan.lines > 1 ? 'them' : 'it'}<small>${kr(month)} a month. With the ${s.plan.lines > 1 ? 'lines' : 'line'}: ${kr(now)} now and ${kr(month + s.plan.lines * C.line.rent)} a month</small></span>${ic('plus')}</button>`; };
+const paintCrew = () => {
+  document.querySelectorAll('[data-fill]').forEach(e => { const t = fillRow(); if (e._t !== t) { e._t = t; e.innerHTML = t; } e.hidden = !t; });
+  const off = { 'workers1': s.plan.workers >= E.seats(s), 'workers-1': s.plan.workers <= 0, 'lines1': s.plan.lines >= Math.min(10, E.MOST_LINES - s.lines), 'lines-1': lineCount() <= 1 };
+  document.querySelectorAll('[data-a=nudge]').forEach(e => { const v = off[e.dataset.id + e.dataset.v]; if (v !== undefined) e.disabled = v; });
+};
 const people2 = (now, next) => now === next ? 'Changes start next month' : `${now} now, ${next} from next month`;
 // One decision in an open bar: v is the figure, n the note under the name, c the control. Only v and n are painted again while you change it.
 const CTL = {
   make: { t: () => buys() ? 'Pairs to order' : 'Pairs to make', v: () => fmt(s.plan.make), n: () => !E.space(s) ? `The storage is full: ${fmt(s.units)} pairs in stock and room for ${fmt(E.storage(s))}. Sell some, or move somewhere larger` : `${fmt(s.units)} in stock and room for ${fmt(E.space(s))} more. `+`${kr(s.plan.make * E.materialCost(s))} ${buys() ? 'to the supplier' : 'for material'}, ${s.materials.prepay ? 'paid now because you took the discount' : `paid in ${E.monthName(s.month + 1)}`}`,
     c: () => slider('make', 0, E.capacity(s), makeStep(), s.plan.make, '0', `${fmt(E.capacity(s))} at most`) + pairsBy('h-follow', 'row flw') },
-  workers: { t: () => 'Production staff', v: () => '', n: () => `${kr(Pay.worker(s))} a month each. ${people2(s.workers, s.plan.workers)}`, side: () => count2('workers', s.plan.workers, 'production staff') },
-  lines: { t: () => 'Production lines', v: () => '', n: () => s.plan.lines < 0 ? saleText() : s.plan.lines ? `You are buying ${s.plan.lines} for ${kr(E.linesCost(s, s.plan.lines))}` : `Room for ${C.line.capacity} pairs each. A new one costs ${kr(C.line.cost)}`, side: () => count2('lines', s.lines + s.plan.lines, 'production lines') },
+  workers: { t: () => 'Production staff', v: () => '', n: () => `${lineWord()}, ${placesText()}. ${kr(Pay.worker(s))} a month each${s.workers === s.plan.workers ? '' : `. ${people2(s.workers, s.plan.workers)}`}`, side: () => count2('workers', s.plan.workers, 'production staff') },
+  lines: { t: () => 'Production lines', v: () => '', n: () => s.plan.lines < 0 ? `${saleText()}${leaveText() && `.${leaveText()}`}` : s.plan.lines ? `You are buying ${s.plan.lines} for ${kr(E.linesCost(s, s.plan.lines))}` : `${C.line.seats} places and ${C.line.capacity} pairs a month each. A new one costs ${kr(C.line.cost)}`, c: () => '<div data-fill hidden></div>', side: () => count2('lines', s.lines + s.plan.lines, 'production lines') },
   place: { t: () => 'Premises', v: () => '', n: () => s.plan.place === s.place ? 'Rent and office a month' : `${E.placeOf(s.plan).name} from next month. ${s.plan.place === 'factory' ? `A production line costs ${kr(C.line.cost)}` : !buys() ? `${saleText()}. The staff in production leave` : C.move[s.plan.place] ? `Moving costs ${kr(C.move[s.plan.place])}` : 'No place for staff'}`, c: () => picks('place', E.places(s), x => x.id === s.plan.place, x => kr(x.rent + x.admin)) },
   quality: { t: () => buys() ? 'Quality' : 'Material', v: () => E.locked(s) ? E.quality(s).name : '', n: () => E.locked(s) ? `${kr(E.materialCost(s))} a pair. Fixed until ${until()}` : `Price a pair. Holds for ${C.price.months} months after a change`, c: () => E.locked(s) ? '' : picks('quality', C.qualities, x => x.id === s.plan.quality, x => kr(E.pairPrice(s, x))) },
   model: { t: () => '', v: () => '', n: () => '', c: () => `<button class="row flw" role="checkbox" aria-checked="${s.plan.model || !!s.model}" data-a="model" ${s.model ? 'disabled' : ''}>${ck()}<span class="t">${s.model ? `New model ready in ${s.model} ${s.model > 1 ? 'months' : 'month'}` : buys() ? 'Pick a new model' : 'Design a new model'}<small>${C.model.months} months, ${kr(E.modelCost(s) / C.model.months)} a month. Interest in the current one is at ${Math.round(s.fresh * 100)}%</small></span></button>` },
@@ -317,7 +330,7 @@ function areaBar(id) {
 }
 /** Paints figures and notes after a change, and leaves the controls alone so a slider can be dragged. */
 function paintAreas() {
-  if (tab !== 'home') return;
+  if (tab !== 'home') return; paintCrew();
   for (const id of areasNow()) {
     const x = AREAS[id]; slot('h-k-' + id, x.v()); slot('h-s-' + id, x.sub());
     for (const k of x.ctl()) { slot('h-v-' + k, CTL[k].v()); slot('h-n-' + k, CTL[k].n()); }
@@ -815,7 +828,7 @@ function planView() {
       r('make', 'box', buys() ? 'Pairs to order' : 'Pairs to make', p.follow ? `Your ${boss} decides` : `${fmt(s.units)} in stock, room for ${fmt(E.space(s))} more`, num('p-make', p.make)),
       row({ a: 'edit', id: 'buffer', icon: 'gauge', t: 'Safety stock', sub: safety(), v: d.buffer + '%' }),
       row({ a: 'edit', id: 'place', icon: here().icon, t: 'Premises', sub: p.place === s.place ? `${kr(here().rent + here().admin)} a month in rent and office` : `${E.placeOf(p).name} from next month`, v: here().name }),
-      r('workers', 'people', 'Production staff', `Each makes ${E.output(s)} pairs a month`, nxt(s.workers, p.workers)),
+      r('workers', 'people', 'Production staff', placesText(), nxt(s.workers, p.workers)),
       r('lines', 'factory', 'Production lines', `Each has room for ${C.line.capacity} pairs a month`, nxt(s.lines, s.lines + p.lines))])}
     ${g('Sales', [
       r('promo', 'percent', 'Promotion', 'Online prices this month', ['None', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === p.promo)]),
@@ -1003,8 +1016,8 @@ const EDIT = {
   make: () => [buys() ? 'Pairs to order' : 'Pairs to make', `<section class="pan"><p class="val" id="val"></p>${range('make', 0, E.capacity(s), makeStep(), s.plan.make, '0', fmt(E.capacity(s)) + ' at most')}<div class="two"><button class="sec" data-a="numbers">Your numbers</button><button class="sec" data-a="makemax">${buys() ? 'As many as fit' : 'Full capacity'}</button></div></section>${say('')}${pairsBy('mk-f', 'row') && `<section class="pan list" style="--in:54px">${pairsBy('mk-f', 'row')}</section>`}`],
   quality: () => [buys() ? 'Quality' : 'Material', E.locked(s) ? heldCard(E.quality(s).name) + say('The price and the material belong together, so they are changed at the same time.') : picks('quality', C.qualities, x => x.id === s.plan.quality, x => fmt(E.pairPrice(s, x)) + ' kr') + say(`${buys() ? 'The supplier\u2019s price for a finished pair, with freight and customs.' : 'Material is the largest cost in each pair.'} A new material or price holds for six months. Changing affects the pairs you ${buys() ? 'order' : 'make'} from now on.`)],
   model: () => ['New model', `<section class="pan list" style="--in:54px"><button class="row" role="checkbox" aria-checked="${s.plan.model || !!s.model}" data-a="model" ${s.model ? 'disabled' : ''}>${ck()}<span class="t">${s.model ? 'Work is under way' : buys() ? 'Pick a new model from the supplier' : 'Design a new model'}<small>${C.model.months} months, ${kr(E.modelCost(s) / C.model.months)} a month</small></span></button></section>${say('Every model loses a little of its appeal each month. When a new one is ready, demand goes back up.')}`],
-  workers: () => ['Production staff', stepper('workers', s.plan.workers) + say('')],
-  lines: () => ['Production lines', stepper('lines', s.lines + s.plan.lines) + say('') + linkRows([{ a: 'detail', id: 'assets', icon: 'factory', t: 'Every line, with its value', v: '' }, LINK.place()])],
+  workers: () => ['Production staff', stepper('workers', s.plan.workers) + say('') + linkRows([LINK.lines()])],
+  lines: () => ['Production lines', stepper('lines', s.lines + s.plan.lines) + '<section class="pan list icons" data-fill hidden></section>' + say('') + linkRows([{ a: 'detail', id: 'assets', icon: 'factory', t: 'Every line, with its value', v: '' }, LINK.place()])],
   reps: () => ['Sales team', stepper('reps', s.plan.reps) + say('')],
   channels: () => ['Ad spend', `<section class="pan"><p class="mut sm">Together a month</p><p class="val" id="ad-sum" style="text-align:left">${kr(adsCost())}</p></section><section class="pan ads">${adRows()}</section>${say('')}${last() ? linkRows([{ a: 'detail', id: 'ads', icon: 'bars', t: 'Results from the ads', v: '' }]) : ''}` ],
   managers: () => ['Managers', bossRows() + say('') ],
@@ -1046,20 +1059,20 @@ const facts = {
   place: () => [0, { home: 'The figure is rent and office a month. At home you do everything yourself.', store: `The figure is rent and office a month. ${s.place === 'home' ? `Moving costs ${kr(C.move.store)}, paid now, and it is ready next month.` : 'Here you can hire people for sales and management.'} The supplier still makes the shoes.`, depot: `The figure is rent and office a month. ${s.place === 'depot' ? 'There is storage for ' + fmt(here().room) + ' pairs.' : `Moving costs ${kr(C.move.depot)}, paid now, and it is ready next month.`} The supplier still makes the shoes.`, factory: s.place === 'factory' ? `The figure is rent and office a month, without the lines and staff. If you go back to a supplier, all lines are sold and the staff in production leave.` : `You buy a production line for ${kr(C.line.cost)}, paid now, and it is ready next month. Then you make the shoes yourself instead of buying them: ${fmt(E.quality(s).material)} kr of material a pair instead of ${fmt(E.quality(s).buy)} kr from the supplier, but staff, rent and office have to be paid every month.` }[s.plan.place]],
   price: () => [`${fmt(s.plan.price)}<small>kr</small>`, `${s.place === 'home' ? '' : `Shops pay ${fmt(s.plan.price * C.wholesaleShare)} kr. `}${buys() ? 'You pay the supplier' : 'The material in a pair costs'} ${fmt(E.materialCost(s))} kr${buys() ? ' for a pair' : ''}.${last() ? ` In ${E.monthName(last().m)} ${fmt(last().want)} pairs were ordered at ${kr(last().price)}.` : ''}${(x => x && x.state !== 'unclear' ? ` Your last price change gave a price elasticity of ${x.e.toFixed(1)}.` : '')(Eco.elasticities(s).pop())}${nearPrices()} ${E.locked(s) ? 'Shops order from your price list, so it stays the same for the season.' : `Shops order from your price list, so a new price or material holds for ${C.price.months} months.`}`],
   make: () => [`${fmt(s.plan.make)}<small>pairs</small>`, `You have ${fmt(s.units)} pairs in stock and storage for ${fmt(E.storage(s))}${E.space(s) ? '' : ', so nothing more fits'}.${last() ? ` In ${E.monthName(last().m)} ${fmt(last().want)} pairs were ordered and ${fmt(last().sold)} sold.` : ''} ${buys() ? `The supplier\u2019s invoice will be ${kr(s.plan.make * E.materialCost(s))}, ${s.materials.prepay ? 'paid on delivery because you took the supplier\u2019s discount' : `due after 30 days, so it is paid in ${E.monthName(s.month + 1)}`}. The pairs are sold from stock during the month.` : `Material for this month costs ${kr(s.plan.make * E.materialCost(s))}, ${s.materials.prepay ? 'paid now' : 'paid next month'}. Wages are the same whatever you make.`}`],
-  workers: () => [s.plan.workers, `Each costs ${kr(Pay.worker(s))} a month and makes up to ${E.output(s)} pairs. It takes ${Math.ceil(s.lines * C.line.capacity / E.output(s))} to use your lines fully. Changes start next month, and letting someone go costs one month\u2019s wage.`],
-  lines: () => [s.lines + s.plan.lines, `A line costs ${kr(C.line.cost)}, paid now, plus ${kr(C.line.rent)} rent a month. It is ready next month and needs staff to run. A factory building has room for ${C.hall.lines} lines, and another one costs ${kr(C.hall.once)} and ${kr(C.hall.rent + C.hall.admin)} a month. ${s.plan.lines < 0 ? `${saleText()}.` : s.plan.lines ? `You are buying ${s.plan.lines}.` : ''}${s.lines === 1 && s.plan.lines === 0 ? ' To sell the only line, go back to a supplier under Premises.' : ''}`],
+  workers: () => [s.plan.workers, `${lineWord()}, ${placesText()}. Together they can make ${fmt(canMake())} pairs a month. Each costs ${kr(Pay.worker(s))} a month and makes up to ${E.output(s)} pairs, and it takes ${E.crew(s)} to use the lines fully. Changes start next month, and letting someone go costs one month\u2019s wage.`],
+  lines: () => [s.lines + s.plan.lines, `A line costs ${kr(C.line.cost)}, paid now, plus ${kr(C.line.rent)} rent a month. It is ready next month, has ${C.line.seats} places and makes up to ${C.line.capacity} pairs. A factory building has room for ${C.hall.lines} lines, and another one costs ${kr(C.hall.once)} and ${kr(C.hall.rent + C.hall.admin)} a month. ${s.plan.lines < 0 ? `${saleText()}.${leaveText() && `${leaveText()}.`}` : s.plan.lines ? `You are buying ${s.plan.lines}.` : ''}${s.lines === 1 && s.plan.lines === 0 ? ' To sell the only line, go back to a supplier under Premises.' : ''}`],
   reps: () => [s.plan.reps, `Each costs ${kr(Pay.rep(s))} a month. ${s.plan.reps ? `A team of ${s.plan.reps} can look after about ${E.retailerRoom(s.plan.reps, E.has(s, 'sales'))} retailers.` : 'Without a team the retailers leave.'} You have ${Math.round(s.retailers)} now. Shops sell volume, but at a lower margin and with payment ${['on delivery', 'after 30 days', 'after 60 days'][S.choice(s, 'terms').months]}.`],
   managers: () => [0, `The cost is for each month, and changes start next month. ${kr(E.managerCost(s, s.plan.managers))} a month with these choices. Letting someone go costs one month\u2019s wage.`],
   channels: () => [0, `${last() ? `In ${E.monthName(last().m)} ${last().aware} of 100 people in your market knew the brand.` : `${Math.round(s.awareness)} of 100 people in your market know the brand.`} It fades when you stop. Twice the money doesn\u2019t reach twice as many: the more you spend in a channel, the more each click costs.`],
   loan: () => { const v = s.b.loan + s.plan.loan; return [`${fmt(v)}<small>kr</small>`, `${s.plan.loan > 0 ? `You borrow ${kr(s.plan.loan)} more. ` : s.plan.loan < 0 ? `You pay back ${kr(-s.plan.loan)}. ` : ''}Interest is ${(E.rate(s) * 100).toFixed(1)}% a year, about ${kr(v * E.rate(s) / 12)} a month. ${limitText()} An overdraft costs ${E.OVERDRAFT_RATE * 100}%.`]; },
 };
-function edit(key) { requestAnimationFrame(paintAds); const [t, body] = EDIT[key](); open(`${title(t)}${body}<button class="pri" data-a="shut">Done</button>`); sheet.key = key; paintEdit(); }
+function edit(key) { requestAnimationFrame(paintAds); const [t, body] = EDIT[key](); open(`${title(t)}${body}<button class="pri" data-a="shut">Done</button>`); sheet.key = key; paintEdit(); paintCrew(); }
 function paintEdit() {
   if (!dlg.open) return;
   const f = facts[sheet?.key]; if (f) { const [v, t] = f(); slot('val', v); slot('say', sheet.key === 'place' && s.plan.lines < 0 ? `${saleText()}. The staff in production leave, with one month\u2019s wage in notice pay. ${t}` : t); }
   const r = dlg.querySelector('input[data-k],input[data-st],input[data-tg]'); if (r && $('val')) { r.style.setProperty('--p', (r.value - r.min) / Math.max(1, r.max - r.min) * 100 + '%'); r.setAttribute('aria-valuetext', $('val').textContent); }
 }
-const changed = () => { E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s); if (E.has(s, 'production')) $('mk-f')?.setAttribute('aria-checked', !!s.plan.follow); slot('mk-f-n', pairsNote()); save(); paintEdit(); paintAreas(); paintAds(); };
+const changed = () => { E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s); if (E.has(s, 'production')) $('mk-f')?.setAttribute('aria-checked', !!s.plan.follow); slot('mk-f-n', pairsNote()); save(); paintEdit(); paintAreas(); paintAds(); paintCrew(); };
 
 // The fair comparison in a business with seasons: the same month a year before
 const lastYear = (x, of) => { const y = s.history.find(z => z.m === x.m - 12); if (!y || !of(y)) return ''; const d = Math.round((of(x) / of(y) - 1) * 100); return `. Same month last year ${fmt(of(y))}${d ? `, ${d > 0 ? 'up' : 'down'} ${Math.abs(d)}%` : ''}`; };
@@ -1301,7 +1314,7 @@ function paintPrice() {
   if (E.buys(d)) slot('w-res', `${strip([['Left on a pair', num('w-l-on', p - made - ship, 'kr')]])}<p class="mut sm" style="margin-top:10px">It has to cover ${kr(here2(d))} a month for bookkeeping and systems, and any marketing. You take no salary.</p>`);
   else slot('w-res', cap ? `${strip([['Left on a pair online', num('w-l-on', p - made - ship, 'kr')], ...(w.sales === 'online' ? [] : [['Left on a pair to shops', num('w-l-sh', shop - made, 'kr')]])])}<p class="mut sm" style="margin-top:10px">Online you pay ${kr(ship)} for delivery.${w.sales === 'online' ? '' : ` Shops pay ${kr(shop)} a pair.`} What is left has to cover rent, wages for others, marketing and interest.</p>` : '<p class="mut">Nobody works in production, so no shoes are made.</p>');
   if (E.buys(d)) slot('w-more', `${E.LEVELS[w.level].name} difficulty, ${kr(d.b.cash)} to start with`); else slot('w-more', `${pick('sales').name}, ${pick('money').name.toLowerCase()}, ${E.LEVELS[w.level].name.toLowerCase()}. You can leave this as it is`);
-  slot('w-staff', `${kr(d.workers * Pay.worker(d))} a month. Together they can make ${fmt(d.workers * C.worker.output)} pairs`); slot('w-lines', `Room for ${fmt(d.lines * C.line.capacity)} pairs. One more costs ${kr(C.line.cost)} and ${kr(C.line.rent)} a month in rent`);
+  slot('w-staff', `${kr(d.workers * Pay.worker(d))} a month. ${d.workers} of ${d.lines * C.line.seats} places filled. Together they can make ${fmt(Math.min(d.lines * C.line.capacity, d.workers * C.worker.output))} pairs`); slot('w-lines', `${C.line.seats} places each. Room for ${fmt(d.lines * C.line.capacity)} pairs. One more costs ${kr(C.line.cost)} and ${kr(C.line.rent)} a month in rent`);
   slot('c-workers', d.workers); slot('c-lines', d.lines); slot('w-sum', wizNumbers(d));
   for (const [k] of MORE) slot('w-n-' + k, pick(k).note + (suits(k, w[k]) ? ' Suits your vision.' : ''));
   for (const id of ['w-pair', 'w-res', 'w-sum']) roll($(id));
@@ -1394,10 +1407,11 @@ const A = {
   ownposts: (_, __, el) => { s.plan.ads.own = s.plan.ads.own ? 0 : 1; el.setAttribute('aria-checked', !!s.plan.ads.own); changed(); },
   model: (_, __, el) => { s.plan.model = !s.plan.model; el.setAttribute('aria-checked', s.plan.model); changed(); },
   growdo: () => { const g = Adv.growth(s); if (!g?.next) return; Adv.take(s, g); changed(); shut(); },
-  nudge: (key, v) => { s.plan[key] += +v; changed(); },
+  fill: () => { s.plan.workers = E.crew(s); changed(); },
+  nudge: (key, v) => { if (key === 'workers') delete s.plan.cut; s.plan[key] += +v; changed(); },
   follow: () => { s.plan.follow = !s.plan.follow; if (s.plan.follow) s.plan.make = E.followed(s); changed(); const i = $('r-make'); if (i) { i.value = s.plan.make; paintEdit(); } },
   makemax: () => { s.plan.follow = false; s.plan.make = E.capacity(s); changed(); $('r-make').value = s.plan.make; paintEdit(); },
-  wadd: (k, v) => { const d = draft(), [lo, hi] = LIMIT[k]; w.start[k] = Math.max(lo, Math.min(hi, d[k] + +v)); paintPrice(); },
+  wadd: (k, v) => { const d = draft(), [lo, hi] = LIMIT[k]; w.start[k] = Math.max(lo, Math.min(k === 'workers' ? d.lines * C.line.seats : hi, d[k] + +v)); if (k === 'lines') w.start.workers = Math.min(d.workers, w.start.lines * C.line.seats); paintPrice(); },
   even: () => evenSheet(),
   usesales: () => { const { online, shops = 0 } = sheet.q, g = budgetNow(), avg = C.season.reduce((a, x) => a + x, 0) / 12; let part = 0; for (let m = g.from; m <= B.last(g); m++) part += C.season[m % 12] / avg; g.plan.sales = Math.round(Setup.at(Setup.calc(s, online, shops), s.plan.price).revenue * part / 1000) * 1000; g.auto = false; g.by = 'you'; ui.undo = null; ui.budget = 'set'; ui.report = 'budget'; tab = 'money'; save(); shut(); draw(); },
   wgo: i => { const d = +i - w.i; w.i = +i; wizard(d); },

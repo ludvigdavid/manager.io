@@ -59,7 +59,7 @@ export const COMPANY = {
   move: { store: 20000, depot: 60000 }, // to a warehouse, once
   collection: 30000, // a new model picked from the supplier's collection, instead of model.cost
   home: { cash: { easy: 80000, normal: 40000, hard: 25000 }, awareness: 3, brand: -7 }, // the start from home
-  line: { cost: 450000, capacity: 800, rent: 15000, life: 60 },
+  line: { cost: 450000, capacity: 800, seats: 4, rent: 15000, life: 60 },
   hall: { lines: 10, rent: 40000, admin: 25000, once: 250000, most: 6 }, // a factory has room for ten lines. The next ones take another building
   worker: { wage: 40000, output: 250, name: 'production staff' },
   rep: { wage: 50000, retailers: 12 },

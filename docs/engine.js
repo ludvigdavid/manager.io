@@ -135,6 +135,10 @@ function totals(pl) {
 /** The premises, with what they cost today. */
 export const places = s => Pay.prices(s) === 1 ? C.places : C.places.map(x => ({ ...x, rent: Pay.cost(s, x.rent), admin: Pay.cost(s, x.admin) }));
 export const placeOf = s => { const l = places(s), x = l.find(x => x.id === s?.place) || l.find(x => x.id === 'factory'), n = x.perLine ? halls(s?.lines) - 1 : 0; return n ? { ...x, rent: x.rent + n * Pay.cost(s, C.hall.rent), admin: x.admin + n * Pay.cost(s, C.hall.admin) } : x; };
+/** Places for people at the lines there will be next month, with what is bought, sold or accepted. Nobody can be hired without one. */
+export const seats = s => s.plan.place === 'factory' ? Math.max(0, s.lines + s.plan.lines + (s.accepted && s.offer?.id === 'machine' ? 1 : 0)) * C.line.seats : 0;
+/** Enough people to use those lines fully, as far as the places go. */
+export const crew = s => Math.min(seats(s), Math.ceil(seats(s) / C.line.seats * C.line.capacity / output(s)));
 /** How many buildings the lines take, and the most lines there can be. */
 export const halls = lines => Math.max(1, Math.ceil((lines || 0) / C.hall.lines));
 export const MOST_LINES = C.hall.lines * C.hall.most;
@@ -321,9 +325,14 @@ export function cleanPlan(s) {
   p.make = clamp(p.make, 0, capacity(s));
   if (!has(s, 'production')) p.follow = false;
   if (!has(s, 'marketing')) p.adsBy = false;
-  p.workers = clamp(p.workers, 0, 250);
   p.reps = clamp(p.reps, 0, 12);
   p.lines = clamp(p.lines, -s.lines, Math.max(0, Math.min(10, MOST_LINES - s.lines)));
+  // A line has places for so many people. Who is there already stays until a line is sold, and then those who no longer fit leave. cut: how many there were, if the line is kept after all
+  if (p.place === 'factory') {
+    const room = seats(s), most = p.lines < 0 ? room : Math.max(room, Math.min(s.workers, p.workers));
+    if (p.lines < 0 && p.workers > most) p.cut = Math.max(p.cut || 0, p.workers); else if (p.lines >= 0 && p.cut) { p.workers = Math.max(p.workers, Math.min(p.cut, Math.max(room, s.workers))); delete p.cut; }
+    p.workers = clamp(p.workers, 0, p.lines < 0 ? room : Math.max(room, s.workers));
+  } else delete p.cut;
   p.loan = clamp(p.loan, -s.b.loan, Math.max(0, loanLimit(s) - s.b.loan));
   if (s.model) p.model = false;
   Mk.clean(s); if (p.enter && s.b.cash < Mk.entry(s, p.enter)) p.enter = null;
@@ -526,7 +535,7 @@ export function step(old, { noise = true } = {}) {
   if (plan.managers.production && !has(s, 'production')) plan.follow = true; // a new production manager takes over the number of pairs
   if (plan.managers.marketing && !has(s, 'marketing')) { plan.adsBy = true; plan.adTotal = Ads.total(plan.ads); } // and a marketing manager the division of the ad budget
   s.place = plan.place; s.workers = plan.workers; s.reps = plan.reps; P.change(s); s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
-  plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0; plan.enter = plan.exit = null;
+  delete plan.cut; plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0; plan.enter = plan.exit = null;
   if (back !== undefined) plan.make = back;
   s.offer = null; s.accepted = false; s.news = null; delete s.notice;
   if (s.b.cash < -overdraft(s)) s.over = true;

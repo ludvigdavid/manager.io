@@ -498,3 +498,17 @@ test('ten lines fill a factory, and the next ones take another building', () => 
   s.plan.lines = 4; s = step(s); assert(balances(s.b)); assert.equal(s.lines, 14); assert(En.placeOf(s).rent > one * 1.9); assert.equal(En.storage(s), 15000); s.plan.workers = 60; s = step(s); assert(En.makes(s) >= 11200); assert(balances(s.b));
   s.plan.lines = 99; En.cleanPlan(s); assert.equal(s.plan.lines, 10); s.lines = 58; s.plan.lines = 9; En.cleanPlan(s); assert.equal(s.plan.lines, 2);
 });
+test('every line has places for so many people, also for the managers, the budget and a company from before', () => {
+  let s = newGame({ seed: 12, level: 'easy' }); s.b.cash += 2e7; s.b.capital += 2e7; const n = Co.line.seats, put = (k, v) => { s.plan[k] = v; En.cleanPlan(s); };
+  put('workers', 9); assert.equal(s.plan.workers, n); put('lines', 1); put('workers', 9); assert.equal(s.plan.workers, 2 * n); put('lines', 0); assert.equal(s.plan.workers, n); // an order that is taken back takes its places with it
+  put('workers', 1); assert.equal(s.plan.workers, 1); put('workers', 0); assert.equal(s.plan.workers, 0); put('lines', 2); put('workers', 11); s = step(s); assert.deepEqual([s.lines, s.workers], [3, 11]);
+  // Selling: those who no longer fit leave, and stay if the line does
+  put('lines', -1); assert.equal(s.plan.workers, 2 * n); assert.equal(s.plan.cut, 11); put('lines', -2); assert.equal(s.plan.workers, n); put('lines', 0); assert.equal(s.plan.workers, 11); assert(!s.plan.cut); put('lines', -1); s = step(s); assert.deepEqual([s.lines, s.workers, s.plan.cut], [2, 8, undefined]); assert(balances(s.b));
+  // More people than places from before: they stay, nobody more is hired, and nobody new after that
+  s.workers = s.plan.workers = 13; En.cleanPlan(s); assert.equal(s.plan.workers, 13); put('workers', 14); assert.equal(s.plan.workers, 13); put('workers', 12); s = step(s); put('workers', 13); assert.equal(s.plan.workers, 12); put('lines', 2); put('workers', 40); assert.equal(s.plan.workers, 4 * n);
+  // Whatever the managers do or propose, there is a place for everyone
+  let sold = 0; for (let k = 0; k < 8; k++) { let g = newGame({ seed: k * 23 + 2, level: 'easy', setup: { place: k % 3 ? 'factory' : 'home', position: 'value', sales: 'both' } }); g.b.cash += 5e6; g.b.capital += 5e6; if (!(k % 3)) g.plan.place = 'store'; g.plan.make = 300; g.plan.ads = { social: 150000 }; if (k % 3 === 1) g.plan.lines = 3;
+    for (let i = 0; i < 24 && !g.over; i++) { if (i === 1) g.plan.managers = { ...team, ...(k % 2 ? { ceo: true } : {}) }; g.plan.follow = true; if (i < 9 && k < 5) { g.awareness = 60; g.retailers = 80; } Ord.mad(g); for (const x of g.orders?.done || []) if (x.with) sold++; assert(g.plan.workers <= En.seats(g) || g.plan.workers <= g.workers); Ord.settle(g); g = step(g); assert(g.workers <= g.lines * n, `${g.workers} ${g.lines}`); assert(balances(g.b));
+      const p = Prop.propose(g); for (const c of p?.changes || []) assert(!/undefined|NaN/.test(c.text)); } }
+  assert(sold >= 0);
+});

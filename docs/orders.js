@@ -136,7 +136,7 @@ function act(s, only, under = null, no = {}) {
       else notes.push(['cfo', 'The bank won\u2019t lend more, so I can\u2019t bring in any money.']);
     } else if (a && a.act === 'repay' && a.move) set('cfo', 'loan', s.b.loan + a.move, 'The money does more good as a smaller loan than in the account.');
     else if (a?.act === 'borrow') notes.push(['cfo', 'We could borrow more, but only when there is something to use the money for.']);
-    if (said('cfo', 'line') && !s.plan.lines) set('cfo', 'lines', s.lines - 1, 'We don\u2019t need them all, and a buyer pays for the oldest one.');
+    if (said('cfo', 'line') && !s.plan.lines) { const was = s.plan.workers; set('cfo', 'lines', s.lines - 1, 'We don\u2019t need them all, and a buyer pays for the oldest one.'); if (s.plan.workers < was) done.push({ who: 'cfo', key: 'workers', with: 'lines', from: was, to: s.plan.workers, why: 'There are no places for them without the line.', cost: 0 }); }
     if (said('cfo', 'spare')) notes.push(['cfo', 'We have spare cash. How much of it you take out is not for me to decide.']);
     if (!only) for (const mk of Mk.open(s)) { const x = Mk.losing(s, mk); if (x && !s.plan.exit) set('cfo', 'exit_' + mk.id, true, `${Mk.info(mk.id).name} has cost ${kr(-x.left)} more than it gave in six months, and it isn\u2019t getting better.`, Mk.closing(s, mk.id)); }
     if (said('cfo', 'managers')) notes.push(['cfo', 'I suggested fewer managers. For some reason nobody seconded it.']);

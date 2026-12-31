@@ -34,7 +34,7 @@ function trend(s) {
 function own(s, u, want, cap) {
   const here = Math.min(want, E.storage(s)), now = here * u.left - E.placeOf(s).rent - E.officeCost(s), saved = E.materialCost(s) - E.materialCost({ ...s, place: 'factory' }), one = E.output(s), list = [];
   for (let l = 1; l <= Math.min(C.hall.lines, Math.max(3, Math.ceil(want / C.line.capacity))); l++) {
-    const q = Math.min(want, l * C.line.capacity), n = Math.max(1, Math.ceil(q * 1.05 / one)), t = { ...s, place: 'factory', lines: l, workers: n }, month = r(n * Pay.worker(s) + l * (C.line.rent + C.line.cost / C.line.life) + E.placeOf(t).rent + E.officeCost(t) - E.placeOf(s).rent - E.officeCost(s)), gain = r(q * (u.left + saved) - month - here * u.left);
+    const q = Math.min(want, l * C.line.capacity, l * C.line.seats * one), n = Math.min(l * C.line.seats, Math.max(1, Math.ceil(q * 1.05 / one))), t = { ...s, place: 'factory', lines: l, workers: n }, month = r(n * Pay.worker(s) + l * (C.line.rent + C.line.cost / C.line.life) + E.placeOf(t).rent + E.officeCost(t) - E.placeOf(s).rent - E.officeCost(s)), gain = r(q * (u.left + saved) - month - here * u.left);
     list.push({ lines: l, staff: n, month, gain, once: l * C.line.cost, saved, add: q - here, gives: gain + month, name: `our own production with ${l > 1 ? `${l} lines` : 'one line'} and ${n > 1 ? `${n} people` : 'one person'}`, key: 'place', to: 'factory' });
   }
   const pick = l => l.reduce((best, x) => !best || x.gain > best.gain * 1.1 && x.gain > 0 ? x : best, null), can = list.filter(x => x.gain > 0 && x.once + 3 * x.month <= cap);
@@ -120,7 +120,7 @@ function steps(s, t, goal, most) {
   if (E.buys(t)) { const x = { ...t, place: 'depot' }, add = E.storage(x) - most; return add > 0 ? [{ key: 'place', to: 'depot', name: 'a larger warehouse', add, once: C.move.depot, month: r(running(x) - now) }] : []; }
   const out = [], one = E.output(s);
   for (let l = t.lines; l <= Math.min(E.MOST_LINES, s.lines + 10); l++) {
-    const room = l * C.line.capacity, w = Math.max(t.workers, Math.ceil(Math.min(Math.max(goal, most + 1), room) / one)), add = Math.min(room, w * one) - most; if (add <= 0) continue;
+    const room = Math.min(l * C.line.capacity, l * C.line.seats * one), w = Math.max(t.workers, Math.min(l * C.line.seats, Math.ceil(Math.min(Math.max(goal, most + 1), room) / one))), add = Math.min(room, w * one) - most; if (add <= 0) continue;
     const n = w - t.workers, m = l - t.lines, hall = E.halls(l) - E.halls(t.lines), x = { ...t, lines: l, workers: w };
     out.push({ key: m ? 'lines' : 'workers', to: m ? l : w, ...(m ? { staff: w } : {}), lines: m, people: n, hall, add, once: E.linesCost(t, m), month: r(running(x) - now),
       name: m ? `${m > 1 ? `${m} more production lines` : 'another production line'}${n ? ` and ${heads(n)} to run ${m > 1 ? 'them' : 'it'}` : ''}${hall ? ', in a new factory building' : ''}` : n > 1 ? `${n} more people in production` : 'one more person in production' });
@@ -200,7 +200,7 @@ export function lines(s) {
   const make = q * E.materialCost(s) + s.workers * Pay.worker(s) + s.lines * C.line.rent + wear + E.placeOf(s).rent + E.officeCost(s), buy = q * E.materialCost(t) + place.rent + E.officeCost({ ...t, workers: 0 });
   return { idle: idle && asked && over <= 2, over, one, month, less, make, buy, q, place, want: u.want, old: s.lineAssets.filter(x => !x.left).length,
     text: s.plan.lines < 0 ? `You are selling ${-s.plan.lines > 1 ? `${-s.plan.lines} lines` : 'a line'}. The money comes in when the month closes.`
-      : idle && over <= 2 ? `About ${pairs(r(u.want))} are ordered in an ordinary month, and ${s.lines - 1} ${s.lines > 2 ? 'lines make' : 'line makes'} ${E.fmt(less)}. The oldest line costs ${kr(month)} a month in rent and depreciation, and a buyer pays ${kr(one.price)}. ${over ? `In ${over} busy ${over > 1 ? 'months' : 'month'} we would have to build stock early.` : 'We would manage the busy months too.'}`
+      : idle && over <= 2 ? `About ${pairs(r(u.want))} are ordered in an ordinary month, and ${s.lines - 1} ${s.lines > 2 ? 'lines make' : 'line makes'} ${E.fmt(less)}. The oldest line costs ${kr(month)} a month in rent and depreciation, and a buyer pays ${kr(one.price)}. ${over ? `In ${over} busy ${over > 1 ? 'months' : 'month'} we would have to build stock early.` : 'We would manage the busy months too.'}${(n => n > 0 ? ` ${n > 1 ? `${n} people` : 'One person'} would no longer have a place and leave.` : '')(s.workers - (s.lines - 1) * C.line.seats)}`
       : s.lines > 1 ? `About ${pairs(r(u.want))} are ordered in an ordinary month. ${s.lines - 1} ${s.lines > 2 ? 'lines' : 'line'} would only make ${E.fmt(less)}, so I would keep them all.`
       : `We need the only line we have as long as we make the shoes ourselves. ${make > buy * 1.03 ? `But at ${pairs(q)} a month it costs ${kr(make - buy)} more than buying them from a supplier.` : `At ${pairs(q)} a month it is ${make < buy * 0.97 ? `${kr(buy - make)} cheaper than` : 'about as expensive as'} buying them from a supplier.`}` };
 }
