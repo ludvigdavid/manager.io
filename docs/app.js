@@ -46,7 +46,7 @@ import * as Guide from './guide.js';
 import * as Further from './further.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.62.0';
+export const VERSION = '0.62.1';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -579,7 +579,7 @@ function paintTried(p) {
   if (m) { const on = inside(m, x.price), b = on && G.band(v, x.price, x.fixed, m, steps).map(n => G.round2(n)), tr = (t, n) => `<div class="tr"><span>${t}</span><b>${n}</b></div>`, mc = G.cost(steps, q).mc, mr = G.revenue(m, x.price).map(n => Math.max(0, G.round2(n)));
     slot('tl-r', `${tr('Price', kr(p))}${tr('Pairs a month', on ? pairsIn(m.q(x.price).map((n, i) => G.round2(n, i ? Math.ceil : Math.floor))) : '\u2013')}${ui.chart === 'margin' ? tr('MR and MC', on ? `${mr[1] ? `${fmt(mr[0])}\u2013${fmt(mr[1])}` : 0} and ${kr(mc)}` : '\u2013') : tr('Profit a month', on ? span(b) : 'Not in your report')}`); sheet.move?.(on ? Math.min(E.topPrice(s), p) : null, q, x.price); }
   const a = [['Left a pair', num('tl-a1', x.left, 'kr')], ['Margin', num('tl-b1', x.price ? x.left / x.price * 100 : 0, 'pct')], ['Break-even', x.even === null ? '\u2013' : num('tl-e', x.even)]];
-  if (!$('tl-s').firstChild) slot('tl-s', strip(a)); else { const b = $('tl-s').querySelectorAll('.est b'); a.forEach((y, i) => { b[i].innerHTML = y[1]; }); roll($('tl-s')); }
+  if (!$('tl-s').firstChild) slot('tl-s', strip(a)); else { const b = $('tl-s').querySelectorAll('.est > b'); a.forEach((y, i) => { b[i].innerHTML = y[1]; }); roll($('tl-s')); }
   const more = G.beyond(steps, q), all = q * (x.goods + x.ship) + x.fixed + more, some = (l, t) => l[1] > 0 ? `${pairsIn(l)} ${t}` : '';
   slot('tl-m', `${z ? line('People would order', pairsIn(z.want), some(z.over, 'left in stock') || some(z.lack, 'turned away')) : m ? line('People would order', '\u2013', `You know about ${kr(Math.ceil(m.lo / 10) * 10)} to ${kr(Math.floor(m.hi / 10) * 10)}`) : ''}${line(q ? `What ${fmt(q)} pairs cost` : 'Cost', kr(Math.round(all / 100) * 100), q ? `${kr(Math.round(all / q))} a pair on average${more ? '. Takes more room or people' : ''}` : 'Fixed costs')}${z ? line('Profit', (z.profit[0] === z.profit[1] ? 'About ' : '') + span(z.profit), 'Before tax', 'sum') : ''}`);
   const word = !o.gain ? 'What it brings in depends on the demand.' : help === 'real' ? 'What it brings in is an estimate.' : { more: o.wait === 'all' ? 'One more pair leaves money, so more pairs at this price would add to the profit.' : 'One more pair leaves money even if the price has to come down a little.', less: 'One more pair costs more than it brings in. Fewer pairs, or a higher price, would leave more.', near: 'It can go either way. You are in the area where one more pair stops paying.' }[o.say];
