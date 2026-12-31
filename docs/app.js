@@ -50,7 +50,7 @@ import * as Sh from './stores.js';
 import * as Up from './upcoming.js';
 import * as Ch from './change.js';
 
-export const VERSION = '0.68.0';
+export const VERSION = '0.68.1';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -309,7 +309,7 @@ const flows = h => { const l = E.CF.map(k => h.cf[k]); return [l.reduce((a, v) =
 const bankWarn = () => s.over ? '' : s.grace === s.month && s.b.cash < 0 ? `The limit is ${kr(E.overdraft(s))} below zero, and this is your last month to get above it` : s.under ? `The company owes more than it owns. ${underText()}` : '';
 function bankCard() {
   const l = last(), [a, b] = l ? flows(l) : [];
-  return `<button class="bank" data-a="account"><span class="bk"><b>Business account</b><span>${account()}</span></span><span class="sm">Balance</span><span class="big">${num('acc', s.b.cash, 'big')}</span><span class="bk sm"><span>${l ? l.cf.loan > 0 ? `+${fmt(a - l.cf.loan)}, loan +${fmt(l.cf.loan)}, ${fmt(b)} out` : `+${fmt(a)} in, ${fmt(b)} out in ${E.monthName(l.m)}` : `Available with overdraft ${kr(Math.max(0, s.b.cash + E.overdraft(s)))}`}</span>${ic('go')}</span></button>${bankWarn() ? `<p class="warn" role="alert">${bankWarn()}</p>` : ''}`;
+  return `<button class="bank" data-a="account"><span class="bk"><b>Business account</b><span>${account()}</span></span><span class="big">${num('acc', s.b.cash, 'big')}</span><span class="bk sm"><span>${l ? l.cf.loan > 0 ? `+${fmt(a - l.cf.loan)}, loan +${fmt(l.cf.loan)}, ${fmt(b)} out` : `+${fmt(a)} in, ${fmt(b)} out in ${E.monthName(l.m)}` : `Available with overdraft ${kr(Math.max(0, s.b.cash + E.overdraft(s)))}`}</span>${ic('go')}</span></button>${bankWarn() ? `<p class="warn" role="alert">${bankWarn()}</p>` : ''}`;
 }
 const PAID = { fromCustomers: ['Payments from customers', 'bag'], toSuppliers: ['Suppliers', 'truck'], staff: ['Salaries', 'people'], marketing: ['Ads', 'horn'], running: ['Rent, freight and office', 'store'], interest: ['Interest', 'percent'], tax: ['Tax Agency', 'doc'], equipment: ['Equipment', 'factory'], loan: ['Bank loan', 'bank'], dividend: ['Dividend to you', 'person'], deals: ['Companies bought', 'copy'] };
 const heroBox = (now, all) => `<section class="pan hero">${all ? seg('hero', all, ui.hero, 'Figure') : ''}<p class="big" id="hero-n"></p><p class="mut sm" id="hero-t"></p><p class="sm hd" id="hero-d"></p><div class="chart" id="hero-c"></div></section>`;
@@ -327,11 +327,18 @@ function pairNow(price = E.shelfPrice(s)) {
   const fixed = Math.round(Up.settled(s)), adds = price - goods - ship, shop = Math.round(p.price * C.wholesaleShare);
   return { price, goods, ship, wages, cost: goods + wages, left: adds - wages, adds, shop, shopAdds: shop - goods, fixed, even: adds > 0 ? Math.ceil(fixed / adds) : null };
 }
-/* The same break-even as in the cost chart, where shops count too. Before the first sale it is for a pair online. */
-const evenNow = x => { const c = last() && Price.costs(s); return c ? Price.points(pairAhead(c)).even : x.even; };
-const prodText = y => (x => x.even === null ? 'Each pair loses money at this price' : `Break-even at ${fmt(x.even)} pairs a month`)({ even: evenNow(y) });
-const prodCard = () => { const x = pairNow(); return `<button class="pan prod" data-a="tool" data-id="price" aria-label="Your product. Open the pricing tools"><span class="mut sm">${E.quality(s).name} ${C.product}, a pair online</span>${strip([['Price', num('pd-p', x.price, 'kr')], [buys() ? 'Purchase' : 'Production', num('pd-c', x.cost, 'kr')], ['Margin', num('pd-m', x.price ? x.left / x.price * 100 : 0, 'pct')]])}<span class="mut sm" id="pd-t">${prodText(x)}</span></button>`; };
-const paintProd = () => { if (!$('pd-t')) return; const x = pairNow(), set = (k, v, f) => setNum(document.querySelector(`.prod [data-n="${k}"]`), k, v, f); set('pd-p', x.price, 'kr'); set('pd-c', x.cost, 'kr'); set('pd-m', x.price ? x.left / x.price * 100 : 0, 'pct'); slot('pd-t', prodText(x)); };
+/* What the month costs, and the pairs it takes not to lose money. The variable cost is counted on those pairs, so the total is also what has to be sold for. Shops count too, as in the cost chart. */
+function monthNow() {
+  const x = pairNow(), c = last() && Price.costs(s), y = c ? pairAhead(c) : { price: x.price, avc: x.goods + x.ship }, left = y.price - y.avc, fixed = Up.month(s), need = left > 0 ? Math.max(1, Math.ceil(fixed / left)) : null;
+  const have = E.drop(s) === 'all' ? null : E.buys(s) && E.supplier(s).lead ? s.units : s.units + s.plan.make, q = need ?? Math.round(last()?.sold || have || 0), vc = Math.round(q * y.avc);
+  return { ...x, fixed, need, q, vc, total: fixed + vc, have, sold: last()?.sold };
+}
+const haveText = x => x.have === null ? 'The supplier sends' : !x.have ? 'Nothing to sell yet' : x.need && x.have < x.need ? `Only ${fmt(x.have)} to sell` : `${fmt(x.have)} to sell`;
+const soldText = x => x.sold === undefined ? 'Nothing sold yet' : `${fmt(x.sold)} sold in ${mlabel(last().m)}`, pairText = x => `${kr(x.price)} a pair<i class="wd">, ${kr(x.cost)} to ${buys() ? 'buy' : 'make'}</i>, margin ${pctf(x.price ? x.left / x.price * 100 : 0)}`;
+const prodCard = () => { const x = monthNow(); return `<button class="pan prod" data-a="tool" data-id="costs" aria-label="What the month costs. Open costs and break-even"><span class="mut sm" id="pd-h">${needHead(x)}</span><span class="pd1"><b class="pdn">${x.need === null ? 'No number' : num('pd-e', x.need) + '<small> pairs</small>'}</b><span class="pdw"><span id="pd-w" class="${short0(x)}">${haveText(x)}</span><span id="pd-s">${soldText(x)}</span></span></span>${strip([['Fixed', num('pd-f', x.fixed)], [`<span id="pd-q">${varHead(x)}</span>`, num('pd-v', x.vc)], ['<i class="wd">= </i>Total cost', num('pd-t', x.total, 'kr')]])}<span class="mut sm" id="pd-p">${pairText(x)}</span></button>`; };
+const needHead = x => x.need === null ? 'Each pair loses money at this price' : `Sell in ${E.monthName(s.month)} to avoid a loss`, varHead = x => `<i class="wd">+ </i>Variable, ${fmt(x.q)}${x.q < 1000 ? '<i class="wd"> pairs</i>' : ''}`, short0 = x => x.need !== null && x.have !== null ? x.have < x.need ? 'neg' : 'okc' : '';
+const paintProd = () => { const e = document.querySelector('.prod'); if (!e) return; const x = monthNow(); if ((x.need === null) === !!e.querySelector('[data-n="pd-e"]')) { e.outerHTML = prodCard(); return; }
+  const set = (k, v, f) => setNum(e.querySelector(`[data-n="${k}"]`), k, v, f); if (x.need !== null) set('pd-e', x.need); set('pd-f', x.fixed); set('pd-v', x.vc); set('pd-t', x.total, 'kr'); slot('pd-h', needHead(x)); slot('pd-w', haveText(x)); $('pd-w').className = short0(x); slot('pd-s', soldText(x)); slot('pd-q', varHead(x)); slot('pd-p', pairText(x)); };
 /* Everything needed to do the sums by hand: per pair, per month, capacity, season and what has happened so far. */
 function numbersSheet() {
   const line = (t, v, sub) => `<div class="row"><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="a">${v}</span></div>`, h = s.history.slice(-12).reverse();

@@ -1,3 +1,8 @@
+test('the pairs it takes to avoid a loss this month, by the costs on Home, are about right when the month is closed', () => {
+  let near = 0, n = 0; for (const seed of [4, 11, 18, 25]) { let s = grown(seed, 8); for (let i = 0; i < 6; i++) { s.plan.make = En.followed(s); const x = Pr.ahead(s), left = x.price - x.avc, fixed = Upc.month(s), t = step(s), h = t.history.at(-1), guess = h.sold * left - fixed; n++; near += Math.abs(guess - (h.pl.pretax - h.pl.odd)) < h.pl.revenue * 0.08; s = t; } }
+  assert(near >= n * 0.75, `${near} of ${n}`);
+  const s = grown(4, 8), was = Upc.month(s); s.plan.managers.sales = false; assert(Upc.month(s) > was);
+});
 import * as Post from '../docs/mail.js';
 test('the analyst explains the month from the books, costs a wage and repeats nothing', () => {
   let s = newGame({ seed: 134, level: 'hard', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 3e6; s.b.capital += 3e6; const letters = [], told = {}; let without = null;
