@@ -89,7 +89,7 @@ test('a company saved before managers existed keeps its finance person and its c
 test('staff and lines chosen before the start: more lines are paid from the starting cash',()=>{const mk=o=>newGame({seed:3,setup:{position:'value',sales:'online',start:{online:900,shops:0,...o}}}),a=mk({}),b=mk({workers:5,lines:3});assert.equal(a.lines,1);assert.equal(b.lines,3);assert.equal(b.workers,5);assert.equal(En.capacity(b),1250);assert.equal(a.b.cash-b.b.cash,900000);assert.equal(b.b.equipment-a.b.equipment,900000);assert.equal(a.b.capital,b.b.capital);
  assert.equal(b.b.cash+b.b.equipment,b.b.capital+b.b.loan);assert.equal(b.lineAssets.length,3);const c=Object.fromEntries(I.fixedCosts(b));assert.equal(c['Production lines, rent'],45000);assert.equal(newGame({seed:1,setup:b.setup}).b.cash,b.b.cash);b.plan.make=800;const n=step(b).history[0];assert.equal(n.b.cash+n.b.receivables+n.b.inventory+n.b.equipment,n.b.capital+n.b.retained+n.b.loan+n.b.payables+n.b.taxDebt)});
 
-import {newer} from '../docs/update.js';
+import {newer,brief} from '../docs/update.js';
 test('one version number everywhere, and versions compare as numbers',()=>{const f=p=>rd(new URL(p,import.meta.url),'utf8'),v=JSON.parse(f('../docs/version.json')).version;assert.equal(v,JSON.parse(f('../package.json')).version);assert.equal(v,f('../docs/app.js').match(/VERSION = '(.+?)'/)[1]);assert(newer('0.14.0','0.9.9')&&newer('1.0.0','0.99.0')&&!newer('0.14.0','0.14.0')&&!newer('0.9.0','0.14.0'))});
 
 test('a company saved in the middle of a month on the clock opens at the start of that month, and following the orders sets the next month',()=>{const old=JSON.parse(readFileSync(new URL('./save-0.15.json',import.meta.url))),cash=old.b.cash;assert(old.clock.part>0);let s=En.upgrade(old);assert(!s.clock);assert.equal(s.plan.follow,false);assert.equal(s.notice,'follow');s.managers={production:true};s.plan.managers={production:true};s.plan.follow=true;assert.equal(s.month,3);assert.equal(s.b.cash,cash);assert.equal(s.history.length,3);
@@ -746,4 +746,8 @@ test('market research: levels, ranges that hold the truth, studies that grow old
   s.plan.watch = 50000; for (let i = 0; i < 24; i++) { s.plan.make = 100; s = step(s); for (const x of s.rivals.list) if (!x.closed) for (const [k, t] of [['rev', x.hist.at(-1).rev], ['brand', x.brand], ['cash', x.b.cash]]) { const e = Rs.est(s, x, k); if (!e) continue; all++; hit += t >= e.lo - 1 && t <= e.hi + 1; assert(!/NaN/.test(JSON.stringify(e))); } }
   assert(all > 80 && hit / all > 0.75 && hit < all, `${hit} of ${all}`); assert(Rs.followed(s).every(x => Rs.level(s, x.id) >= 3)); const top = Rs.points(s, v().id); s.plan.watch = 0; for (let i = 0; i < 6; i++) { s.plan.make = 100; s = step(s); } assert(Rs.points(s, v().id) < top * 0.6);
   const old = JSON.parse(JSON.stringify(s)); delete old.know; En.upgrade(old); assert(Rs.level(old, v().id) === 3);
+});
+test('news about an update is short and never cut in the middle of a word', async () => {
+  const live = JSON.parse((await import('node:fs')).readFileSync(new URL('../docs/version.json', import.meta.url))); assert(live.news.length <= 140 && /[.!?]$/.test(live.news), 'keep the news under 140 characters: older versions cut at 200');
+  assert.equal(brief('One thing. Two things. ' + 'long '.repeat(40) + 'end.'), 'One thing. Two things.'); const x = brief('word '.repeat(60)); assert(x.length <= 141 && /word…$/.test(x)); assert.equal(brief('Short.'), 'Short.');
 });

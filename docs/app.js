@@ -40,7 +40,7 @@ import * as Guide from './guide.js';
 import * as Further from './further.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.54.0';
+export const VERSION = '0.54.1';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -1419,13 +1419,14 @@ function ending() {
 
 /* ---------- Settings and start ---------- */
 const helpNote = () => ({ learn: 'An advisor tells you what stands out and what you could do about it.', normal: 'The managers you hire give advice about their own area.', real: 'No advice or tips from the app. Those you hire can be wrong.' })[helped()] + ' The economy stays as it is.';
+const tipsOn = () => set.tips && helped() !== 'real', tipsText = () => (helped() === 'real' ? 'Always off in Real world' : 'A short explanation the first time you open something. Turn them off and on to see them again');
 function settings() {
   open(`${title('Settings')}
    <section class="pan list"><label class="row"><span>Company name</span><input type="text" id="name" maxlength="28" value="${esc(s.name)}" autocomplete="off"></label><label class="row"><span>Your name</span><input type="text" id="owner" maxlength="28" value="${esc(s.owner)}" placeholder="Owner" autocomplete="off"></label></section>
    <h3>Appearance</h3>${seg('theme', [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], set.theme, 'Appearance')}
    <h3>Game</h3><section class="pan list"><div class="row"><span class="t">Economy<small>Chosen when the company started</small></span><span class="v">${E.LEVELS[s.level].name}</span></div><div class="row"><span class="t">Three-year run</span><span class="v">${s.month < E.RUN_MONTHS ? `Month ${s.month + 1} of ${E.RUN_MONTHS}` : 'Done'}</span></div></section>
    <section class="pan list icons">${s.history.length ? row({ a: 'again', icon: 'again', t: 'Restart this company', sub: 'Same choices, from January in year 1' }) : ''}${row({ a: 'restart', icon: 'plus', t: 'Start a new company', sub: 'Go through the setup again' })}${Keep.earlier().length ? row({ a: 'earlier', icon: 'doc', t: 'Earlier companies', sub: 'Open one you have played before' }) : ''}${row({ a: 'hello', icon: 'home', t: 'Welcome screen' })}</section>
-   <h3>Help</h3>${seg('help', Object.entries(Coach.MODES).map(([k, x]) => [k, x.name]), helped(), 'Help')}<p class="mut sm wnote" id="help-n">${helpNote()}</p><section class="pan list icons"><button class="row" role="switch" aria-checked="${set.tips}" data-a="tipson"><span class="tile">${ic('info')}</span><span class="t">Tips<small>A short explanation the first time you open something. Turn them off and on to see them again</small></span><span class="sw"></span></button>${row({ a: 'taketour', icon: 'go', t: 'Take the tour', sub: 'The four tabs in half a minute' })}</section>
+   <h3>Help</h3>${seg('help', Object.entries(Coach.MODES).map(([k, x]) => [k, x.name]), helped(), 'Help')}<p class="mut sm wnote" id="help-n">${helpNote()}</p><section class="pan list icons"><button class="row" role="switch" id="tips-sw" aria-checked="${tipsOn()}" data-a="tipson" ${helped() === 'real' ? 'disabled' : ''}><span class="tile">${ic('info')}</span><span class="t">Tips<small id="tips-n">${tipsText()}</small></span><span class="sw"></span></button>${row({ a: 'taketour', icon: 'go', t: 'Take the tour', sub: 'The four tabs in half a minute' })}</section>
    <h3>App</h3><section class="pan list icons" id="upd" aria-live="polite"></section>
    <p class="mut sm" style="text-align:center">Manager ${VERSION}. <span id="kept2">${savedText()}</span></p>`);
   paintUpdate();
@@ -1437,7 +1438,7 @@ function paintUpdate() {
   const stuck = tried && (u.state !== 'new' || u.version === tried);
   slot('upd', u.state === 'busy' ? r('again', 'Looking for a newer version', `You have ${VERSION}`)
     : stuck ? r('again', `Version ${esc(tried)} is out, but ${VERSION} opened again`, 'Close the page completely and open it from the link. Your company is saved', 'check')
-    : u.state === 'new' ? r('again', `Update to version ${esc(u.version)}`, `${u.news ? esc(u.news) + ' ' : ''}Your company is kept`, 'update')
+    : u.state === 'new' ? r('again', `Update to version ${esc(u.version)}`, `${u.news ? esc(U.brief(u.news)).replace(/([^.!?\u2026])$/, '$1.') + ' ' : ''}Your company is kept`, 'update')
     : u.state === 'same' ? r('check', 'You have the latest version', `Version ${VERSION}. Tap to look again`, 'check')
     : u.state === 'unknown' ? r('again', 'Could not look for a newer version', `You have ${VERSION}. Check your connection and tap to try again`, 'check')
     : r('again', 'Check for update', `You have version ${VERSION}`, 'check'));
@@ -1635,7 +1636,7 @@ const A = {
   advice: () => adviceSheet(), alone: () => aloneSheet(), economy: () => abroad(shownLand(), economySheet), evenprice: p => { s.plan.price = +p; changed(); paintEven(); }, useprice: p => { s.plan.price = +p; changed(); pricingSheet(); }, usebudget: v => { Ads.budget(s, +v); changed(); tipsSheet(); },
   seg: (id, v, el) => {
     const g = el.parentNode, b = [...g.children]; g.style.setProperty('--i', b.indexOf(el)); b.forEach(x => x.setAttribute('aria-pressed', x === el));
-    if (id === 'theme') { set.theme = v; keepSet(); theme(); } else if (id === 'help') { s.help = v; save(); slot('help-n', helpNote()); draw(); } else if (id === 'q-kind') { sheet.need.kind = v; paintEven(); } else if (id === 'months') { w.months = +v; slot('w-stage', stageOf().note); } else if (id === 'level') { w.level = v; slot('w-mode', modeOf().note); paintPrice(); }
+    if (id === 'theme') { set.theme = v; keepSet(); theme(); } else if (id === 'help') { s.help = v; save(); slot('help-n', helpNote()); slot('tips-n', tipsText()); $('tips-sw').disabled = v === 'real'; $('tips-sw').setAttribute('aria-checked', tipsOn()); draw(); } else if (id === 'q-kind') { sheet.need.kind = v; paintEven(); } else if (id === 'months') { w.months = +v; slot('w-stage', stageOf().note); } else if (id === 'level') { w.level = v; slot('w-mode', modeOf().note); paintPrice(); }
     else if (id === 'w-sales' || id === 'w-money') { w[id.slice(2)] = v; w.own[id.slice(2)] = true; paintPrice(); }
     else if (id === 'mspan') setTimeout(() => { if (sheet?.meet) meetingSheet(v); }, 240);
     else if (id === 'h-promo') { s.plan.promo = v; changed(); }
