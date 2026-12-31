@@ -18,7 +18,7 @@ export const ABOUT = { bulk: 'production', surplus: 'production', prepay: 'produ
 /** Money that has to be there for a month: bills for fixed costs, without the wear. */
 const bills = s => fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0);
 /** Shoes from a supplier who is paid when they are ordered. */
-const goods = (s, n) => E.buys(s) && !E.supplier(s).credit ? r(n * E.materialCost(s)) : 0;
+const goods = (s, n) => E.buys(s) && !E.supplier(s).credit ? r(n * E.materialCost(s)) : E.filler(s) && !E.filler(s).credit ? r(E.split(s, Math.min(n, E.capacity(s)))[1] * E.fillPrice(s)) : 0;
 /** The account at the end of the month if the sales are as usual, the bills are paid and so is this. */
 const after = (s, u, pay = 0) => r(s.b.cash + u.income - E.due(s) - goods(s, u.now) - bills(s) - pay);
 /** Ordinary orders and what a pair contributes, from the last three closed months. */
@@ -216,7 +216,7 @@ export function reined(s, g) {
 /** Puts the step in the plan, or takes it back. */
 export function take(s, g) {
   const x = g.next; if (!x) return;
-  if (g.own) Object.assign(s.plan, { place: 'factory', lines: x.lines, workers: x.staff }); else if (x.key === 'place') s.plan.place = x.to; else { if (x.key === 'lines') { s.plan.lines = x.to - s.lines; s.plan.workers = x.staff; } else s.plan.workers = x.to; }
+  if (g.own) Object.assign(s.plan, { place: 'factory', lines: x.lines, workers: x.staff, fill: s.plan.fill || s.plan.supplier || 'agent' }); else if (x.key === 'place') s.plan.place = x.to; else { if (x.key === 'lines') { s.plan.lines = x.to - s.lines; s.plan.workers = x.staff; } else s.plan.workers = x.to; }
   E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s);
 }
 

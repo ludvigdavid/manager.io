@@ -183,18 +183,26 @@ export function sale(s, n = -s.plan.lines) {
 export const storage = s => placeOf(s).room + (placeOf(s).perLine || 0) * s.lines;
 export const space = s => Math.max(0, storage(s) - s.units - (s.accepted && s.offer?.id === 'surplus' ? s.offer.units : 0));
 /** What staff and lines can make in a month. */
+/** With own lines the company can still buy finished pairs for what it can't make itself: while the lines and the people are on their way, or when more is ordered than they manage. plan.fill is the supplier. */
+export const filler = s => (buys(s) ? null : C.suppliers.find(x => x.id === s.plan.fill)) || null;
+/** What such a pair costs. Small orders, so no discounts. */
+export const fillPrice = (s, id = s.plan.fill, q = C.qualities.find(x => x.id === s.plan.quality)) => pairPrice({ ...s, place: 'depot', managers: {}, history: [], plan: { ...s.plan, supplier: id } }, q);
+/** How n pairs are divided: [made, bought]. */
+export const split = (s, n) => { const own = buys(s) ? 0 : Math.min(n, makes(s)); return [own, n - own]; };
+/** What the pairs of a month cost: material, or the supplier's invoice. */
+export const bill = (s, n = s.plan.make) => { const [own, more] = filler(s) ? split(s, n) : [n, 0]; return own * materialCost(s) + (more ? more * fillPrice(s) : 0); };
 /** The most there can ever be room or hands for in a month, with an empty storage. Choosing the most means this. */
-export const fullest = s => buys(s) ? storage(s) : Math.min(makes(s), storage(s));
+export const fullest = s => buys(s) || filler(s) ? storage(s) : Math.min(makes(s), storage(s));
 export const atMost = s => { const n = capacity(s), top = fullest(s); s.plan.make = n; if (top > n) { s.plan.wish = top; s.plan.held = n; } };
 export const makes = s => Math.min(s.lines * C.line.capacity, s.workers * output(s));
 /** The most that can be ordered or made this month. Stock and new pairs have to fit together. */
-export const capacity = s => buys(s) ? space(s) >= supplier(s).min ? space(s) : 0 : Math.min(makes(s), space(s));
+export const capacity = s => buys(s) ? space(s) >= supplier(s).min ? space(s) : 0 : filler(s) && space(s) - makes(s) >= Math.max(1, filler(s).min) ? space(s) : Math.min(makes(s), space(s));
 /** Pairs that can be sold in an ordinary month, once and for all: what can be made, or what the storage lets through. Pairs that come a month later have to stand next to those being sold, so half of it. */
 export const flow = s => buys(s) ? r(storage(s) * (supplier(s).lead ? 0.5 : 1)) : makes(s);
 /** Pairs that can be delivered this month: the stock, and what can still be ordered or made in time. */
-export const within = s => s.units + (buys(s) && supplier(s).lead ? 0 : capacity(s));
+export const within = s => s.units + (buys(s) && supplier(s).lead ? 0 : filler(s)?.lead ? Math.min(makes(s), space(s)) : capacity(s));
 /** An order the supplier takes: nothing, or at least the smallest one. */
-export const whole = (s, n) => { const min = buys(s) ? supplier(s).min : 0; return n >= min || !min ? n : n >= min / 2 && capacity(s) >= min ? min : 0; };
+export const whole = (s, n) => { const f = filler(s); if (f) { const [own, more] = split(s, n); return own + (more >= f.min || !more ? more : more >= f.min / 2 && capacity(s) >= own + f.min ? f.min : 0); } const min = buys(s) ? supplier(s).min : 0; return n >= min || !min ? n : n >= min / 2 && capacity(s) >= min ? min : 0; };
 export const manager = id => C.managers.find(x => x.id === id);
 /** What a manager is called, costs and does where the company is now. Without own production, the production manager is a purchasing manager. */
 export const role = (s, id) => { const x = manager(id), y = x.buying && buys(s) ? { ...x, output: 0, waste: 0, ...x.buying, ...(large(s) ? {} : { saving: 0 }) } : x; const w = P.get(s, id)?.w ?? 1; return Pay.own(s) === 1 && w === 1 ? y : { ...y, wage: Pay.wage(s, Math.round(y.wage * w)) }; };
@@ -217,7 +225,7 @@ const atHome = (s, h, m) => {
 export const extra = s => s.strategy.buffer;
 export const followed = s => {
   if (!s.history.length) return s.plan.make;
-  const need = m => expected(s, m) * fromStock(s) * (1 + extra(s) / 100), most = flow(s), early = s.model === 1 ? 0 : Math.max(0, need(s.month + 1) - most); // nothing is built up of a model that is about to be replaced
+  const need = m => expected(s, m) * fromStock(s) * (1 + extra(s) / 100), most = flow(s), early = s.model === 1 || filler(s) ? 0 : Math.max(0, need(s.month + 1) - most); // nothing is built up of a model that is about to be replaced
   // Pairs that come next month are ordered for that month, and what this month leaves is counted off
   if (buys(s) && supplier(s).lead) return whole(s, Math.max(0, Math.min(capacity(s), r(need(s.month + 1)) - Math.max(0, r(s.units - taken(s) - expected(s, s.month) * fromStock(s))))));
   return whole(s, Math.max(0, Math.min(capacity(s), r(need(s.month) + early) - s.units + taken(s))));
@@ -387,6 +395,7 @@ export function cleanPlan(s) {
   p.price = clamp(p.price, C.price.min, topPrice(s));
   p.watch = C.research.watch.includes(p.watch) ? p.watch : 0;
   if (!C.drops.some(x => x.id === p.drop)) p.drop = 'none';
+  if (p.fill && !C.suppliers.some(x => x.id === p.fill)) delete p.fill;
   if (!C.suppliers.some(x => x.id === p.supplier)) p.supplier = C.suppliers[0].id;
   // What doesn't fit now is only put off: the number that was chosen comes back when there is room for it, unless another one has been chosen since
   { if (p.follow || p.wish && p.make !== p.held) delete p.wish; const want = p.wish || p.make; p.make = whole(s, clamp(want, 0, capacity(s))); if (p.make < want && !p.follow) { p.wish = want; p.held = p.make; } else { delete p.wish; delete p.held; } }
@@ -460,7 +469,8 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   }
 
   // 3. Production. Material and the staff time used become stock, spare staff time is a cost.
-  const can = capacity(s), made = Math.min(Math.max(plan.make, least), can), material = made * materialCost(s);
+  const can = capacity(s), whole = Math.min(Math.max(plan.make, least), can), fill = filler(s), [made, more] = fill ? split(s, whole) : [whole, 0], material = made * materialCost(s), bought = more ? more * fillPrice(s) : 0;
+  if (more) { if (fill.credit) s.b.payables += bought; else cash('toSuppliers', -bought); if (!fill.lead) { s.units += more; s.b.inventory += bought; } }
   const late = buys(s) && supplier(s).lead > 0;
   if (prepaid || (buys(s) && !supplier(s).credit)) cash('toSuppliers', -material); else s.b.payables += material;
   if (!late) s.b.inventory += material;
@@ -510,6 +520,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
     s.units -= out; s.b.inventory -= v; s.stockLabour -= w; result('material', got + w - v); result('making', -w); cash('fromCustomers', got); aged = { n: out, lost: v - got, end: s.model === 1 };
     notes.push(`${aged.end ? `The last ${fmt(out)} pairs of the old model` : `${fmt(out)} pairs that had stood too long`} went to an outlet for ${fmt(got)} kr. That is ${fmt(v - got)} kr less than they cost`);
   }
+  if (more && fill.lead) { s.units += more; s.b.inventory += bought; }
   if (late && made) { s.units += made; s.b.inventory += material; } // by sea: on the shelves when the month is over
 
   // 5. Running costs
@@ -596,9 +607,9 @@ export function step(old, { noise = true, rivals = noise } = {}) {
 
   if (s.month && s.month % 12 === 0) { const x = Pay.review(s), pc = v => v.toFixed(1) + '%'; if (managerCost(s) || s.workers || s.reps) notes.push(`Salaries rise by ${pc(x.own)} from February. The trade raised them by ${pc(x.trade)}`); else notes.push(`Prices in the trade rose by ${pc(x.prices)}`); }
 
-  const share = made / Math.max(1, can);
+  const share = made / Math.max(1, fill ? Math.min(can, r(wages / Math.max(1, labour(old)))) : can);
   s.history.push({ ...(count ? { count } : {}), ...(taken ? { taken } : {}),
-    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made: made + lot, ...(late && made ? { late: 1 } : {}), missed, units: s.units, use: share, can: can + lot, climate: r(Y.wave(old, plan.quality) * Math.exp(2.5 * (1 - Y.strict(old)) * (shelfPrice(old) / d.worth - 1)) * 1000) / 1000, shops: s.retailers,
+    m: s.month, pl, cf, b: { ...s.b }, open, sold, online, wholesale, bulk: bulkSold, made: made + more + lot, ...(more ? { bought: more } : {}), ...(late && made || more && fill.lead ? { late: 1 } : {}), missed, units: s.units, use: share, can: can + lot, climate: r(Y.wave(old, plan.quality) * Math.exp(2.5 * (1 - Y.strict(old)) * (shelfPrice(old) / d.worth - 1)) * 1000) / 1000, shops: s.retailers,
     place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), stand: r(standing(s)), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
     fair: r(fair * 10) / 10, parts, ...(left.lost ? { left } : {}), promo: plan.promo, quality: plan.quality, fresh: was, ...(aged ? { aged } : {}), ...(direct ? { direct } : {}),
     ...(gone.length ? { abroad: gone } : {}), shelf: shelfPrice(old), ads: Ads.share(d.paid, d.fresh, online - again), adsWant: Ads.share(d.paid, d.fresh, want.online - wantAgain).reduce((a, x) => a + x.orders, 0),

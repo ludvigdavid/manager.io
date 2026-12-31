@@ -893,3 +893,10 @@ test('shoes from abroad come a month later, and the bookkeeper says so when ther
   let s = newGame({ seed: 5, level: 'normal', setup: { place: 'home' } }); s.plan.place = 'store'; s.plan.make = 0; s = step(s); s.plan.supplier = 'direct'; s.plan.make = 400; s.plan.ads = { social: 30000 }; En.cleanPlan(s); s = step(s);
   const h = s.history.at(-1); assert.equal(h.sold, 0); assert(h.missed > 100); assert.equal(h.late, 1); assert.equal(s.units, 400); s.mail = []; delete s.mailed; Mail.collect(s); const x = s.mail.find(y => y.id.endsWith('-empty')); assert.match(x.s, /nothing to sell in February/); assert.match(x.b[1], /400 pairs you ordered from abroad can be sold from March/); assert(step(s).history.at(-1).sold > 0);
 });
+test('own production can be topped up with bought pairs, also while the lines and the staff are on their way', () => {
+  for (const [fill, workers] of [['agent', 0], ['agent', 2], ['direct', 0], [undefined, 0]]) {
+    let s = newGame({ seed: 5, level: 'normal', setup: { place: 'home' } }); s.b.cash += 2e6; s.b.capital += 2e6; s.plan.place = 'store'; s.plan.make = 100; En.cleanPlan(s); s = step(s); s.plan.make = 400; Object.assign(s.plan, { place: 'factory', lines: 1, workers, fill }); En.cleanPlan(s); s = step(s); assert.equal(s.history.at(-1).made, 400); assert.equal(s.place, 'factory');
+    s.plan.make = 600; En.cleanPlan(s); const own = Math.min(500, workers * En.output(s)), n = s.plan.make, bill = En.bill(s), pay = s.b.payables; assert.equal(n, fill ? own + Math.max(600 - own, fill === 'direct' ? 400 : 0) : own);
+    const [a, b] = En.split(s, n); if (fill) assert.equal(bill, a * En.materialCost(s) + b * En.fillPrice(s)); s = step(s); const h = s.history.at(-1); assert.equal(h.made, n); assert.equal(h.bought || 0, n - own); assert(balances(s.b)); if (fill === 'agent') assert(h.sold > 0 && s.b.payables >= bill && pay >= 0); if (fill === 'direct') assert(h.late && s.units >= n - own);
+  }
+});
