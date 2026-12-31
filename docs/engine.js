@@ -307,12 +307,14 @@ export const fairness = (s, d = demand(s)) => clamp((d.worth - shelfPrice(s)) / 
 
 /** Offers follow how the company is doing: the pairs ordered in the last three months, the reputation and the shops. */
 const usual = s => { const h = s.history.slice(-3); return h.length ? h.reduce((a, x) => a + x.want, 0) / h.length : 0; };
+const halfYear = s => { const h = s.history.slice(-6); return h.length ? h.reduce((a, x) => a + x.sold, 0) / h.length : 0; };
 const between = (s, a, b) => a + rnd(s) * (b - a);
 const OFFERS = {
   // The terms vary so that some offers are good and some are bad. The text gives the facts and never says which
   bulk: {
     title: 'Large order from a department store', yes: 'Accept order', no: 'Decline',
-    ok: s => s.month > 1 && usual(s) >= 20,
+    // Department stores only write to companies that people have heard of and that have shown for some time that they can deliver
+    ok: s => { const x = C.noticed; return s.history.length >= x.months && halfYear(s) >= x.pairs && s.brand >= x.brand && s.awareness >= x.aware; },
     // Mostly a part of an ordinary month, now and then more than you can deliver. A known brand gets larger orders and a better price, and a large order a lower one
     make: s => { const size = Math.pow(rnd(s), 1.5) * 1.5 + 0.25; return { units: Math.min(storage(s), Math.max(10, r(usual(s) * size * (0.6 + s.brand / 125) / 10) * 10)), price: r(s.plan.price * clamp(between(s, 0.36, 0.68) + (s.brand - 50) / 1000 - size * 0.03, 0.3, 0.68) / 5) * 5, whole: true, wait: 1 + Math.floor(rnd(s) * 3), extra: rnd(s) < 0.4 ? r(usual(s) * size * s.plan.price * between(s, 0.02, 0.12) / 500) * 500 : 0 }; },
     text: o => `We want ${o.units} pairs at ${o.price} kr each and pay after ${(o.wait || 2) * 30} days.${o.extra ? ` We also want our own boxes and labels, which costs you ${fmt(o.extra)} kr.` : ''} The pairs are taken from stock first.${o.whole ? ' If you deliver fewer, we pay for fewer, and we will tell others about it.' : ''}`,

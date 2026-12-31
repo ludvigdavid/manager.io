@@ -169,9 +169,11 @@ test('ad spend: zero gives nothing, more gives less for each krona, and the orde
   assert.equal(Ads.total(up.plan.ads), old.plan.channels.reduce((a, id) => a + ({ social: 25000, creators: 55000, outdoor: 110000, community: 35000, tiny: 6000 }[id] || 0), 0)); assert.equal(up.plan.channels, undefined);
 });
 test('large orders and the trade fair follow how the company is doing, and vary', () => {
-  const offers = (want, brand) => { const out = []; for (let seed = 1; seed < 160; seed++) { let s = newGame({ seed, level: 'easy' }); s.b.cash += 1e7; s.b.capital += 1e7; s.plan.make = 500; for (let i = 0; i < 3; i++) s = step(s); s.offer = null; s.lastOffer = null; for (const h of s.history) h.want = want; s.brand = brand; s.plan.make = 0; s.history.at(-1).want = want; const t = step(s); if (t.offer?.id === 'bulk') out.push(t.offer); } return out; };
+  const noticed = Co.noticed, offers = (want, brand) => { const out = []; for (let seed = 1; seed < 160; seed++) { let s = newGame({ seed, level: 'easy' }); s.b.cash += 1e7; s.b.capital += 1e7; s.plan.make = 500; Co.noticed = { months: 0, pairs: 0, brand: 0, aware: 0 }; for (let i = 0; i < 3; i++) s = step(s); s.offer = null; s.lastOffer = null; for (const h of s.history) h.want = want; s.brand = brand; s.plan.make = 0; s.history.at(-1).want = want; const t = step(s); if (t.offer?.id === 'bulk') out.push(t.offer); } return out; };
   const avg = a => a.reduce((x, o) => x + o.units, 0) / a.length, small = offers(60, 30), big = offers(900, 80);
-  assert(small.length > 5 && big.length > 5); assert(avg(big) > avg(small) * 4); assert(new Set(big.map(o => o.units)).size > 4); assert(Math.max(...big.map(o => o.units)) > 900);
+  assert(small.length > 5 && big.length > 5); assert(avg(big) > avg(small) * 4); assert(new Set(big.map(o => o.units)).size > 4); assert(Math.max(...big.map(o => o.units)) > 900); Co.noticed = noticed;
+  // Nobody large writes to a company that few have heard of
+  let early = 0, late = 0; for (let seed = 1; seed < 60; seed++) { let s = newGame({ seed, level: 'easy' }); s.b.cash += 1e7; s.b.capital += 1e7; s.plan.ads = { social: 100000 }; for (let i = 0; i < 20; i++) { s.plan.make = 600; s = step(s); if (s.offer?.id === 'bulk') s.month < 9 ? early++ : late++; } } assert.equal(early, 0); assert(late > 5, late);
 });
 test('cost of capital: debt is cheaper at first and dearer in the end, and the advice keeps within the bank and the interest cover', () => {
   let seen = 0;
@@ -225,7 +227,7 @@ test('stock and new pairs fit in the storage together, everywhere, and too much 
  for(const b in bots)for(const h of play(b,12).history)assert(h.units+h.sold<=1000+1000*h.lines+1,b)});
 import * as Adv from '../docs/advice.js';
 test('offers are both good and bad, the books balance when you take them, and only the right manager gives advice', () => {
-  const seen = {}, kinds = {}, from = Co.volume.from; Co.volume.from = 1; // also for this small company, to see every kind of offer
+  const seen = {}, kinds = {}, from = Co.volume.from, noticed = Co.noticed; Co.noticed = { months: 2, pairs: 20, brand: 0, aware: 0 }; Co.volume.from = 1; // also for this small company, to see every kind of offer
   for (const place of ['home', 'factory']) for (let seed = 1; seed < 45; seed++) {
     let s = newGame({ seed, level: 'easy', setup: { place, position: 'value', sales: place === 'home' ? 'online' : 'both' } }); s.b.cash += 2e6; s.b.capital += 2e6; if (place === 'home') s.plan.place = 'store'; s.plan.make = 110; s.plan.ads = { social: 60000 };
     for (let i = 0; i < 14; i++) {
@@ -239,7 +241,7 @@ test('offers are both good and bad, the books balance when you take them, and on
       s = step(s); const h = s.history.at(-1); assert(balances(s.b)); assert.equal(CF.reduce((a, k) => a + h.cf[k], 0), h.b.cash - h.open.cash); assert(h.units + h.sold <= En.storage({ ...h, plan: {} }) + 1); assert.equal(s.accepted, false);
     }
   }
-  Co.volume.from = from; assert(kinds.fair); for (const id of ['bulk', 'surplus', 'prepay', 'machine']) { assert(kinds[id], id); assert.equal(seen[id].size, 2, `${id} is always the same answer`); }
+  Co.volume.from = from; Co.noticed = noticed; assert(kinds.fair); for (const id of ['bulk', 'surplus', 'prepay', 'machine']) { assert(kinds[id], id); assert.equal(seen[id].size, 2, `${id} is always the same answer`); }
 });
 test('an accepted offer changes the number of pairs for one month only, and a minimum you have no room for is still paid', () => {
   let s = newGame({ seed: 5, level: 'easy', setup: { place: 'home', position: 'value', sales: 'online' } }); for (let i = 0; i < 2; i++) { s.plan.make = 40; s = step(s); }
@@ -359,7 +361,7 @@ test('a change is a percentage only where it means something, and higher costs a
 import * as Pay from '../docs/pay.js'; import * as Bon from '../docs/bonus.js';
 const books = s => { assert(balances(s.b)); for (const h of s.history) { const x = R.withYear(h, s.history); assert(balances(h.b)); assert.equal(R.valueOf(x, 'assets'), R.valueOf(x, 'debts')); assert.equal(R.valueOf(x, 'change'), h.b.cash - h.open.cash); assert.equal(En.bridge(h).reduce((a, y) => a + y[1], 0), h.b.cash - h.open.cash); } };
 test('salaries are reviewed each January and prices follow, a little slower', () => {
-  let s = newGame({ seed: 2, level: 'easy' }); s.b.cash += 9e6; s.b.capital += 9e6; const rival = s.rivals.list.find(v => v.id === 'holm').price, low = structuredClone(s); low.strategy.raise = -3; let l = low, left = 0;
+  let s = newGame({ seed: 5, level: 'easy' }); s.b.cash += 9e6; s.b.capital += 9e6; const rival = s.rivals.list.find(v => v.id === 'holm').price, low = structuredClone(s); low.strategy.raise = -3; let l = low, left = 0;
   for (let i = 0; i < 37; i++) { s.plan.make = 450; l.plan.make = 450; if (i === 12) { assert.equal(Pay.own(s), 1); assert.equal(Pay.worker(s), 40000); } s = step(s); l = step(l); left += l.history.at(-1).notes.filter(x => /better paid/.test(x)).length; }
   assert(Pay.trade(s) > 1.04 && Pay.trade(s) < 1.15); assert.equal(Pay.own(s), Pay.trade(s)); assert(Pay.prices(s) < Pay.trade(s)); assert(Pay.worker(s) > 41000); assert.equal(Pay.worker(s) % 100, 0); assert(s.rivals.list.find(v => v.id === 'holm').price > rival); assert(En.materialCost(s) > 0 && En.placeOf(s).rent > 40000);
   assert(Pay.gap(l) < -5); assert(Pay.effort(l) < 1 && En.output(l) < En.output(s)); assert(left > 0); books(s); books(l);
@@ -857,3 +859,4 @@ test('the profit band peaks where marginal revenue meets marginal cost, and the 
   }
   assert(ok / n > 0.9, `${ok} of ${n}`);
 });
+test('a demand report can be ordered in any month, also when the year is about to close',()=>{let s=newGame({seed:4,level:'easy'});for(let i=0;i<37&&!s.over;i++){if(i>21)assert(Dm.make(s,'quick').market);s.b.cash+=2e5;s.b.capital+=2e5;s.plan.make=300;s=step(s)}});

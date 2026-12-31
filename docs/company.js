@@ -79,6 +79,8 @@ export const COMPANY = {
   home: { cash: { easy: 80000, normal: 40000, hard: 25000 }, awareness: 3, brand: -7 }, // the start from home
   // Pairs a month from which the supplier gives any discount at all, also in its offers and to a purchasing manager, and how fast it grows. How large it can be (bulk) and how fast a pair is made (speed) depend on the shoe
   volume: { from: 1000, wide: 2500 },
+  // What it takes before a department store writes with a large order of its own accord: months in business, pairs sold a month over half a year, reputation and how many of 100 know the name
+  noticed: { months: 9, pairs: 150, brand: 30, aware: 25 },
   line: { cost: 450000, capacity: 800, seats: 4, rent: 15000, life: 60 },
   hall: { lines: 10, rent: 40000, admin: 25000, once: 250000, most: 6 }, // a factory has room for ten lines. The next ones take another building
   worker: { wage: 40000, output: 250, name: 'production staff' },
