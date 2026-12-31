@@ -512,3 +512,9 @@ test('every line has places for so many people, also for the managers, the budge
       const p = Prop.propose(g); for (const c of p?.changes || []) assert(!/undefined|NaN/.test(c.text)); } }
   assert(sold >= 0);
 });
+
+test('every action in the app has a name of its own', () => {
+  const src = readFileSync(new URL('../docs/app.js', import.meta.url), 'utf8'), at = src.indexOf('\nconst A = {'), body = src.slice(at, src.indexOf('\n};', at)); assert(at > 0);
+  const names = [...body.matchAll(/(?:\n {2}|\}, |\), )(\w+): (?:\([^)]*\)|\w+) =>/g)].map(m => m[1]), twice = names.filter((x, i) => names.indexOf(x) !== i); assert(names.length > 60, String(names.length)); assert.deepEqual(twice, []);
+  for (const x of new Set([...src.matchAll(/data-a="(\w+)"/g)].map(m => m[1]))) assert(new RegExp(`[\\s,{]${x}[:,(]`).test(body), x);
+});

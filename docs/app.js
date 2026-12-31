@@ -30,7 +30,7 @@ import * as Eco from './economics.js';
 import { TERMS } from './terms.js';
 import * as U from './update.js';
 
-export const VERSION = '0.41.0';
+export const VERSION = '0.41.1';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -893,10 +893,11 @@ function countrySheet(id) {
   const x = Mk.info(id), mk = Mk.get(s, id), [rate, moved] = rateText(id), eco = s.world[id].eco.hist.at(-1).mood, line = (t, v, sub = '', c = '') => `<div class="row ${c}"><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="a">${v}</span></div>`, p1 = v => Math.round(v * 100) + '%';
   const terms = `<h3>What it takes</h3><section class="pan list">${line('Freight', kr(Pay.cost(s, x.freight)), 'For each pair')}${line('Customs', x.duty ? p1(x.duty) : 'None', x.duty ? 'Of the price' : '')}${line('Pairs sent back', p1(x.returns), `Each costs ${kr(Pay.cost(s, x.back))}`)}${line('Office and customer service', kr(Mk.office(s, id)), 'A month')}${fig('Exchange rate', rate, moved)}${line('Household confidence', eco, '100 is ordinary')}</section>`;
   if (!mk) {
-    const cost = Mk.entry(s, id), on = s.plan.enter === id, busy2 = s.plan.enter && !on, poor = s.b.cash < cost;
+    const cost = Mk.entry(s, id), on = s.plan.enter === id, other = s.plan.enter && !on ? Mk.info(s.plan.enter).in : null, has = s.b.cash + s.plan.loan, lack = Math.ceil(Math.max(0, cost - has) / 10000) * 10000, room = E.loanLimit(s) - s.b.loan - s.plan.loan;
     return open(`${title(x.name)}<section class="pan"><p>${x.note}</p></section><section class="pan list">${line('Buyers', times10(x.size), 'Compared with Sweden')}${line('What people pay for shoes', x.dear > 1.03 ? `${Math.round((x.dear - 1) * 100)}% more` : x.dear < 0.97 ? `${Math.round((1 - x.dear) * 100)}% less` : 'About the same', 'Compared with Sweden')}</section>
       ${terms}<h3>Competitors</h3><section class="pan list">${x.rivals.map(y => line(y.name, kr(y.price), y.idea)).join('')}</section>
-      <section class="pan list" style="--in:54px"><button class="row" role="checkbox" aria-checked="${on}" data-a="enter" data-id="${id}" ${!on && (poor || busy2) ? 'disabled' : ''}>${ck()}<span class="t">Open in ${x.in}<small>${kr(cost)}, paid when the month closes. ${poor && !on ? `You have ${kr(s.b.cash)}` : busy2 ? `You are already starting in ${Mk.info(s.plan.enter).in} this month` : `The shop is ready in ${E.monthName(s.month + x.wait + 1)}`}</small></span></button></section>
+      <section class="pan list" style="--in:54px"><button class="row" role="checkbox" aria-checked="${on}" data-a="openland" data-id="${id}" ${!on && lack ? 'disabled' : ''}>${ck()}<span class="t">Open in ${x.in}<small>${!on && lack ? `It costs ${kr(cost)}, and you have ${kr(has)}` : `${kr(cost)}, paid when the month closes. The shop is ready in ${E.monthName(s.month + x.wait + 1)}${on ? '' : other ? `. You can start in one country a month, so this replaces ${other}` : ''}`}</small></span></button></section>
+      ${on ? say(`You start in ${x.in} when you close ${E.monthName(s.month)}. You can change your mind until then.${s.plan.loan > 0 ? ` You borrow ${kr(s.plan.loan)}.` : ''}`) : lack ? room >= lack ? `<section class="pan list icons">${row({ a: 'lend', id, icon: 'bank', t: `Borrow ${kr(lack)} and open`, sub: `The bank lends up to ${kr(room)} more, at ${pctf(E.rate(s) * 100)} a year` })}</section>` : say(`The bank lends ${room >= 10000 ? `only ${kr(room)}` : 'nothing'} more now. ${s.history.length ? 'Better results and more money in the account change that.' : ''}`) : ''}
       ${say('Nobody there knows the brand from the start, and that takes ads and time to change. You can leave again, but what it has cost doesn\u2019t come back.')}<button class="pri" data-a="shut">Done</button>`);
   }
   const l = Mk.past(s, id), h = l[l.length - 1], q = l.slice(-3), sum = k => q.reduce((a, y) => a + y[k], 0), said = Voice.voices(s).filter(v => v.link[0] === 'country' && v.link[1] === id), [lo, hi, step] = Mk.priceRange(s, id), out = s.plan.exit === id, shut2 = `<section class="pan list" style="--in:54px"><button class="row" role="checkbox" aria-checked="${out}" data-a="leave" data-id="${id}">${ck()}<span class="t">Leave ${x.in}<small>${kr(Mk.closing(s, id))} to close, paid when the month closes. The customers and the name are lost</small></span></button></section>`;
@@ -1072,6 +1073,8 @@ function paintEdit() {
   const f = facts[sheet?.key]; if (f) { const [v, t] = f(); slot('val', v); slot('say', sheet.key === 'place' && s.plan.lines < 0 ? `${saleText()}. The staff in production leave, with one month\u2019s wage in notice pay. ${t}` : t); }
   const r = dlg.querySelector('input[data-k],input[data-st],input[data-tg]'); if (r && $('val')) { r.style.setProperty('--p', (r.value - r.min) / Math.max(1, r.max - r.min) * 100 + '%'); r.setAttribute('aria-valuetext', $('val').textContent); }
 }
+/* Draws an open sheet again where it was, so what you just pressed stays in view. */
+const stay = f => { const y = dlg.scrollTop; changed(); draw(); f(); dlg.scrollTop = y; };
 const changed = () => { E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s); if (E.has(s, 'production')) $('mk-f')?.setAttribute('aria-checked', !!s.plan.follow); slot('mk-f-n', pairsNote()); save(); paintEdit(); paintAreas(); paintAds(); paintCrew(); };
 
 // The fair comparison in a business with seasons: the same month a year before
@@ -1383,7 +1386,9 @@ const A = {
   budgetwhy: id => { s.asked = { m: s.month, notes: [...notesNow(), id] }; save(); proposalSheet(); },
   budgetyes: () => { Prop.answer(s, 'yes', notesNow()); decided('follow'); }, budgetown: () => { Prop.answer(s, 'own', notesNow()); decided('set'); }, budgetkeep: () => { Prop.answer(s, 'no'); s.asked = null; save(); shut(); draw(); },
   markets: () => marketsSheet(), country: id => countrySheet(id), farmarket: id => { ui.land = id; ui.page = 'market'; tab = 'strategy'; shut(); draw(true); toTop(); },
-  enter: id => { s.plan.enter = s.plan.enter === id ? null : id; changed(); draw(); countrySheet(id); }, leave: (id, _, el) => { s.plan.exit = s.plan.exit === id ? null : id; el.setAttribute('aria-checked', s.plan.exit === id); changed(); }, agent: (id, _, el) => { const mk = Mk.get(s, id); mk.agent = !mk.agent; el.setAttribute('aria-checked', mk.agent); changed(); },
+  openland: id => { s.plan.enter = s.plan.enter === id ? null : id; stay(() => countrySheet(id)); },
+  lend: id => { const lack = Mk.entry(s, id) - s.b.cash - s.plan.loan; if (lack > 0) s.plan.loan += Math.ceil(lack / 10000) * 10000; E.cleanPlan(s); s.plan.enter = id; stay(() => countrySheet(id)); },
+  leave: (id, _, el) => { s.plan.exit = s.plan.exit === id ? null : id; el.setAttribute('aria-checked', s.plan.exit === id); changed(); }, agent: (id, _, el) => { const mk = Mk.get(s, id); mk.agent = !mk.agent; el.setAttribute('aria-checked', mk.agent); changed(); },
   advice: () => adviceSheet(), economy: () => abroad(shownLand(), economySheet), useprice: p => { s.plan.price = +p; changed(); pricingSheet(); }, usebudget: v => { Ads.budget(s, +v); changed(); tipsSheet(); },
   seg: (id, v, el) => {
     const g = el.parentNode, b = [...g.children]; g.style.setProperty('--i', b.indexOf(el)); b.forEach(x => x.setAttribute('aria-pressed', x === el));

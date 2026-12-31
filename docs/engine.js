@@ -335,7 +335,7 @@ export function cleanPlan(s) {
   } else delete p.cut;
   p.loan = clamp(p.loan, -s.b.loan, Math.max(0, loanLimit(s) - s.b.loan));
   if (s.model) p.model = false;
-  Mk.clean(s); if (p.enter && s.b.cash < Mk.entry(s, p.enter)) p.enter = null;
+  Mk.clean(s); if (p.enter && s.b.cash + p.loan < Mk.entry(s, p.enter)) p.enter = null;
   p.payout = clamp(p.payout || 0, 0, Math.max(0, Math.floor(Math.min(S.free(s), s.b.cash) / 10000) * 10000));
   return s;
 }
