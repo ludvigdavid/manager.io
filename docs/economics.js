@@ -1,4 +1,5 @@
 // Economic figures measured in closed months: supply and demand, price elasticity, costs, returns. Nothing here looks ahead. Pure functions.
+import { single } from './stores.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as Mk from './markets.js';
@@ -12,7 +13,7 @@ export function balance(h) {
 
 const year = C.season.reduce((a, x) => a + x, 0) / 12;
 /** Orders as they would be in an average month with a new model, so that months can be compared. One-off large orders are left out. */
-const orders = h => (h.sold + h.missed - (h.bulk || 0)) / (C.season[h.m % 12] / year) / (h.fresh || 1) / (h.climate || 1);
+const orders = h => (h.sold + h.missed - single(h)) / (C.season[h.m % 12] / year) / (h.fresh || 1) / (h.climate || 1);
 const spent = h => -h.pl.marketing;
 /** How many more could have ordered in month h than in month a, whatever the price: those who know the brand, regulars, clicks on ads and shops, each with its share of a's orders, and the reputation. */
 function reach(h, a) {

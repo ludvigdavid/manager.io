@@ -1,5 +1,6 @@
 // One more: what the next pair, person, line or krona of ads brings in and what it costs. Marginal revenue against marginal cost, which is what decides how far to go.
 // Demand is never known exactly. It comes from a demand report or from the player's own price changes, always as a range, so where the two meet is an area. Costs come from the books. Pure functions.
+import { single } from './stores.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as S from './strategy.js';
@@ -32,7 +33,7 @@ export function market(s, view = 'first') {
     return { from: 'report', x, lo: l[0].price, hi: l[n - 1].price, q: p => [lo.at(p), hi.at(p)], fall: [Math.max(b * 0.6, b - wide), b + wide], shops: Math.min(1, sum(l, y => of(y).shops[0] + of(y).shops[1]) / Math.max(1, all)) };
   }
   const h = s.history.slice(-3).filter(y => y.quality === s.plan.quality && y.price === s.history.at(-1).price), el = h.length && Price.elasticity(s); if (!el?.clear) return null;
-  const p0 = h[0].price, b = el.e / p0, want = sum(h, y => y.want - (y.bulk || 0)) / h.length, w = 0.15; if (want < 5) return null;
+  const p0 = h[0].price, b = el.e / p0, want = sum(h, y => y.want - single(y)) / h.length, w = 0.15; if (want < 5) return null;
   return { from: 'own', n: el.n, lo: p0 * 0.75, hi: p0 * 1.3, q: p => [want * (1 - w) * Math.exp(-b * (p > p0 ? 1.3 : 0.7) * (p - p0)), want * (1 + w) * Math.exp(-b * (p > p0 ? 0.7 : 1.3) * (p - p0))], fall: [b * 0.7, b * 1.3], shops: sum(h, y => y.wholesale) / Math.max(1, sum(h, y => y.sold)) };
 }
 /** Of a list price, what a pair brings in on average, since shops pay less. */

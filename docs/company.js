@@ -12,7 +12,7 @@ export const COMPANY = {
   owner: { wage: 12000, after: 12 },
   // under: months with negative equity before the bank stops the company. rescue: what it lends beyond the usual in the month it gives you, as a share of the usual overdraft
   bank: { under: 12, rescue: 1 },
-  wholesaleShare: 0.65, // what a retailer pays, as a share of the online price
+  wholesaleShare: 0.68, // what a retailer pays, as a share of the online price
   qualities: [
     { id: 'basic', name: 'Basic', note: 'Synthetic upper, simple sole', material: 150, buy: 390, ref: 790, target: 38, reach: 1.6, speed: 1.25, bulk: 0.25 },
     { id: 'standard', name: 'Standard', note: 'Leather mix, cushioned sole', material: 245, buy: 520, ref: 1000, target: 56, reach: 1, speed: 1, bulk: 0.2 },
@@ -80,18 +80,32 @@ export const COMPANY = {
   // Pairs a month from which the supplier gives any discount at all, also in its offers and to a purchasing manager, and how fast it grows. How large it can be (bulk) and how fast a pair is made (speed) depend on the shoe
   volume: { from: 1000, wide: 2500 },
   // What it takes before a department store writes with a large order of its own accord: months in business, pairs sold a month over half a year, reputation and how many of 100 know the name
-  noticed: { months: 9, pairs: 150, brand: 30, aware: 25 },
+  noticed: { months: 9, pairs: 150, brand: 30, aware: 25, deal: true },
   line: { cost: 450000, capacity: 800, seats: 4, rent: 15000, life: 60 },
   hall: { lines: 10, rent: 40000, admin: 25000, once: 250000, most: 6 }, // a factory has room for ten lines. The next ones take another building
   worker: { wage: 40000, output: 250, name: 'production staff' },
-  rep: { wage: 50000, retailers: 12 },
+  rep: { wage: 45000, retailers: 20, orders: 36 },
+  // Stores to write to, all invented. size: pairs they take in an average month, likes: the kinds of shoe they sell, brand, aware and sold: what they ask of you before they talk, pays: their price as a share of yours, wait: months until they pay, back: they want to return what isn't sold.
+  stores: [
+    { id: 'sonjas', name: 'Sonja\u2019s Shoes', icon: 'store', kind: 'A small shop in a small town', want: 'Good shoes and a brand that answers the phone', size: 15, likes: ['standard', 'premium'], brand: 20, aware: 3, sold: 0, pays: 0.65, wait: 1 },
+    { id: 'klick', name: 'Skoklick', icon: 'globe', kind: 'A web shop', want: 'Low prices and quick deliveries', size: 35, likes: ['basic', 'standard'], brand: 18, aware: 5, sold: 40, pays: 0.61, wait: 1, back: true },
+    { id: 'vinden', name: 'Vinden', icon: 'layers', kind: 'Two boutiques in the city', want: 'A name that people talk about', size: 30, likes: ['premium', 'standard'], brand: 40, aware: 14, sold: 30, pays: 0.67, wait: 1 },
+    { id: 'steget', name: 'Steget', icon: 'store', kind: 'Eight shoe shops in malls', want: 'A shelf that is never empty', size: 90, likes: ['basic', 'standard'], brand: 28, aware: 18, sold: 150, pays: 0.63, wait: 2 },
+    { id: 'uteliv', name: 'Uteliv', icon: 'flag', kind: 'Twelve sports shops', want: 'Known brands with happy customers', size: 140, likes: ['standard', 'premium'], brand: 40, aware: 28, sold: 280, pays: 0.65, wait: 2 },
+    { id: 'billigt', name: 'Storpack', icon: 'box', kind: 'Big outlets out of town', want: 'Many pairs at the lowest price', size: 320, likes: ['basic'], brand: 16, aware: 15, sold: 350, pays: 0.57, wait: 2 },
+    { id: 'saluhus', name: 'Saluhuset', icon: 'bag', kind: 'Fine department stores', want: 'Fine shoes from a name everyone knows', size: 180, likes: ['premium', 'standard'], brand: 55, aware: 40, sold: 350, pays: 0.67, wait: 2, back: true },
+    { id: 'nordens', name: 'Nordens Skor', icon: 'store', kind: 'Sixty shops all over the country', want: 'A brand that sells everywhere, delivered on time', size: 420, likes: ['basic', 'standard', 'premium'], brand: 46, aware: 45, sold: 800, pays: 0.62, wait: 3 },
+  ],
+  // slots: how many stores each has time for. again: months before one can be asked again. polite: how close it takes to get an answer. rounds and patience: offers in one talk, and months they wait for one.
+  // wait, back and only: what longer payment, returns and being alone with the shoe are worth to them, as a share of the price. returned: pairs that come back, freight for each. fine: of what is missing. short: months with too few pairs before they leave. least: what a sales manager wants for a pair, against what it costs. seen: pairs sold in stores for one more in a hundred to know the name
+  bargain: { slots: { home: 1, owner: 2, rep: 3, lead: 2 }, again: { no: 4, quiet: 3 }, polite: 0.6, rounds: 3, patience: 2, wait: 0.014, back: 0.045, only: 0.04, returned: 0.14, freight: 45, fine: 0.15, short: 3, least: 1.1, seen: 350 },
   overhead: { rent: 40000, admin: 35000, perHead: 7000, freeHeads: 4, rivals: 105000 }, // rivals: what a competitor pays for office and managers
   // Nobody is hired at the start. wage is a month's cost for the company.
   managers: [
     { id: 'cfo', name: 'CFO', icon: 'coins', wage: 70000, rate: 0.01, note: 'Goes through the result and the money in the monthly meeting, and knows what loans and your own money cost. Loans cost one percentage point less' },
     { id: 'production', name: 'Production manager', icon: 'factory', wage: 60000, output: 50, waste: 0.05, note: 'Sets the number of pairs from last month\u2019s orders and the season. Each person makes 300 pairs a month instead of 250, and 5% less material is wasted',
       buying: { name: 'Purchasing manager', icon: 'box', wage: 40000, saving: 0.05, note: 'Sets the number of pairs from last month\u2019s orders and the season, and gets a 5% lower price from the supplier once you buy 1\u00a0000 pairs a month' } },
-    { id: 'sales', name: 'Sales manager', icon: 'store', wage: 60000, room: 1.25, lift: 1.1, note: 'The sales team can look after 25% more shops, and each shop orders 10% more' },
+    { id: 'sales', name: 'Sales manager', icon: 'store', wage: 60000, room: 1.35, lift: 1.15, note: 'The sales team can look after 35% more shops, and each shop orders 15% more' },
     { id: 'marketing', name: 'Marketing manager', icon: 'horn', wage: 45000, power: 1.3, note: 'Divides your ad budget between the channels from past results and gives advice. The same money reaches as far as 30% more would' },
     { id: 'ceo', name: 'CEO', icon: 'person', wage: 80000, lead: 0.4, note: 'Leads the other managers, sums up the meeting in three decisions and chooses when they disagree. What each manager adds becomes about 40% larger. That takes managers to lead, and a company large enough to carry the wage' },
   ],

@@ -1,4 +1,5 @@
 // What a manager says about an offer. Each one only speaks about what they know, and only from the terms and closed months: nothing looks ahead. Pure functions.
+import { single, steady } from './stores.js';
 import * as Rs from './research.js';
 import { guess } from './coach.js';
 import * as P from './people.js';
@@ -25,7 +26,7 @@ const after = (s, u, pay = 0) => r(s.b.cash + u.income - E.due(s) - goods(s, u.n
 function usual(s) {
   const l = s.history.slice(-3); if (!l.length) return null;
   // Each month is compared with its usual season. want is an average month, and now is this one
-  const shops = h => h.sold ? h.wholesale / h.sold : 0, want = mean(l, h => (Mk.all(h).want - (h.bulk || 0)) / Y.seasonOf(h.m, shops(h))), at = Y.seasonOf(s.month, shops(l[l.length - 1]));
+  const shops = h => h.sold ? h.wholesale / h.sold : 0, want = mean(l, h => (Mk.all(h).want - single(h)) / Y.seasonOf(h.m, shops(h))) + steady(s), at = Y.seasonOf(s.month, shops(l[l.length - 1]));
   const c = Eco.costs(s); return { income: mean(l, h => h.cf.fromCustomers / Y.season(h.m)) * Y.season(s.month), want, now: want * at, missed: mean(l, h => Mk.all(h).missed), left: c.unit ?? s.plan.price - E.materialCost(s) };
 }
 
@@ -36,7 +37,7 @@ export const afford = (s, once = 0, month = 0) => { const u = usual(s); return u
 /** How orders have moved over half a year, season left out: the part of it a manager counts on for the coming year. */
 function trend(s) {
   const l = s.history.slice(-3), b = s.history.slice(-9, -6); if (b.length < 3) return 0;
-  const f = x => mean(x, h => (h.want - (h.bulk || 0)) / Y.seasonOf(h.m, h.sold ? h.wholesale / h.sold : 0)); return f(b) > 20 ? Math.max(0, Math.min(0.3, f(l) / f(b) - 1)) * (0.6 + 0.3 * P.style(s, 'production')) : 0;
+  const f = x => mean(x, h => (h.want - single(h)) / Y.seasonOf(h.m, h.sold ? h.wholesale / h.sold : 0)); return f(b) > 20 ? Math.max(0, Math.min(0.3, f(l) / f(b) - 1)) * (0.6 + 0.3 * P.style(s, 'production')) : 0;
 }
 /** Would it pay to make the shoes ourselves? As many lines as the orders need and the money allows, against staying with the supplier in the premises we have. */
 function own(s, u, want, cap) {

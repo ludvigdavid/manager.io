@@ -118,6 +118,7 @@ dialog[open]{transform:translateY(var(--dy,0))}@starting-style{dialog[open]{tran
 dialog::backdrop{background:#0000;transition:background .35s,overlay .42s allow-discrete,display .42s allow-discrete}dialog[open]::backdrop{background:light-dark(#00000059,#000000a6)}@starting-style{dialog[open]::backdrop{background:#0000}}
 @media(min-width:700px){dialog{margin:auto;border-radius:30px}dialog:not([open]){transform:translateY(100vh)}}
 #grab{position:sticky;top:0;z-index:2;height:24px;display:grid;place-items:center;background:var(--bg);touch-action:none;cursor:grab}#grab i{width:38px;height:5px;border-radius:3px;background:var(--mute);opacity:.4}
+dialog:not(.wiz) #sheet-body>.top{position:sticky;top:24px;z-index:3;background:var(--bg);margin:0 -16px;padding:2px 16px 8px}
 #sheet-body{padding:2px 16px calc(20px + env(safe-area-inset-bottom));display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 .top{display:flex;align-items:center;justify-content:space-between;gap:12px}.top .round{background:var(--fill);color:var(--mute);box-shadow:none;width:44px;height:44px}
 .val{font-size:44px;font-weight:700;letter-spacing:-.03em;line-height:1.1;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}.val small{font-size:20px;color:var(--mute);font-weight:600;letter-spacing:0;margin-left:5px}
@@ -204,6 +205,7 @@ input[type=text]{width:100%;min-height:52px;border:0;border-radius:16px;backgrou
 .row.part{padding-left:32px}.row.part .t,.row.part .a{color:var(--mute);font-weight:400}#q-sum .a small,.wt .a small{display:block;font-size:13px;font-weight:400;color:var(--mute);text-align:right}
 
 /* Theory in Strategy */
+.fdp h3{padding-inline:0;margin-bottom:8px}
 .thint{padding-inline:16px;margin-top:14px}.ths.pan{overflow:clip}.ths .fd:first-child{border-top:0}.th>summary{min-height:60px}.th{scroll-margin-top:calc(60px + env(safe-area-inset-top))}.th[open]>summary{position:sticky;top:calc(60px + env(safe-area-inset-top));z-index:2;background:var(--panel);box-shadow:0 1px 0 var(--line)}.th[open]>summary .t{font-weight:600}.th>summary small{font-weight:400}
 .thb{padding:14px 16px 18px;line-height:1.45}.thb>p{margin-top:10px}.thb>p:first-child{margin-top:0}.thb h4{font-size:16px;font-weight:600;margin:20px 0 6px}.thb h4.now{color:var(--accent)}.thb h4+p{margin-top:0}
 .thr,.thl{background:var(--panel);border-radius:14px;margin-top:10px;overflow:hidden}.thr .row,.thl .row{padding-inline:14px}.thl{margin-top:18px}.thr .a{font-weight:600}

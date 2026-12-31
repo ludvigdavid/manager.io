@@ -8,6 +8,7 @@ import * as Mk from './markets.js';
 import * as Eco from './economics.js';
 import * as Pc from './prices.js';
 import * as M from './rivals.js';
+import * as Up from './upcoming.js';
 
 const r = Math.round, sum = (l, f) => l.reduce((a, x) => a + f(x), 0), kr = n => E.fmt(n) + '\u00a0kr', step = v => r(v / C.price.step) * C.price.step;
 
@@ -28,6 +29,8 @@ export function costs(s) {
   return { months: n, from: l[0].m, to: l[n - 1].m, q, web, shop, price, avc, fixed, afc: fixed / q, atc: avc + fixed / q, room, use: q / room, list: l[0].price,
     missed: sum(l, h => h.missed) / Math.max(1, sum(l, h => h.want)) };
 }
+/** The same with the fixed costs from now on, so that a line that was sold or people who have left don't count. past keeps what the closed months were. */
+export const ahead = (s, c = costs(s)) => { if (!c) return null; const fixed = Up.settled(s); return { ...c, fixed, afc: fixed / c.q, atc: c.avc + fixed / c.q, past: c }; };
 /** Average total cost at another volume, with the same fixed costs. */
 export const atc = (c, q) => c.avc + c.fixed / q;
 
@@ -53,7 +56,7 @@ const near = s => { const l = s.rivals.list.filter(v => !v.closed && v.quality =
 /** What the sales manager thinks about the price. act: none, few, wait, unclear, try, keep, raise, lower. to is the price they would set. Null until something is sold. */
 const copied = s => s.rivals.list.some(v => v.copy && !v.closed && v.copy.quality === s.plan.quality); // there is a shoe like ours to choose instead
 export function advice(s) {
-  const c = costs(s), h = s.history[s.history.length - 1]; if (!c) return null;
+  const c = ahead(s), h = s.history[s.history.length - 1]; if (!c) return null;
   const el = elasticity(s), bold = P.style(s, 'sales'), most = 0.08 + 0.04 * bold, avg = near(s), off = avg ? h.price / avg - 1 : 0, changed = s.plan.price !== h.price || s.plan.quality !== h.quality;
   const place = c.price < c.avc ? 'under' : c.price < c.atc ? 'between' : 'over', full = E.expected(s) > (E.flow(s)) * 0.97, short = c.missed > 0.08;
   // Demand that falls by the same share for each krona: what the next pair adds is the price less price / elasticity

@@ -1,5 +1,6 @@
 // The budget the CFO proposes, and the player approves or turns down. Built from closed months, the usual season, today's costs and decisions already made.
 // It is one person's judgement, not a run of the model: it doesn't know the economy, the competitors or what the player does next. Pure functions, except answer().
+import { single, steady } from './stores.js';
 import * as P from './people.js';
 import { choice } from './strategy.js';
 import * as Pay from './pay.js';
@@ -56,7 +57,7 @@ export function propose(s, notes = []) {
   const put = (k, text) => lines.push({ k, text });
 
   // Sales: orders in an ordinary month, half of the growth, the season, and no more than can be made or stored
-  const shops = mean(all, x => x.sold ? x.wholesale / x.sold : 0), level = l => mean(l, x => (x.want - (x.bulk || 0)) / Y.seasonOf(x.m, x.sold ? x.wholesale / x.sold : 0)), now = level(all), before = s.history.slice(-6, -3), grown = before.length === 3 && level(before) > 0 ? clamp(now / level(before), 0.8, 1.3) : 1;
+  const shops = mean(all, x => x.sold ? x.wholesale / x.sold : 0), level = l => mean(l, x => (x.want - single(x)) / Y.seasonOf(x.m, x.sold ? x.wholesale / x.sold : 0)), now = level(all) + steady(s), before = s.history.slice(-6, -3), grown = before.length === 3 && level(before) > 0 ? clamp(now / level(before), 0.8, 1.3) : 1;
   const most = E.flow(t); let later = most; // later: the room from next month, when the plan is to grow
   const room = i => i ? later : most, count = v => at.reduce((a, m, i) => a + Math.min(room(i), v * Y.seasonOf(m, shops)), 0);
   const trust = 0.5 + 0.35 * P.style(s, 'cfo'); let base = now * (1 + (grown - 1) * trust), price = p.price, adCut = 1, sway = 1;

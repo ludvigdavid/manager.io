@@ -34,7 +34,7 @@ function written(s, extra) {
     const team = C.managers.filter(x => E.has(s, x.id)); if (team.length) { const who = team.find(x => x.id === 'ceo') || team[0]; add('meet', boss(s, who.id), `Shall we go through ${name(h.m)}?`, team.length > 1 && who.id !== 'ceo' ? 'We can meet when it suits you. Everyone has something to say about their own area.' : 'I can meet when it suits you.', [['Hold the meeting', 'meeting', '1']]); }
     for (const v of Voice.news(s).filter(v => !['meeting'].includes(v.link[0])).slice(0, SAID).reverse()) add(`v-${v.id}`, v.who === 'advisor' ? FROM.advisor : boss(s, v.who), v.title, v.text, [['Look at it', v.link[0], v.link[1]]], { v: v.id, lv: v.level });
   }
-  for (const x of extra) add(x.id, x.f ? FROM[x.f] || boss(s, x.f) : FROM.books, x.s, x.b, x.l);
+  for (const x of extra) add(x.id, x.from || (x.f ? FROM[x.f] || boss(s, x.f) : FROM.books), x.s, x.b, x.l);
   if (s.notice === 'follow') add('notice', FROM.books, 'You now set the number of pairs', [`Following the orders has become the ${E.role(s, 'production').name.toLowerCase()}\u2019s job, and you don\u2019t have one. The number stays at ${E.fmt(s.plan.make)} pairs until you change it.`, s.place === 'home' ? 'There is no room for a manager at home, only once you move.' : 'You can hire one in Plan.'], [['Change the number', 'edit', 'make']]);
   const n = s.news; if (n && !n.bank) add('news', n.loss ? FROM.books : n.eco ? FROM.business : FROM.trade, n.title, n.text);
   const o = E.offerInfo(s); if (o) add('offer', FROM[s.offer.id], o.title, o.body, [], { k: 'offer' });

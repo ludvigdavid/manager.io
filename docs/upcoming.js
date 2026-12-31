@@ -1,0 +1,24 @@
+// The fixed costs from now on, with what has already been decided: people who start or work their notice, lines bought or sold, a move, managers, a loan, a new model. Pure functions.
+// Only decisions count. Raises, new prices and what may happen later are not in it.
+import { COMPANY as C } from './company.js';
+import * as E from './engine.js';
+import * as St from './staff.js';
+import { fixedCosts } from './insights.js';
+
+export const SETTLED = 4; // months until everything decided today has taken effect. The longest notice is three
+/** The company i months from now if nothing more is decided. For costs only. */
+export function company(s, i) {
+  const p = s.plan, months = s.model || (p.model ? C.model.months : 0), model = i < months ? months - i : 0; if (i <= 0) return s;
+  const sold = p.lines < 0 ? E.sale(s).list : [], staff = Object.fromEntries(St.TEAMS.map(k => [k, St.outlook(s, k).list.filter(x => x.out === undefined || x.out >= s.month + i)]));
+  return { ...s, month: s.month + i, place: p.place, lines: s.lines + p.lines, managers: { ...p.managers }, staff, workers: staff.workers.length, reps: staff.reps.length, model, b: { ...s.b, loan: s.b.loan + p.loan },
+    markets: (s.markets || []).filter(x => x.id !== p.exit), plan: { ...p, model: false, loan: 0, lines: 0, exit: null },
+    lineAssets: [...s.lineAssets.filter((_, j) => !sold.includes(j)), ...Array.from({ length: Math.max(0, p.lines) }, () => ({ left: C.line.cost, monthly: Math.round(C.line.cost / C.line.life) }))] };
+}
+export const sum = l => l.reduce((a, x) => a + x[1], 0);
+/** The fixed costs a month when all of it has taken effect. */
+export const settled = s => sum(fixedCosts(company(s, SETTLED)));
+/** Each cost: name, what it will be, what it is this month and the first month with the new amount (null when it stays the same). */
+export function lines(s) {
+  const l = Array.from({ length: SETTLED + 1 }, (_, i) => Object.fromEntries(fixedCosts(company(s, i)))), names = [...new Set(l.flatMap(x => Object.keys(x)))], end = l[SETTLED], near = (a, b) => Math.abs(a - b) <= Math.max(5, b * 0.002);
+  return names.map(n => { const v = l.map(x => x[n] || 0), same = near(v[0], v[SETTLED]); return { name: n, v: end[n] || 0, now: v[0], from: same ? null : s.month + v.findIndex((_, i) => v.slice(i).every(x => near(x, v[SETTLED]))) }; });
+}
