@@ -46,7 +46,7 @@ import * as Guide from './guide.js';
 import * as Further from './further.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.63.1';
+export const VERSION = '0.63.2';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -246,19 +246,25 @@ const mailMore = () => {
 /* ---------- The inbox: one row on Home, and everything else a tap away ---------- */
 const mailFrom = x => esc(x.f.n), mailWhen = x => (x.m === s.month ? E.monthName(x.m).slice(0, 3) : `${mlabel(x.m)} ${String(E.calendar(x.m)).slice(2)}`);
 const inboxRow = () => { const l = Mail.list(s), n = Mail.unread(s), o = l.find(x => Mail.open(s, x)), top = l.find(x => !x.r); return `<section class="pan list icons">${row({ a: 'inbox', c: 'one', icon: 'mail', t: 'Inbox', sub: o ? s.accepted ? 'You said yes to an offer' : 'An offer waits for your answer' : top ? esc(top.s) : 'Nothing new', v: n ? `<span class="cntb" aria-label="${n} unread">${n}</span>` : '' })}</section>`; };
+const mailLine = x => `<button class="row mail" data-a="mail" data-id="${x.id}"><i class="un${x.r ? '' : ' on'}" ${x.r ? '' : 'role="img" aria-label="Unread"'}></i><span class="t"><b>${mailFrom(x)}${x.f.as && x.f.as !== x.f.n ? `<i>${esc(x.f.as)}</i>` : ''}</b><span>${esc(x.s)}</span><small>${esc(Mail.open(s, x) ? s.accepted ? 'You said yes' : 'Waits for your answer' : x.b[0])}</small></span><span class="when">${mailWhen(x)}</span></button>`;
 function inboxSheet() {
-  const l = Mail.list(s), line = x => `<button class="row mail" data-a="mail" data-id="${x.id}"><i class="un${x.r ? '' : ' on'}" ${x.r ? '' : 'role="img" aria-label="Unread"'}></i><span class="t"><b>${mailFrom(x)}${x.f.as && x.f.as !== x.f.n ? `<i>${esc(x.f.as)}</i>` : ''}</b><span>${esc(x.s)}</span><small>${esc(Mail.open(s, x) ? s.accepted ? 'You said yes' : 'Waits for your answer' : x.b[0])}</small></span><span class="when">${mailWhen(x)}</span></button>`, now = l.filter(x => x.m === s.month), old = l.filter(x => x.m !== s.month);
-  const can = l.some(x => !Mail.waits(s, x)), undo = ui.mail?.m === s.month && ui.mail;
-  open(`${title('Inbox')}${undo ? `<section class="pan list"><button class="row act" data-a="mailback"><span class="t">Undo<small>${l.length ? 'What waits for you is still here' : 'The inbox was cleared'}</small></span></button></section>` : l.length ? `<div class="two" style="margin:0 0 14px"><button class="sec" data-a="mailread" ${Mail.unread(s) ? '' : 'disabled'}>Read all</button><button class="sec" data-a="mailclear" ${can ? '' : 'disabled'}>Clear inbox</button></div>` : ''}${now.length ? `<section class="pan list">${now.map(line).join('')}</section>` : say('Nothing new this month.')}${old.length ? `<h3>Earlier</h3><section class="pan list">${old.map(line).join('')}</section>` : ''}`);
+  const l = Mail.list(s), box = Mail.archive(s), now = l.filter(x => x.m === s.month), old = l.filter(x => x.m !== s.month), can = l.some(x => !Mail.waits(s, x)), undo = ui.mail?.m === s.month && ui.mail;
+  open(`${title('Inbox')}${undo ? `<section class="pan list"><button class="row act" data-a="mailback"><span class="t">Undo<small>${undo.ids.length > 1 ? `${undo.ids.length} emails were archived` : 'One email was archived'}</small></span></button></section>` : l.length ? `<div class="two" style="margin:0 0 14px"><button class="sec" data-a="mailread" ${Mail.unread(s) ? '' : 'disabled'}>Read all</button><button class="sec" data-a="mailaway" ${can ? '' : 'disabled'}>Archive all</button></div>` : ''}${now.length ? `<section class="pan list">${now.map(mailLine).join('')}</section>` : say(l.length ? 'Nothing new this month.' : 'The inbox is empty.')}${old.length ? `<h3>Earlier</h3><section class="pan list">${old.map(mailLine).join('')}</section>` : ''}
+    <section class="pan list icons">${row({ a: 'archive', icon: 'archive', t: 'Archive', v: box.length || 'Empty' })}</section>`);
+}
+function archiveSheet() {
+  const l = Mail.archive(s);
+  open(`<div class="top"><button class="round" data-a="inbox" aria-label="Back to the inbox">${ic('back')}</button><button class="round" data-a="shut" aria-label="Close">${ic('x')}</button></div><h2 id="sheet-title" class="subj" tabindex="-1">Archive</h2>${l.length ? `<section class="pan list">${l.map(mailLine).join('')}</section>` : say('Emails you archive end up here.')}`);
 }
 function mailSheet(id) {
   const x = Mail.read(s, id); if (!x) return inboxSheet(); const live = Mail.open(s, x), o = live && E.offerInfo(s); save();
-  open(`<div class="top"><button class="round" data-a="inbox" aria-label="Back to the inbox">${ic('back')}</button><button class="round" data-a="shut" aria-label="Close">${ic('x')}</button></div>
+  open(`<div class="top"><button class="round" data-a="${x.a ? 'archive' : 'inbox'}" aria-label="Back to the ${x.a ? 'archive' : 'inbox'}">${ic('back')}</button><button class="round" data-a="shut" aria-label="Close">${ic('x')}</button></div>
     <h2 id="sheet-title" class="subj" tabindex="-1">${esc(x.s)}</h2>
     <div class="row from"><span class="tile">${ic(x.f.i)}</span><span class="t"><b class="fb">${mailFrom(x)}</b><small>${x.f.as && x.f.as !== x.f.n ? `${esc(x.f.as)}, to` : 'To'} ${esc(s.owner || s.name)}</small></span><span class="when">${E.dated(x.m)}</span></div>
     <section class="pan letter"><p>Hi${s.owner ? ` ${esc(s.owner)}` : ''},</p>${x.b.map(p => `<p>${esc(p)}</p>`).join('')}<p>Best regards<br>${mailFrom(x)}</p></section>
     ${live ? `${offerAdvice() ? `<section class="pan" style="padding-block:4px">${offerAdvice()}</section>` : ''}<section class="pan list" style="--in:54px"><button class="row" role="checkbox" aria-checked="${s.accepted}" data-a="offer">${ck()}<span class="t">${o.yes}<small>Decided when you close ${E.monthName(s.month)}</small></span></button></section>` : x.k === 'offer' ? say(x.yes ? 'You said yes.' : 'You didn\u2019t take the offer.') : ''}
-    ${x.l.length && x.m === s.month ? `<section class="pan list">${x.l.map((y, i) => `<button class="row" data-a="mailgo" data-id="${x.id}" data-v="${i}"><span class="t">${esc(y[0])}</span>${ic('go', 'go')}</button>`).join('')}</section>` : ''}`);
+    ${x.l.length && x.m === s.month ? `<section class="pan list">${x.l.map((y, i) => `<button class="row" data-a="mailgo" data-id="${x.id}" data-v="${i}"><span class="t">${esc(y[0])}</span>${ic('go', 'go')}</button>`).join('')}</section>` : ''}
+    ${x.a ? `<button class="sec" data-a="mailput" data-id="${x.id}">Move to the inbox</button>` : Mail.waits(s, x) ? '' : `<button class="sec" data-a="mailput" data-id="${x.id}" data-v="1">Archive</button>`}`);
 }
 const mailSeen = () => { if (tab === 'home') { const y = scrollY; draw(); scrollTo(0, y); } };
 /* ---------- The bank account ---------- */
@@ -1818,7 +1824,8 @@ const A = {
   budgetyes: () => { Prop.answer(s, 'yes', notesNow()); decided('follow'); }, budgetown: () => { Prop.answer(s, 'own', notesNow()); decided('set'); }, budgetkeep: () => { Prop.answer(s, 'no'); s.asked = null; save(); shut(); draw(); },
   markets: () => marketsSheet(), country: id => countrySheet(id), farmarket: id => { ui.land = id; ui.page = 'market'; tab = 'strategy'; shut(); draw(true); toTop(); },
   study: (kind, id) => { Rs.toggle(s, kind, id); stay(() => (kind === 'tear' ? A.rival(id) : edit('research'))); },
-  trybuy: (p, n) => { s.plan.price = +p; if (n !== '') { s.plan.follow = false; s.plan.make = +n; } changed(); }, tool: k => { if (!dlg.open) { delete ui.tp; delete ui.pairs; } toolSheet(k); }, account: () => accountSheet(), worth: () => worthSheet(), inbox: () => { delete ui.mail; inboxSheet(); }, mailread: () => { Mail.readAll(s); save(); inboxSheet(); mailSeen(); }, mailclear: () => { ui.mail = { m: s.month, l: Mail.clear(s) }; save(); inboxSheet(); mailSeen(); }, mailback: () => { if (ui.mail) s.mail = ui.mail.l; delete ui.mail; save(); inboxSheet(); mailSeen(); }, mail: id => { mailSheet(id); mailSeen(); }, mailgo: (id, i) => { const y = Mail.find(s, id)?.l[+i]; if (!y) return; shut(); A[y[1]](y[2], y[3]); },
+  trybuy: (p, n) => { s.plan.price = +p; if (n !== '') { s.plan.follow = false; s.plan.make = +n; } changed(); }, tool: k => { if (!dlg.open) { delete ui.tp; delete ui.pairs; } toolSheet(k); }, account: () => accountSheet(), worth: () => worthSheet(), inbox: () => { delete ui.mail; inboxSheet(); }, mailread: () => { Mail.readAll(s); save(); inboxSheet(); mailSeen(); }, mailaway: () => { ui.mail = { m: s.month, ids: Mail.tidy(s) }; save(); inboxSheet(); mailSeen(); }, mailback: () => { if (ui.mail) Mail.put(s, ui.mail.ids); delete ui.mail; save(); inboxSheet(); mailSeen(); }, archive: () => { delete ui.mail; archiveSheet(); },
+  mailput: (id, away) => { Mail.put(s, [id], !!away); if (away) ui.mail = { m: s.month, ids: [id] }; else delete ui.mail; save(); inboxSheet(); mailSeen(); }, mail: id => { mailSheet(id); mailSeen(); }, mailgo: (id, i) => { const y = Mail.find(s, id)?.l[+i]; if (!y) return; shut(); A[y[1]](y[2], y[3]); },
   demand: i => { ui.dm = i === '' ? Dm.reports(s).length - 1 : +i; ui.dmq = ui.dmp = null; demandSheet(); }, dmkind: k => { ui.dmkind = k; again(demandSheet); }, dmprice: p => { ui.dmp = +p; again(demandSheet); },
   dmorder: () => { Dm.order(s, ui.dmkind); ui.dm = Dm.reports(s).length - 1; ui.dmq = ui.dmp = null; changed(); draw(); demandSheet(); },
   companies: () => companiesSheet(), deal: id => dealSheet(id), buyco: id => { s.plan.buy = s.plan.buy === id ? null : id; stay(() => dealSheet(id)); },

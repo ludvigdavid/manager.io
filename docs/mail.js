@@ -7,15 +7,16 @@ import * as Voice from './voices.js';
 import * as I from './insights.js';
 import * as Coach from './coach.js';
 
-const KEEP = 40, SAID = 3, kr = n => E.fmt(n) + '\u00a0kr';
+const KEEP = 40, KEPT = 80, SAID = 3, kr = n => E.fmt(n) + '\u00a0kr';
 const FROM = {
   bank: { n: 'Your bank', i: 'bank' }, books: { n: 'Your bookkeeper', i: 'doc' }, trade: { n: 'The Shoe Trade', i: 'store' }, business: { n: 'Business Daily', i: 'globe' }, advisor: { n: 'Your advisor', i: 'info' }, supplier: { n: 'Your supplier', i: 'truck' },
   bulk: { n: 'A department store', i: 'store' }, fair: { n: 'The spring trade fair', i: 'flag' }, machine: { n: 'A closing factory', i: 'factory' }, prepay: { n: 'Your supplier', i: 'truck' }, surplus: { n: 'Your supplier', i: 'truck' }, factoring: { n: 'A finance company', i: 'coins' },
 };
 const boss = (s, id) => { const x = E.role(s, id), p = P.get(s, id)?.name; return { n: p || x.name, as: x.name, i: x.icon }; };
-export const list = s => s.mail || [];
+/** The inbox, and the archive. An archived mail has a = 1. */
+export const list = s => (s.mail || []).filter(x => !x.a), archive = s => (s.mail || []).filter(x => x.a);
 export const unread = s => list(s).filter(x => !x.r).length;
-export const find = (s, id) => list(s).find(x => x.id === id);
+export const find = (s, id) => (s.mail || []).find(x => x.id === id);
 /** The offer in this month's mail can still be answered. */
 export const open = (s, x) => x?.k === 'offer' && x.m === s.month && !!s.offer && !s.over;
 
@@ -42,15 +43,17 @@ function written(s, extra) {
 /** Once a month. Returns whether anything came. */
 export function collect(s, extra = () => []) {
   if (s.mailed === s.month || s.over) return false; const l = written(s, extra().filter(Boolean));
-  s.mail = [...l.reverse(), ...list(s)].slice(0, KEEP); s.mailed = s.month; return true;
+  // The oldest move on to the archive by themselves, and out of there when it is full
+  let a = 0, n = 0; s.mail = [...l.reverse(), ...(s.mail || [])].filter(x => { if (!x.a && ++n > KEEP) x.a = 1; return !x.a || ++a <= KEPT; }); s.mailed = s.month; return true;
 }
 /** Opening a mail from a manager counts as having heard them, also in their area on Home. */
 export function read(s, id) { const x = find(s, id); if (!x) return; x.r = 1; if (x.v) s.heard[x.v] = { level: x.lv, m: s.month }; return x; }
 export const readAll = s => { for (const x of list(s)) if (!x.r) read(s, x.id); };
-/** What still waits for the owner stays when the inbox is cleared: an offer, the budget and a warning from the bank. */
+/** What still waits for the owner stays when the rest is archived: an offer, the budget and a warning from the bank. */
 export const waits = (s, x) => open(s, x) || (x.m === s.month && /-(budget|bank)$/.test(x.id));
-/** Empties the inbox and gives back what was in it, so that it can be undone. */
-export const clear = s => { const was = list(s); s.mail = was.filter(x => waits(s, x)); return was; };
+/** Moves everything else to the archive, and gives back which it was, so that it can be undone. */
+export const tidy = s => list(s).filter(x => !waits(s, x)).map(x => { x.a = 1; return x.id; });
+export const put = (s, ids, away) => { for (const x of s.mail || []) if (ids.includes(x.id)) if (away) x.a = 1; else delete x.a; };
 /** What was heard on Home needs no reading in the inbox. */
 export const heard = s => { for (const x of list(s)) if (x.v && x.m === s.month && s.heard[x.v]?.m === s.month) x.r = 1; };
 /** Before the month closes: what the answer to its offer was. */
