@@ -1,4 +1,5 @@
 // What a manager says about an offer. Each one only speaks about what they know, and only from the terms and closed months: nothing looks ahead. Pure functions.
+import * as Rs from './research.js';
 import { guess } from './coach.js';
 import * as P from './people.js';
 import * as Pay from './pay.js';
@@ -139,7 +140,7 @@ export function source(s) {
   if (!best) return null;
   return { ...best, from: mine, was: here, want: r(u.want), can: !best.pay || afford(s, best.pay) > bills(s), last };
 }
-export const booked = s => E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0) + De.planned(s);
+export const booked = s => E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0) + De.planned(s) + Rs.ordered(s);
 const heads = n => n > 1 ? `${n} people` : 'one person', step3 = x => x.once + 3 * x.month;
 /** What premises, lines and people cost a month together. */
 const running = t => t.workers * Pay.worker(t) + (E.buys(t) ? 0 : t.lines * (C.line.rent + C.line.cost / C.line.life)) + E.placeOf(t).rent + E.officeCost(t);

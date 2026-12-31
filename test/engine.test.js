@@ -12,7 +12,7 @@ test('books balance and cash explains itself in every month, for every way of pl
   assert.equal(PL.reduce((a,k)=>a+h.pl[k],0),h.pl.net);assert(h.units>=0);if(h.units===0)assert.equal(h.b.inventory,0);
   assert(h.b.receivables>=0&&h.b.equipment>=0&&h.b.loan>=0)}}});
 test('step leaves the old state alone and repeats with the same seed',()=>{const s=newGame({seed:3}),c=JSON.stringify(s);const a=step(s),b=step(s);assert.equal(JSON.stringify(s),c);assert.deepEqual(a,b);forecast(s);assert.equal(JSON.stringify(s),c)});
-import * as Hire from '../docs/hiring.js';import * as Coach from '../docs/coach.js';import * as Sf from '../docs/staff.js';import * as De from '../docs/deals.js';import * as B from '../docs/budget.js';import * as En from '../docs/engine.js';import {readFileSync} from 'node:fs';
+import * as Rs from '../docs/research.js';import * as Hire from '../docs/hiring.js';import * as Coach from '../docs/coach.js';import * as Sf from '../docs/staff.js';import * as De from '../docs/deals.js';import * as B from '../docs/budget.js';import * as En from '../docs/engine.js';import {readFileSync} from 'node:fs';
 const keys=Object.keys(B.LINES);
 test('levels add up to net profit, and budget lines cover every account',()=>{
  assert.deepEqual(keys.flatMap(k=>B.LINES[k].of).concat('tax').sort(),[...PL].sort());
@@ -736,4 +736,14 @@ test('managers ask for another manager only when the wage is earned, and a small
   for (let i = 0; i < 20; i++) { s.plan.make = Math.min(En.capacity(s), 900); s.plan.reps = 4; s = step(s); const x = Hire.asks(s); if (!x) continue; seen.add(x.id); assert(x.net > 0 || x.soft); assert.equal(x.who, 'marketing'); assert(!/NaN|undefined/.test(x.text)); assert(Voice.voices(s).some(v => v.id === `marketing-hire-${x.id}`)); }
   assert(seen.has('production'), [...seen].join());
   let t = newGame({ seed: 5, level: 'easy', setup: { place: 'home' } }); t.plan.place = 'store'; for (let i = 0; i < 8; i++) { t.plan.make = 60; t = step(t); } for (const id of ['sales', 'marketing', 'ceo']) assert(/wait/.test(Hire.view(t, id).text)); assert.equal(Hire.asks({ ...t, help: 'normal' }), null);
+});
+
+test('market research: levels, ranges that hold the truth, studies that grow old, and nothing known for free', () => {
+  let s = newGame({ seed: 4, level: 'normal' }); s.b.cash += 3e7; s.b.capital += 3e7; const v = () => s.rivals.list[0]; let hit = 0, all = 0;
+  assert(s.rivals.list.every(x => Rs.level(s, x.id) === 1)); for (let i = 0; i < 4; i++) { s.plan.make = 100; s = step(s); } assert.equal(Rs.est(s, v(), 'rev'), null); assert.equal(Rs.mid(s, v(), 'cash'), null); assert(!Rs.moves(s, { ...v(), moves: [{ m: 1, icon: 'pen', text: 'Started work on a new model' }] }).length);
+  const before = s.b.cash, office = s.history.at(-1).pl.admin; Rs.toggle(s, 'tear', v().id); Rs.toggle(s, 'ask', 'se'); const cost = Rs.ordered(s); assert(cost > 35000); s.plan.make = 100; s = step(s); assert(Math.abs(s.history.at(-1).pl.admin - office + cost) < 3000); assert(Rs.est(s, v(), 'unit') && Rs.est(s, v(), 'brand') && !Rs.est(s, v(), 'cash')); assert.equal(s.plan.study, undefined);
+  const w = x => x.hi - x.lo, first = w(Rs.est(s, v(), 'brand')); for (let i = 0; i < 8; i++) { s.plan.make = 100; s = step(s); } assert(!Rs.est(s, v(), 'brand') || w(Rs.est(s, v(), 'brand')) > first);
+  s.plan.watch = 50000; for (let i = 0; i < 24; i++) { s.plan.make = 100; s = step(s); for (const x of s.rivals.list) if (!x.closed) for (const [k, t] of [['rev', x.hist.at(-1).rev], ['brand', x.brand], ['cash', x.b.cash]]) { const e = Rs.est(s, x, k); if (!e) continue; all++; hit += t >= e.lo - 1 && t <= e.hi + 1; assert(!/NaN/.test(JSON.stringify(e))); } }
+  assert(all > 80 && hit / all > 0.75 && hit < all, `${hit} of ${all}`); assert(Rs.followed(s).every(x => Rs.level(s, x.id) >= 3)); const top = Rs.points(s, v().id); s.plan.watch = 0; for (let i = 0; i < 6; i++) { s.plan.make = 100; s = step(s); } assert(Rs.points(s, v().id) < top * 0.6);
+  const old = JSON.parse(JSON.stringify(s)); delete old.know; En.upgrade(old); assert(Rs.level(old, v().id) === 3);
 });

@@ -1,5 +1,6 @@
 // A company that has already run for a while, for those who don't want to begin in the first January. It is played month by month with the same rules as
 // for everyone, by managers with free rein, so every report, customer and competitor has a real history. Nothing is added or made up.
+import * as Rs from './research.js';
 import * as E from './engine.js';
 import * as Ord from './orders.js';
 import * as Mk from './markets.js';
@@ -31,5 +32,5 @@ export function further(options, months, seed = E.newGame(options).seed) {
   if (!months) return E.newGame(options);
   let best = null; const own = x => E.equity(x) + (x.over ? -1e9 : 0) + Math.min(0, x.b.cash) * 10;
   for (let k = 0; k < 12; k++) { const s = run(options, months, (seed + k * 7919) | 0, k > 5); if (!best || own(s) > own(best)) best = s; if (!s.over && s.history.slice(-6).reduce((a, h) => a + h.pl.pretax, 0) > 0 && s.b.cash > 50000) { best = s; break; } }
-  const s = best; s.people.rein = {}; s.auto = null; s.further = months; E.cleanPlan(s); return s; // from here on, you decide
+  const s = best; Rs.start(s); s.people.rein = {}; s.auto = null; s.further = months; E.cleanPlan(s); return s; // from here on, you decide
 }

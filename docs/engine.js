@@ -8,6 +8,7 @@ import * as Bon from './bonus.js';
 import * as Ads from './ads.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
+import * as Rs from './research.js';
 import * as Coach from './coach.js';
 import * as Setup from './setup.js';
 import * as K from './customers.js';
@@ -71,7 +72,7 @@ export function newGame({ name = C.defaultName, owner = '', level = 'normal', se
     offer: null, accepted: false, news: null, history: [],
     stockLabour: 0, // the part of the stock value that is staff time, the rest is material
     want: { ...B.OWNERS[level], ...S.TARGETS[level] }, budgets: {}, reviews: [],
-    owner, strategy: { ...S.START }, sat: 60, customers: K.none(), lastYear: 0, paidOut: 0, rivals: M.newMarket(seed), eco: Y.start(seed), heard: {}, deals: [], markets: [], world: Mk.world(seed),
+    owner, strategy: { ...S.START }, sat: 60, customers: K.none(), lastYear: 0, paidOut: 0, rivals: M.newMarket(seed), eco: Y.start(seed), heard: {}, deals: [], markets: [], know: {}, world: Mk.world(seed),
   };
   Setup.apply(s, setup); s.strategy.bonus = 10;
   s.held = { price: s.plan.price, quality: s.plan.quality, until: 0 }; // price and material, fixed until this month
@@ -125,6 +126,7 @@ export function upgrade(s) {
   if (s?.v === 17) { s.markets = []; s.world = Mk.world(s.seed, s.month); for (const h of s.history) for (const k of ['abroad', 'goodsAbroad', 'export', 'adsAbroad', 'officeAbroad']) h.pl[k] = 0; s.v = 18; } // 0.37: Sweden was the only market
   if (s?.v === 18) { s.staff = St.fromHistory(s); s.v = 19; } // 0.42: whoever was let go left at once, so nobody kept count of who had been there longest
   if (s?.v === 19) { s.deals = []; s.b.goodwill = 0; s.rivals.flaws = M.flaws(s.rivals.seed); for (const h of s.history) { h.pl.impairment = 0; h.pl.odd = h.pl.disposal || 0; h.cf.deals = 0; h.b.goodwill = 0; h.open.goodwill = 0; } s.v = 20; } // 0.43: competitors could not be bought
+  if (s?.v === SAVE_VERSION && !s.know) Rs.start(s); // 0.53: everything about the competitors was known
   return s?.v === SAVE_VERSION ? s : null;
 }
 /** Results per level. The three levels are the same in the reports and in the budget. */
@@ -369,6 +371,7 @@ export function cleanPlan(s) {
   p.ads = Object.fromEntries(channelsFor(s).map(c => [c.id, c.cost ? clamp(r(p.ads[c.id] || 0), 0, c.most) : p.ads[c.id] ? 1 : 0]).filter(x => x[1] > 0));
   if (locked(s)) { p.price = s.held.price; p.quality = s.held.quality; }
   p.price = clamp(p.price, C.price.min, topPrice(s));
+  p.watch = C.research.watch.includes(p.watch) ? p.watch : 0;
   if (!C.drops.some(x => x.id === p.drop)) p.drop = 'none';
   if (!C.suppliers.some(x => x.id === p.supplier)) p.supplier = C.suppliers[0].id;
   p.make = whole(s, clamp(p.make, 0, capacity(s)));
@@ -500,6 +503,7 @@ export function step(old, { noise = true } = {}) {
   spend('marketing', 'marketing', Ads.total(plan.ads));
   spend('salesStaff', 'staff', s.reps * Pay.rep(s));
   spend('service', 'staff', St.serving(s).cost);
+  { const n = Rs.budget(s) + Rs.ordered(s); if (n) spend('admin', 'running', n); }
   spend('rent', 'running', placeOf(s).rent);
   spend('lineRent', 'running', s.lines * C.line.rent);
   spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s) + ownerCost(s));
@@ -601,6 +605,7 @@ export function step(old, { noise = true } = {}) {
     const rev = s.rivals.list.map(v => { const x = v.hist[v.hist.length - 1]; return x?.m === s.month ? x.rev : 0; }), mine = pl.online + pl.wholesale;
     s.history[s.history.length - 1].market = { all: rev.reduce((a, x) => a + x, mine), rank: 1 + rev.filter(x => x > mine).length, factor: push.factor, parts: push.parts };
   }
+  if (noise) notes.push(...Rs.month(s)); else delete s.plan.study;
   s.month++;
   if (noise && s.eco) Y.pass(s.eco, s.month - 1);
   if (noise && s.world) Mk.pass(s, s.month - 1);

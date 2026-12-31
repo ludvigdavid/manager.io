@@ -8,6 +8,7 @@ import * as Ads from './ads.js';
 import * as E from './engine.js';
 import * as Life from './model.js';
 import * as B from './budget.js';
+import * as Rs from './research.js';
 import * as M from './rivals.js';
 import { why as ranOut } from './planning.js';
 import * as Mk from './markets.js';
@@ -19,7 +20,7 @@ export function fixedCosts(s) {
   const ads = Ads.total(s.plan.ads), service = St.serving(s).cost;
   return [
     ['Production staff', s.workers * Pay.worker(s)], ['Production lines, rent', s.lines * C.line.rent], ['Sales team', s.reps * Pay.rep(s)], ['Customer service', service], ['Marketing', ads],
-    ['Managers', E.managerCost(s)], ['Your own pay', E.ownerCost(s)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', E.placeOf(s).rent], ['New model', s.model || s.plan.model ? r(E.modelCost(s) / C.model.months) : 0],
+    ['Managers', E.managerCost(s)], ['Your own pay', E.ownerCost(s)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', E.placeOf(s).rent], ['Market research', Rs.budget(s)], ['New model', s.model || s.plan.model ? r(E.modelCost(s) / C.model.months) : 0],
     ['Offices and ads abroad', Mk.fixed(s)], ['Interest', r(s.b.loan * E.rate(s) / 12)], ['Wear on equipment', s.lineAssets.reduce((a, x) => a + Math.min(x.left, x.monthly), 0)],
   ].filter(x => x[1]);
 }
@@ -64,7 +65,7 @@ export function findings(s, n = 1) {
     if (now < then) add('promo', then - now + gave * 0.2, 'The promotion didn\u2019t pay for itself', `The discount gave away ${kr(gave)}. You sold ${pairs(h.online)} online, compared with ${E.fmt(prev.online)} the month before, and what was left after material and delivery was ${kr(now)}. The month before, adjusted for the season, it was ${kr(then)}.`, [['Given away', kr(gave)], ['Left online with the promotion', kr(now)], ['Left the month before, in season', kr(then)]], ['promo', 'price']);
   }
   const hit = list.filter(x => x.market?.factor), f = hit.length ? hit.reduce((a, x) => a + x.market.factor, 0) / hit.length : 1;
-  if (f < 0.955) { const who = M.pushed(hit).sort((a, b) => a.effect - b.effect).filter(x => x.effect < -0.3).slice(0, 3); add('rivals', rev * (1 - f) * 0.6, 'Competitors took customers from you', `They took about ${r((1 - f) * 100)}% of the orders you would have had in a normal market${who[0] ? `, ${who[0].name} most of all` : ''}. ${s.rivals.list.some(v => v.copy && !v.closed) ? 'Some of them sell a copy of your shoe. ' : ''}Customers compare price, quality, reputation and how new the model is.`, who.map(x => [x.name, pct(x.effect)]), ['price', 'quality', 'channels', 'model']); }
+  if (f < 0.955) { const who = M.pushed(hit).sort((a, b) => a.effect - b.effect).filter(x => x.effect < -0.3 && Rs.level(s, x.id) > 1).slice(0, 3); add('rivals', rev * (1 - f) * 0.6, 'Competitors took customers from you', `They took about ${r((1 - f) * 100)}% of the orders you would have had in a normal market${who[0] ? `, ${who[0].name} most of all` : ''}. ${s.rivals.list.some(v => v.copy && !v.closed) ? 'Some of them sell a copy of your shoe. ' : ''}Customers compare price, quality, reputation and how new the model is.`, who.map(x => [x.name, pct(x.effect)]), ['price', 'quality', 'channels', 'model']); }
 
   for (const mk of Mk.open(s)) {
     const x = Mk.info(mk.id), l = Mk.past(s, mk.id).slice(-n), left = l.reduce((a, y) => a + y.left, 0), of = k => l.reduce((a, y) => a + y[k], 0); if (!l.length || left >= 0 || Mk.past(s, mk.id).length < 4) continue;

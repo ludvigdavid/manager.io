@@ -2,6 +2,7 @@
 // Pure functions. Everything is worked out from closed months, as an outsider or a CFO would do it, so a deal can turn out worse than it looked.
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
+import * as Rs from './research.js';
 import * as M from './rivals.js';
 import * as Adv from './advice.js';
 import * as K from './customers.js';
@@ -18,6 +19,8 @@ export function value(v) {
   return { ebit: r(ebit), times, net: v.b.cash - v.b.loan, own, sales: r(sum(year(v), h => h.rev) * 12 / n), worth: r(Math.max(own, ebit * times + v.b.cash - v.b.loan)) };
 }
 /** Something the seller hasn't told. A CFO finds it before the deal and gets the price down, otherwise it comes as a bill later. */
+/** A CFO finds it, and so does whoever has looked into the company well enough. */
+export const finds = (s, v) => E.has(s, 'cfo') || Rs.level(s, v.id) > 2;
 export const FLAWS = { returns: 'a faulty series that customers are sending back', tax: 'unpaid tax from earlier years', lease: 'shop leases that can\u2019t be ended early' };
 export function flaw(s, v) { const f = s.rivals.flaws?.[v.id]; return f ? { id: f.id, text: FLAWS[f.id], cost: r(value(v).sales * f.share / 10000) * 10000 } : null; }
 /** The owners know what their customers and shops are worth to you, and want a part of it. */
@@ -27,7 +30,7 @@ function share(s, v) {
 }
 /** What the owners want. Those who do well want more, and those who have lost money for months are glad to sell. */
 export function ask(s, v) {
-  const x = value(v), extra = v.red > 3 ? 1 : D.extra[M.about(v).like || v.id] ?? D.extra.other, f = E.has(s, 'cfo') ? flaw(s, v) : null;
+  const x = value(v), extra = v.red > 3 ? 1 : D.extra[M.about(v).like || v.id] ?? D.extra.other, f = finds(s, v) ? flaw(s, v) : null;
   const again = 1 + D.dearer * s.deals.length;
   return Math.max(D.least, r((Math.max(x.worth, 0) * extra * again + share(s, v) * again - (f ? f.cost : 0)) / 50000) * 50000, Math.ceil(x.own / 50000) * 50000 - (f ? f.cost : 0));
 }
@@ -58,7 +61,7 @@ export function gets(s, v) {
 }
 /** Everything about the deal in figures. goodwill is what is paid beyond what can be counted. */
 export function terms(s, v) {
-  const x = value(v), price = ask(s, v), g = gets(s, v), net = g.stock + g.gear + g.cash - g.loan; return { ...x, price, gets: g, assets: net, goodwill: Math.max(0, price - net), joining: joining(v), flaw: E.has(s, 'cfo') ? flaw(s, v) : null };
+  const x = value(v), price = ask(s, v), g = gets(s, v), net = g.stock + g.gear + g.cash - g.loan; return { ...x, price, gets: g, assets: net, goodwill: Math.max(0, price - net), joining: joining(v), flaw: finds(s, v) ? flaw(s, v) : null };
 }
 /** Customers, shops and people move over. Used for the deal itself and to work out what it would give. */
 function absorb(s, v, g) {
@@ -69,7 +72,7 @@ function absorb(s, v, g) {
 export function advise(s, v) {
   if (!E.has(s, 'cfo')) return null; const u = Adv.normal(s); if (!u) return null;
   const t = terms(s, v), g = t.gets, a = structuredClone(s), before = E.demand(s), all = d => d.online + d.wholesale; absorb(a, find(a, v.id), g); a.lines += g.lines; a.workers = a.plan.workers = s.plan.workers + g.people; a.reps = a.plan.reps = s.plan.reps + g.reps; a.awareness = s.awareness; a.retailers = Math.min(a.retailers, Math.max(s.retailers, E.retailerRoom(a.reps, E.has(s, 'sales'))));
-  const more = u.want * Math.max(0, all(E.demand(a)) / Math.max(1, all(before)) - 1), room = x => E.buys(x) ? E.storage(x) : E.makes(x), b = { ...s, workers: s.plan.workers, lines: s.lines + s.plan.lines };
+  const more = u.want * Rs.off(s, v, 'deal') * Math.max(0, all(E.demand(a)) / Math.max(1, all(before)) - 1), room = x => E.buys(x) ? E.storage(x) : E.makes(x), b = { ...s, workers: s.plan.workers, lines: s.lines + s.plan.lines };
   const sold = Math.min(u.want + more, room(a)) - Math.min(u.want, room(b)), cost = x => sum(fixedCosts({ ...x, plan: { ...x.plan } }), y => y[1]), wear = g.lines * C.line.cost / C.line.life, fixed = r(cost(a) - cost({ ...s, workers: s.plan.workers, reps: s.plan.reps }) + wear), gives = r(sold * Math.max(0, u.left) * 0.7), gain = gives - fixed, worth = r(gain * 12 * D.years + t.assets - t.joining - (t.flaw?.cost || 0)), rate = worth / Math.max(1, t.price);
   const left = Adv.afford(s) + s.plan.loan - (Adv.booked(s) - planned(s)) - t.price - t.joining + g.cash + g.sold, back = gain > 0 ? Math.ceil(Math.max(0, t.price + t.joining - g.cash - g.sold + g.loan) / gain) : null;
   return { ...t, more: r(more), sold: r(sold), full: more > sold * 1.1 + 5, fixed, gives, gain, worth, rate, left, back, verdict: rate < 0.85 ? 'no' : left < 0 ? 'cash' : rate < 1.1 ? 'even' : 'yes' };
@@ -84,7 +87,7 @@ export function close(s, { cash, result, spend }, noise = true) {
   const paid = t.price - t.assets; s.b.goodwill += Math.max(0, paid); if (paid < 0) result('disposal', -paid); // less than what can be counted is a gain
   s.plan.reps += g.reps; if (t.joining) spend('other', 'running', t.joining); s.sat = clamp(s.sat - D.upset, 0, 100);
   absorb(s, v, g); v.moves = [{ m: s.month, icon: 'coins', text: `Was bought by ${s.name}` }, ...v.moves].slice(0, 12);
-  s.deals.push({ id: v.id, m: s.month, price: t.price, joining: t.joining, sales: t.sales, ebit: t.ebit, goodwill: Math.max(0, paid), left: Math.max(0, paid), pairs: g.online, shops: g.shops, lines: g.lines, people: g.people, loan: g.loan, ...(hidden ? { flaw: { ...hidden, at: s.month + 2, known: E.has(s, 'cfo') } } : {}) });
+  s.deals.push({ id: v.id, m: s.month, price: t.price, joining: t.joining, sales: t.sales, ebit: t.ebit, goodwill: Math.max(0, paid), left: Math.max(0, paid), pairs: g.online, shops: g.shops, lines: g.lines, people: g.people, loan: g.loan, ...(hidden ? { flaw: { ...hidden, at: s.month + 2, known: finds(s, v), by: E.has(s, 'cfo') ? 'cfo' : 'you' } } : {}) });
   // The others don't sit still, and an empty place in the market draws somebody new
   const rest = s.rivals.list.filter(x => !x.closed); for (const x of rest) if (x.b.cash > 200000 && x.ads < 4) { x.ads++; x.moves = [{ m: s.month, icon: 'horn', text: `Spends more on marketing to win customers from ${name}` }, ...x.moves].slice(0, 12); }
   if (rest.some(M.canSale)) M.startSale(s);
@@ -94,7 +97,7 @@ export function close(s, { cash, result, spend }, noise = true) {
 /** What the month brings after a deal: bills nobody told about, and somebody new in the market. */
 export function month(s, { spend }) {
   const notes = [];
-  for (const d of s.deals) if (d.flaw?.at === s.month) { spend('other', 'running', d.flaw.cost); notes.push(`${M.about(d).name} had ${d.flaw.text}. It cost ${E.fmt(d.flaw.cost)} kr${d.flaw.known ? ', as your CFO had counted on' : ''}`); }
+  for (const d of s.deals) if (d.flaw?.at === s.month) { spend('other', 'running', d.flaw.cost); notes.push(`${M.about(d).name} had ${d.flaw.text}. It cost ${E.fmt(d.flaw.cost)} kr${d.flaw.known ? d.flaw.by === 'you' ? ', as you had counted on' : ', as your CFO had counted on' : ''}`); }
   return notes;
 }
 export function newcomers(s) { const l = (s.rivals.enter || []).filter(x => x.at <= s.month); if (!l.length) return; s.rivals.enter = s.rivals.enter.filter(x => x.at > s.month); for (const x of l) M.enter(s, x.id); return l; }

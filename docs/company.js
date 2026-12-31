@@ -92,6 +92,10 @@ export const COMPANY = {
     { id: 'marketing', name: 'Marketing manager', icon: 'horn', wage: 45000, power: 1.3, note: 'Divides your ad budget between the channels from past results and gives advice. The same money reaches as far as 30% more would' },
     { id: 'ceo', name: 'CEO', icon: 'person', wage: 80000, lead: 0.4, note: 'Leads the other managers, sums up the meeting in three decisions and chooses when they disagree. What each manager adds becomes about 40% larger. That takes managers to lead, and a company large enough to carry the wage' },
   ],
+  // watch: monitoring a month, divided between the competitors you follow. reach: what the money gives, keep: how much is still true a month later. levels: points for each level of knowledge.
+  // wide and sharp: how uncertain a figure is when it is just known, and at best. ages: how much more uncertain an old study gets each month. rumour: how often something false is heard
+  research: { watch: [0, 10000, 25000, 50000], reach: 0.12, keep: 0.85, levels: [0, 20, 50, 80], wide: 0.35, sharp: 0.05, ages: 0.02, rumour: 0.1, start: 60,
+    tear: { cost: 4000, gain: 8, name: 'Take their shoe apart', note: 'What a pair costs them to make' }, ask: { cost: 35000, gain: 12, name: 'Customer survey', note: 'How customers see each company, and why they choose it' }, report: { cost: 60000, gain: 10, old: 4, name: 'Industry report', note: 'What every company sold, about four months ago' } },
   // grow: months until a new model is known, below: how far under its top it starts, top: months it stays there, fade: what it loses a month after that
   // usual and spread: how high it gets, flop: the chance that people don't like it, miss: what it reaches then, rest: months before people are ready for another
   model: { cost: 240000, months: 3, grow: 4, below: 0.08, top: 3, fade: 0.014, tired: 0.6, faster: 1.8, usual: 1.15, spread: 0.12, flop: 0.15, miss: 0.9, rest: 11 },

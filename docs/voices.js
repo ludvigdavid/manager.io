@@ -8,6 +8,7 @@ import * as E from './engine.js';
 import * as Eco from './economics.js';
 import * as Ads from './ads.js';
 import * as Y from './economy.js';
+import * as Rs from './research.js';
 import * as M from './rivals.js';
 import * as I from './insights.js';
 import * as B from './budget.js';
@@ -62,7 +63,8 @@ const SAY = {
     if (s.sat < s.want.satisfaction - 10) add('sales', 'sat', (s.want.satisfaction - s.sat) / 40, 'Too many customers are unhappy', `Satisfaction is ${r(s.sat)}, and your target is ${s.want.satisfaction}. ${s.strategy.service === 'self' ? 'Nobody answers their questions.' : 'They leave without saying so.'}`, s.strategy.service === 'self' ? ['edit', 'service'] : ['edit', 'delivery']);
   },
   marketing(s, add) {
-    { const x = W.voice(s); if (x) add('marketing', x.id, x.level, x.title, x.text, ['watch', x.answer || '']); }
+    { const x = W.voice(s); if (x) add('marketing', x.id, x.level, x.title, x.text, x.link || ['watch', x.answer || '']); }
+    { const l = s.rivals.list.filter(v => !v.closed && (v.copy || v.quality === s.plan.quality)).flatMap(v => Rs.warnings(s, v).filter(y => ['model', 'down', 'sale'].includes(y.id)).map(y => ({ v, y }))), x = l.find(z => z.y.id === 'model') || l[0]; if (x) add('marketing', `plan-${x.v.id}-${x.y.id}`, 0.45, `${M.about(x.v).name} is planning something`, `${x.y.text}. ${x.y.id === 'model' ? s.model || s.plan.model ? 'Ours is on its way too, so I would keep to the plan.' : s.fresh < 0.9 ? 'Our shoe will look old next to it, so I would start on a new model now.' : 'Ours is still fresh, so I would wait and see how theirs is received.' : 'I would keep our price until we see what they do. Their shops often hear of it before it happens, and sometimes nothing comes of it.'}`, ['rival', x.v.id]); }
     for (const mk of Mk.open(s)) { const a = Mk.adView(s, mk); if (a) add('abroad', `far-${mk.id}-${a.act}`, a.act === 'lower' ? 0.45 : 0.35, a.title, a.why, ['country', mk.id]); }
     const b = Adv.adBudget(s), view = ['detail', 'adtips']; if (b && b.to !== Ads.total(s.plan.ads) && Math.abs(b.to - b.was) >= 5000) add('marketing', 'budget-' + b.act, { stop: 1, empty: 0.7 }[b.act] || 0.4, b.title, b.why, view);
     for (const x of Ads.advice(s, kr, name)) if (['cpc', 'dear', 'promo', 'known'].includes(x.id)) add('marketing', x.id, 0.3, x.t, x.sub, x.id === 'promo' ? ['edit', 'promo'] : view);
