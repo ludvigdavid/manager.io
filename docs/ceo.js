@@ -36,7 +36,7 @@ export function bundle(done) {
   const out = [], grows = done.find(x => x.key === 'place') || done.find(x => x.key === 'lines' && x.to > x.from);
   for (const [i, x] of done.entries()) {
     if (x.fund) continue;
-    const id = grows && x.who === 'production' && ['place', 'lines', 'workers'].includes(x.key) ? 'grow' : x.key, had = out.find(y => y.id === id);
+    const id = grows && ['production', 'ceo'].includes(x.who) && ['place', 'lines', 'workers'].includes(x.key) ? 'grow' : x.key, had = out.find(y => y.id === id);
     if (had) { had.items.push(i); had.cost += x.cost || 0; } else out.push({ id, who: x.who, items: [i], x, cost: Math.max(0, x.cost || 0) });
   }
   return out;

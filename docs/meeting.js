@@ -72,7 +72,7 @@ export function differ(s) {
 
   if (more && save) add('ads', 'More ads or a larger buffer', ['marketing', `${b.title}. ${b.why}`], ['cfo', save], ['channels', 'loan']);
   if (more && x.peak) add('peak', 'More ads when there may be too few shoes', ['marketing', `${b.title}. ${b.why}`], ['production', `${x.peak.title}. More orders would only be missed.`], ['channels', 'make']);
-  if (big?.kind === 'grow' && save) add('grow', 'Room to grow or more cash', ['production', `${big.title}. ${big.why}`], ['cfo', big.cfo || save], [big.next.key, 'loan']);
+  if (big?.kind === 'grow' && big.who !== 'cfo' && save) add('grow', 'Room to grow or more cash', [big.who, `${big.title}. ${big.why}`], ['cfo', big.cfo || save], [big.next.key, 'loan']);
   else if (grow && save) add('grow', grow.link[1] === 'buffer' ? 'More stock or more cash' : 'Room to grow or more cash', ['production', need(grow, { place: 'Larger premises would hold more.', workers: 'We need more people.', lines: 'We need another line.', buffer: 'I would like a larger safety stock.' }[grow.link[1]])], ['cfo', save], [grow.link[1], 'loan']);
   if (x.room && save) add('reps', 'A larger sales team or a larger buffer', ['sales', need(x.room, 'We need another salesperson.')], ['cfo', save], ['reps', 'loan']);
   if (x.old && save) add('model', 'A new model or a larger buffer', ['sales', need(x.old, 'I would start on a new one.')], ['cfo', `${save} A new model costs ${kr(E.modelCost(s))}.`], ['model', 'loan']);

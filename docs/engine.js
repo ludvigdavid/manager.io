@@ -134,7 +134,12 @@ function totals(pl) {
 /** Where the company is run from. A company without its own production buys finished pairs. */
 /** The premises, with what they cost today. */
 export const places = s => Pay.prices(s) === 1 ? C.places : C.places.map(x => ({ ...x, rent: Pay.cost(s, x.rent), admin: Pay.cost(s, x.admin) }));
-export const placeOf = s => { const l = places(s); return l.find(x => x.id === s?.place) || l.find(x => x.id === 'factory'); };
+export const placeOf = s => { const l = places(s), x = l.find(x => x.id === s?.place) || l.find(x => x.id === 'factory'), n = x.perLine ? halls(s?.lines) - 1 : 0; return n ? { ...x, rent: x.rent + n * Pay.cost(s, C.hall.rent), admin: x.admin + n * Pay.cost(s, C.hall.admin) } : x; };
+/** How many buildings the lines take, and the most lines there can be. */
+export const halls = lines => Math.max(1, Math.ceil((lines || 0) / C.hall.lines));
+export const MOST_LINES = C.hall.lines * C.hall.most;
+/** What more lines cost at once: the lines, and the buildings for them. */
+export const linesCost = (s, n) => n > 0 ? n * C.line.cost + (halls(s.lines + n) - halls(s.lines)) * C.hall.once : 0;
 /** What falls due this month: suppliers, last year's tax and last year's bonuses. */
 export const due = s => s.b.payables + (s.taxDue || 0) + (s.bonus?.due || 0);
 export const topPrice = s => r(C.price.max * Pay.prices(s) / 100) * 100;
@@ -316,9 +321,9 @@ export function cleanPlan(s) {
   p.make = clamp(p.make, 0, capacity(s));
   if (!has(s, 'production')) p.follow = false;
   if (!has(s, 'marketing')) p.adsBy = false;
-  p.workers = clamp(p.workers, 0, 40);
+  p.workers = clamp(p.workers, 0, 250);
   p.reps = clamp(p.reps, 0, 12);
-  p.lines = clamp(p.lines, -s.lines, 3);
+  p.lines = clamp(p.lines, -s.lines, Math.max(0, Math.min(10, MOST_LINES - s.lines)));
   p.loan = clamp(p.loan, -s.b.loan, Math.max(0, loanLimit(s) - s.b.loan));
   if (s.model) p.model = false;
   Mk.clean(s); if (p.enter && s.b.cash < Mk.entry(s, p.enter)) p.enter = null;
@@ -441,6 +446,7 @@ export function step(old, { noise = true } = {}) {
     const n = plan.lines * C.line.cost; cash('equipment', -n); s.b.equipment += n;
     for (let i = 0; i < plan.lines; i++) s.lineAssets.push({ left: C.line.cost, monthly: C.line.cost / C.line.life });
     s.newLines = (s.newLines || 0) + plan.lines;
+    const more = halls(s.lines + plan.lines) - halls(s.lines); if (more) { spend('other', 'running', more * C.hall.once); notes.push(`Another factory building is ready next month, for ${C.hall.lines} more lines`); }
   }
   if (plan.place !== s.place) { if (C.move[plan.place]) spend('other', 'running', C.move[plan.place]); notes.push({ home: 'You are moving everything home', store: 'The small warehouse is ready next month', depot: 'The large warehouse is ready next month', factory: 'Your own production is ready next month' }[plan.place]); }
   if (plan.enter) { const x = Mk.info(plan.enter), n = Mk.entry(s, plan.enter); spend('officeAbroad', 'running', n); s.markets.push({ ...Mk.enter(s, plan.enter), total: -n, fresh: true }); notes.push(`Started preparing for ${x.in}. The shop opens in ${monthName(s.month + x.wait + 1)}`); }

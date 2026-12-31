@@ -30,14 +30,15 @@ function trend(s) {
   const l = s.history.slice(-3), b = s.history.slice(-9, -6); if (b.length < 3) return 0;
   const f = x => mean(x, h => (h.want - (h.bulk || 0)) / Y.seasonOf(h.m, h.sold ? h.wholesale / h.sold : 0)); return f(b) > 20 ? Math.max(0, Math.min(0.3, f(l) / f(b) - 1)) * (0.6 + 0.3 * P.style(s, 'production')) : 0;
 }
-/** Would it pay to make the shoes ourselves? As many lines as the orders need, against staying with the supplier in the premises we have. */
-function own(s, u, want) {
-  const here = Math.min(want, E.storage(s)), now = here * u.left - E.placeOf(s).rent - E.officeCost(s), saved = E.materialCost(s) - E.materialCost({ ...s, place: 'factory' }), one = E.output(s); let best = null;
-  for (let l = 1; l <= 3; l++) {
+/** Would it pay to make the shoes ourselves? As many lines as the orders need and the money allows, against staying with the supplier in the premises we have. */
+function own(s, u, want, cap) {
+  const here = Math.min(want, E.storage(s)), now = here * u.left - E.placeOf(s).rent - E.officeCost(s), saved = E.materialCost(s) - E.materialCost({ ...s, place: 'factory' }), one = E.output(s), list = [];
+  for (let l = 1; l <= Math.min(C.hall.lines, Math.max(3, Math.ceil(want / C.line.capacity))); l++) {
     const q = Math.min(want, l * C.line.capacity), n = Math.max(1, Math.ceil(q * 1.05 / one)), t = { ...s, place: 'factory', lines: l, workers: n }, month = r(n * Pay.worker(s) + l * (C.line.rent + C.line.cost / C.line.life) + E.placeOf(t).rent + E.officeCost(t) - E.placeOf(s).rent - E.officeCost(s)), gain = r(q * (u.left + saved) - month - here * u.left);
-    if (!best || gain > best.gain * 1.1 && gain > 0) best = { lines: l, staff: n, month, gain, once: l * C.line.cost, saved, add: q - here, gives: gain + month, name: `our own production with ${l > 1 ? `${l} lines` : 'one line'} and ${n > 1 ? `${n} people` : 'one person'}`, key: 'place', to: 'factory' };
+    list.push({ lines: l, staff: n, month, gain, once: l * C.line.cost, saved, add: q - here, gives: gain + month, name: `our own production with ${l > 1 ? `${l} lines` : 'one line'} and ${n > 1 ? `${n} people` : 'one person'}`, key: 'place', to: 'factory' });
   }
-  return best;
+  const pick = l => l.reduce((best, x) => !best || x.gain > best.gain * 1.1 && x.gain > 0 ? x : best, null), can = list.filter(x => x.gain > 0 && x.once + 3 * x.month <= cap);
+  return can.length ? pick(can) : pick(list);
 }
 
 /** Ordinary orders in an average month, and what a pair contributes. */
@@ -102,54 +103,104 @@ export function advise(s) {
   return { who, name: E.role(s, who).name, ...JUDGE[o.id]({ ...s, accepted: false }, o, u) };
 }
 
-/** When as many pairs as possible are bought or made: is it time for the next step, or is it only the season? From the last three closed months where the limit was the same as now.
-    kind: grow, costly (it doesn't pay yet), season, near (nobody turned away yet) or top (there is no larger step). */
-export const MOST_LINES = 10;
+/** Is there room for the orders, and what is the next step? From the last three closed months, moved to an ordinary one, against the room there will be with what is already on order.
+    kind: grow, costly (it doesn't pay yet), season, near (nobody turned away yet), top (there is no larger step) or few (there was room, but too few pairs were ordered).
+    The step is as large as the shortage calls for and the money allows. limit is what the owner lets them decide about. who says it: the one in production, or else the one who feels it most. */
 const LOST = 0.2; // some of those who are turned away never come back, so a missed order costs more than one pair
+const SPEAKS = ['production', 'ceo', 'sales', 'marketing', 'cfo'];
 const paid = (cash, loan) => cash > 0 ? `The money is there. With usual sales about ${kr(cash)} is left in the account after the bills, this and three months of the new costs.` : loan >= -cash ? `There isn\u2019t enough in the account for this and three months of the new costs. It takes a loan of about ${kr(Math.ceil(-cash / 10000) * 10000)}, and the bank would lend it.` : `We can\u2019t pay for it now. About ${kr(-cash)} is missing, and the bank won\u2019t lend that much.`;
-export function growth(s) {
-  const h = s.history[s.history.length - 1], p = s.plan; if (!h || !E.has(s, 'production') || p.place !== s.place || p.lines || p.workers > s.workers) return null;
-  const v = usual(s), ahead = v.want * (1 + trend(s)), make = E.buys(s) && s.place !== 'home' && s.history.length >= 6 && v.want > 200 ? own(s, v, ahead) : null, pays = make && make.gain > 0 ? Math.ceil(make.once / (make.gain + make.lines * C.line.cost / C.line.life)) : null;
-  if (pays && pays <= 14 + 8 * P.style(s, 'production')) {
-    const left = afford(s, make.once, make.month), loan = E.loanLimit(s) - s.b.loan;
-    if (left + loan > 0) return { kind: 'grow', own: true, next: make, gain: make.gain, links: ['place', 'price'], level: 0.6, title: 'It would pay to make the shoes ourselves', cfo: !E.has(s, 'cfo') ? null : paid(left, loan),
-      why: `About ${pairs(r(v.want))} are ordered in an ordinary month${ahead > v.want * 1.03 ? ', and it is growing' : ''}. A pair costs ${kr(E.materialCost(s))} from the supplier, and the material for one is ${kr(E.materialCost(s) - make.saved)}. ${make.name[0].toUpperCase() + make.name.slice(1)} costs ${kr(make.month)} more a month and ${kr(make.once)} to begin with. It would still leave about ${kr(make.gain)} more a month, so it is earned back in about ${pays} months.`,
-      figures: [['Orders in an ordinary month', pairs(r(v.want))], ['Cheaper per pair', kr(make.saved)], ['More pairs you could sell', pairs(r(Math.max(0, make.add)))], ['That contributes', kr(make.gives)], ['More in fixed costs a month', kr(make.month)], ['To pay at once', kr(make.once)], ['Gain or loss a month', kr(make.gain), true]] };
+/** What the plan already spends on more room this month. */
+export const booked = s => E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0);
+const heads = n => n > 1 ? `${n} people` : 'one person', step3 = x => x.once + 3 * x.month;
+/** What premises, lines and people cost a month together. */
+const running = t => t.workers * Pay.worker(t) + (E.buys(t) ? 0 : t.lines * (C.line.rent + C.line.cost / C.line.life)) + E.placeOf(t).rent + E.officeCost(t);
+/** Every larger step from t: people for the lines there are, more lines with people, or a larger warehouse. */
+function steps(s, t, goal, most) {
+  const now = running(t);
+  if (E.buys(t)) { const x = { ...t, place: 'depot' }, add = E.storage(x) - most; return add > 0 ? [{ key: 'place', to: 'depot', name: 'a larger warehouse', add, once: C.move.depot, month: r(running(x) - now) }] : []; }
+  const out = [], one = E.output(s);
+  for (let l = t.lines; l <= Math.min(E.MOST_LINES, s.lines + 10); l++) {
+    const room = l * C.line.capacity, w = Math.max(t.workers, Math.ceil(Math.min(Math.max(goal, most + 1), room) / one)), add = Math.min(room, w * one) - most; if (add <= 0) continue;
+    const n = w - t.workers, m = l - t.lines, hall = E.halls(l) - E.halls(t.lines), x = { ...t, lines: l, workers: w };
+    out.push({ key: m ? 'lines' : 'workers', to: m ? l : w, ...(m ? { staff: w } : {}), lines: m, people: n, hall, add, once: E.linesCost(t, m), month: r(running(x) - now),
+      name: m ? `${m > 1 ? `${m} more production lines` : 'another production line'}${n ? ` and ${heads(n)} to run ${m > 1 ? 'them' : 'it'}` : ''}${hall ? ', in a new factory building' : ''}` : n > 1 ? `${n} more people in production` : 'one more person in production' });
+    if (room >= goal * 1.02 && m) break;
   }
-  if ((h.place || 'factory') !== s.place || h.lines !== s.lines || h.workers !== s.workers || h.made < (h.can ?? 0) * 0.97) return null;
-  const u = usual(s), l = s.history.slice(-3), buys = E.buys(s), most = buys ? E.storage(s) : E.makes(s), cap = s.lines * C.line.capacity, full = l.filter(x => x.missed > x.want * 0.03).length; if (!most || u.want < most * (0.88 - 0.05 * P.style(s, 'production')) && !full) return null;
-  const missed = r(u.missed), short = Math.max(0, u.want - most), soon = Math.max(short, u.want * (1 + trend(s)) - most), turned = `${pairs(missed)} a month were ordered and not delivered`, limit = buys ? `There is storage for ${pairs(most)}` : `We can make ${pairs(most)} a month`;
-  // The next step: people for the lines there are, one more line with people, or a larger warehouse
-  const one = E.output(s), wage = n => n * Pay.worker(s), people = goal => Math.max(1, Math.ceil(Math.min(u.want, goal) / one) - s.workers), heads = n => Math.max(0, s.workers + s.reps + n - C.overhead.freeHeads) * C.overhead.perHead - Math.max(0, s.workers + s.reps - C.overhead.freeHeads) * C.overhead.perHead;
-  const big = E.places(s).find(x => x.id === 'depot'), here = E.placeOf(s);
-  const next = buys ? s.place === 'store' ? { key: 'place', to: 'depot', name: 'a larger warehouse', add: big.room - most, once: C.move.depot, month: big.rent + big.admin - here.rent - here.admin } : null
-    : s.workers * one < cap ? (n => ({ key: 'workers', to: s.workers + n, name: n > 1 ? `${n} more people in production` : 'one more person in production', add: Math.min(cap, (s.workers + n) * one) - most, once: 0, month: wage(n) + heads(n) }))(people(cap))
-    : s.lines < MOST_LINES ? (n => ({ key: 'lines', to: s.lines + 1, staff: s.workers + n, name: `another line and ${n > 1 ? `${n} people` : 'one person'} to run it`, add: Math.min(cap + C.line.capacity, (s.workers + n) * one) - most, once: C.line.cost, month: C.line.rent + C.line.cost / C.line.life + wage(n) + heads(n) }))(people(cap + C.line.capacity)) : null;
-  if (!next) return full ? { kind: 'top', level: 0.4, title: 'We can\u2019t get any larger', why: `${turned}. ${limit}, and there is no larger step ${buys ? 'as long as somebody else makes the shoes. Own production holds fewer pairs' : `than ${MOST_LINES} lines`}. When demand is higher than supply, the price can go up.`, figures: [['Orders missed a month', pairs(missed)], ['Contribution per pair', kr(u.left)]], cfo: null, links: ['price', 'channels'], next: null } : null;
-  const extra = Math.min(next.add, short > 0 ? soon : 0), gives = extra * Math.max(0, u.left) * (1 + LOST), gain = r(gives - next.month), back = gain > 0 && next.once ? Math.ceil(next.once / (gain + (next.key === 'lines' ? C.line.cost / C.line.life : 0))) : null;
-  const cash = afford(s, next.once, next.month), loan = E.loanLimit(s) - s.b.loan, kind = short <= 0 ? full ? 'season' : 'near' : !full ? 'near' : gain > 0 && !(back > 32 + 14 * P.style(s, 'production')) ? 'grow' : 'costly', Next = next.name[0].toUpperCase() + next.name.slice(1);
-  const costs = `${Next} costs ${kr(next.month)} more a month${next.once ? ` and ${kr(next.once)} to begin with` : ''}`;
-  return { kind, next, gain, links: [next.key, ...(next.key === 'lines' ? ['workers'] : []), 'price'], level: { grow: 0.5 + Math.min(0.5, missed / Math.max(1, u.want)), costly: 0.35, season: 0.3, near: 0.3 }[kind],
+  return out;
+}
+export function growth(s, limit = Infinity) {
+  const h = s.history[s.history.length - 1], p = s.plan; if (!h || s.over || s.place === 'home' && p.place === 'home' && !E.has(s, 'production')) return null;
+  const who = SPEAKS.find(id => E.has(s, id)); if (!who) return null;
+  const lead = who === 'production', bold = P.style(s, 'production'), u = usual(s), l = s.history.slice(-3), got = Mk.all(h);
+  // Large orders count when they have come more than once
+  const big = s.history.slice(-12).filter(x => x.bulk > 0), extra = big.length > 1 ? big.reduce((a, x) => a + x.bulk, 0) / Math.min(12, s.history.length) : 0, want = u.want + extra, goal = want * (1 + trend(s));
+  const t = { ...s, place: p.place, lines: s.lines + p.lines, workers: p.workers }, room = x => E.buys(x) ? E.storage(x) : E.makes(x), most = room(t), before = room(s), ordered = most > before * 1.01, changed = h.can !== undefined && before > h.can * 1.05 && h.can >= h.made * 0.97 && h.made >= h.can * 0.97;
+  const missed = r(mean(l, x => Mk.all(x).missed)), full = l.some(x => Mk.all(x).missed > Mk.all(x).want * 0.03), large = missed > u.want * 0.15 && missed > 100, worth = r(Math.max(0, missed * u.left) / 1000) * 1000;
+  if (!most || !lead && !(missed > u.want * 0.08 && missed > 10)) return null;
+  const buys = E.buys(t), turned = `${pairs(missed)} a month were ordered and not delivered${worth ? `, and they would have contributed about ${kr(worth)}` : ''}`, base = { who, large, missed };
+  const cash0 = afford(s) - booked(s), loan = E.loanLimit(s) - s.b.loan, cap = Math.min(limit, cash0 + loan);
+  // There was room, but too few pairs were ordered or made
+  const slack = h.can ? h.made < h.can * 0.95 : false;
+  if (slack && got.missed > got.want * 0.08 && got.missed > 10 && want <= before * 1.1) {
+    if (p.follow) return null; // the reason is kept with the month, and the safety stock is the answer
+    const short = Math.min(got.missed, h.can - h.made), lost = r(Math.max(0, short * u.left) / 1000) * 1000;
+    return { ...base, kind: 'few', next: null, gain: lost, level: 0.4 + Math.min(0.6, got.missed / got.want), title: `We ${E.buys(s) ? 'ordered' : 'made'} too few pairs`, links: ['make', 'managers'].slice(0, lead ? 1 : 2), cfo: null,
+      why: `${pairs(got.missed)} were ordered in ${E.monthName(h.m)} and not delivered. It wasn\u2019t the room that stopped us: we ${E.buys(s) ? 'bought' : 'made'} ${E.fmt(h.made)}, and there was room for ${E.fmt(h.can)}. The ones we could have delivered would have contributed about ${kr(lost)}.${lead ? ' I can set the number from the orders if you let me.' : ''}`,
+      figures: [['Orders missed', pairs(got.missed)], [E.buys(s) ? 'Pairs ordered from the supplier' : 'Pairs made', pairs(h.made)], ['Room for', pairs(h.can)], ['Contribution per pair', kr(u.left)], ['Lost contribution', kr(lost), true]] };
+  }
+  const make = buys && t.place !== 'home' && p.place === s.place && want > 200 && (s.history.length >= 6 || goal > C.places.find(x => x.id === 'depot').room) ? own(s, { ...u, want }, goal, cap) : null, pays = make && make.gain > 0 ? Math.ceil(make.once / (make.gain + make.lines * C.line.cost / C.line.life)) : null;
+  if (pays && pays <= 14 + 8 * bold) {
+    const left = cash0 - step3(make);
+    if (left + loan > 0) return { ...base, kind: 'grow', own: true, next: make, gain: make.gain, links: ['place', 'price'], level: large ? 0.6 + Math.min(0.6, missed / u.want) : 0.6, title: 'It would pay to make the shoes ourselves', cfo: !E.has(s, 'cfo') ? null : paid(left, loan),
+      brief: `${missed ? `${turned}. ` : ''}A pair costs ${kr(E.materialCost(s))} from the supplier and ${kr(E.materialCost(s) - make.saved)} in material. ${make.name[0].toUpperCase() + make.name.slice(1)} would leave about ${kr(r(make.gain / 1000) * 1000)} more a month.`,
+      why: `${missed ? `${turned}. ` : ''}About ${pairs(r(want))} are ordered in an ordinary month${goal > want * 1.03 ? ', and it is growing' : ''}. A pair costs ${kr(E.materialCost(s))} from the supplier, and the material for one is ${kr(E.materialCost(s) - make.saved)}. ${make.name[0].toUpperCase() + make.name.slice(1)} costs ${kr(make.month)} more a month and ${kr(make.once)} to begin with. It would still leave about ${kr(make.gain)} more a month, so it is earned back in about ${pays} months.`,
+      figures: [['Orders in an ordinary month', pairs(r(want))], ['Orders missed a month', pairs(missed)], ['Cheaper per pair', kr(make.saved)], ['More pairs you could sell', pairs(r(Math.max(0, make.add)))], ['That contributes', kr(make.gives)], ['More in fixed costs a month', kr(make.month)], ['To pay at once', kr(make.once)], ['Gain or loss a month', kr(make.gain), true]] };
+  }
+  const short = Math.max(0, want - most), soon = Math.max(short, goal - most);
+  if (short <= 0 && (ordered || changed)) return null; // what is on order or just came covers it
+  if (want < most * (0.88 - 0.05 * bold) && !full) return null;
+  const limits = `${buys ? `There is storage for ${pairs(most)}` : `We can make ${pairs(most)} a month`}${ordered ? ' with what is on order' : ''}`, idle = slack && h.made < before * 0.9 ? ` We also ${E.buys(s) ? 'ordered' : 'made'} only ${E.fmt(h.made)} in ${E.monthName(h.m)}.` : '';
+  const value = x => { const add = Math.min(x.add, short > 0 ? soon : 0), gives = add * Math.max(0, u.left) * (1 + LOST), gain = r(gives - x.month), wear = (x.lines || 0) * C.line.cost / C.line.life; return { ...x, sells: add, gives, gain, back: gain > 0 && x.once ? Math.ceil(x.once / (gain + wear)) : null }; };
+  const all = steps(s, t, goal, most).map(value), top = l => l.reduce((a, x) => !a || x.gain > a.gain ? x : a, null);
+  if (!all.length) return full ? { ...base, kind: 'top', level: large ? 0.7 : 0.4, title: 'We can\u2019t get any larger', why: `${turned}. ${limits}, and ${buys ? 'there is no larger warehouse. Our own production would hold more, but with these orders it costs more than it gives' : `there is no room for more than ${E.MOST_LINES} lines`}. When demand is higher than supply, the price can go up.`, figures: [['Orders missed a month', pairs(missed)], ['Contribution per pair', kr(u.left)]], cfo: null, links: ['price', 'channels'], next: null } : null;
+  const good = all.filter(x => x.gain > 0), whole = short > 0 ? top(all) : all[0], can = good.filter(x => step3(x) <= cap), next = short <= 0 || !good.length ? all[0] : can.length ? top(can) : good.reduce((a, x) => step3(x) < step3(a) ? x : a);
+  const { gain, back, gives } = next, cash = cash0 - step3(next), kind = short <= 0 ? full ? 'season' : 'near' : !full ? 'near' : gain > 0 && !(back > 32 + 14 * bold) ? 'grow' : 'costly', Next = next.name[0].toUpperCase() + next.name.slice(1);
+  if (!lead && kind === 'near') return null;
+  const costs = `${Next} ${next.lines > 1 || !next.lines && next.people > 1 || next.lines && next.people ? 'cost' : 'costs'} ${kr(next.month)} more a month${next.once ? ` and ${kr(next.once)} to begin with` : ''}`, less = kind === 'grow' && whole.add > next.add * 1.02 ? ` It would take ${whole.name} to have room for all the orders, but that costs ${kr(whole.once)} at once and ${limit < cash0 + loan ? `you allow ${kr(limit)}` : 'we can\u2019t pay for it now'}.` : '';
+  const brief = kind === 'grow' ? `${turned}. ${limits}, and ${next.lines || next.key !== 'place' ? 'this' : 'it'} would leave about ${kr(r(gain / 1000) * 1000)} more a month.` : null;
+  return { ...base, kind, next, whole, gain, brief, links: [next.key, ...(next.key === 'lines' ? ['workers'] : []), 'price'], level: { grow: 0.5 + Math.min(0.7, missed / Math.max(1, u.want)), costly: large ? 0.6 : 0.35, season: large ? 0.5 : 0.3, near: 0.3 }[kind],
     title: { grow: `We need ${next.name}`, costly: 'We are at the limit, but more room doesn\u2019t pay yet', season: 'We are at the limit, but only for the season', near: 'We are close to the limit' }[kind],
-    why: { grow: `${turned}. ${limit}. ${costs}, and the extra pairs would leave about ${kr(gives)} a month${back ? `, so it is earned back in about ${back} ${back > 1 ? 'months' : 'month'}` : ''}.`,
-      costly: `${turned}. ${limit}. ${costs}, and the extra pairs would only leave about ${kr(gives)} a month. A higher price is another way to meet demand.`,
-      season: `${turned}, but in an ordinary month about ${pairs(r(u.want))} are ordered. ${limit}, so I would build stock before the busy months rather than pay for more room all year.`,
-      near: `About ${pairs(r(u.want))} are ordered in an ordinary month. ${limit}. ${missed ? 'Few have been turned away' : 'Nobody has been turned away'} yet, but there is little room to grow. ${costs}.` }[kind],
-    figures: [['Orders in an ordinary month', pairs(r(u.want))], ['Room for', pairs(most)], ['Orders missed a month', pairs(missed)], ['Contribution per pair', kr(u.left)], ['More pairs you could sell', pairs(r(extra))], ['They would contribute', kr(gives)], ['More in fixed costs a month', kr(next.month)], ...(next.once ? [['To pay at once', kr(next.once)]] : []), ['Gain or loss a month', kr(gain), true]],
+    why: { grow: `${turned}. ${limits}, and about ${E.fmt(r(want))} are ordered in an ordinary month${extra ? ', large orders included' : ''}.${idle} ${costs}, and the extra pairs would leave about ${kr(r(gives / 1000) * 1000)} a month${back ? `, so it is earned back in about ${back} ${back > 1 ? 'months' : 'month'}` : ''}.${less}`,
+      costly: `${turned}. ${limits}. ${costs}, and the extra pairs would only leave about ${kr(r(gives / 1000) * 1000)} a month. A higher price is another way to meet demand.`,
+      season: `${turned}, but in an ordinary month about ${pairs(r(want))} are ordered. ${limits}, so I would build stock before the busy months rather than pay for more room all year.`,
+      near: `About ${pairs(r(want))} are ordered in an ordinary month. ${limits}. ${missed ? 'Few have been turned away' : 'Nobody has been turned away'} yet, but there is little room to grow. ${costs}.` }[kind],
+    figures: [['Orders in an ordinary month', pairs(r(want))], ['Room for', pairs(most)], ['Orders missed a month', pairs(missed)], ['Contribution per pair', kr(u.left)], ...(worth ? [['Lost contribution a month', kr(worth)]] : []), ['More pairs you could sell', pairs(r(next.sells))], ['They would contribute', kr(gives)], ['More in fixed costs a month', kr(next.month)], ...(next.once ? [['To pay at once', kr(next.once)]] : []), ['Gain or loss a month', kr(gain), true]],
     cfo: !E.has(s, 'cfo') || kind === 'season' ? null : paid(cash, loan) };
 }
+/** When the one who has free rein can't do it because of the limit the owner set. */
+export function reined(s, g) {
+  if (g.kind !== 'grow') return ''; const free = s.people?.rein || {}, max = E.has(s, 'ceo') && free.ceo !== undefined ? free.ceo : free[g.who], need = step3(g.next);
+  return max !== undefined && need > max ? ` You allow ${kr(max)}, and this costs ${kr(need)} with the first three months, so I can\u2019t decide it myself.` : '';
+}
+/** Puts the step in the plan, or takes it back. */
+export function take(s, g) {
+  const x = g.next; if (!x) return;
+  if (g.own) Object.assign(s.plan, { place: 'factory', lines: x.lines, workers: x.staff }); else if (x.key === 'place') s.plan.place = x.to; else { if (x.key === 'lines') { s.plan.lines = x.to - s.lines; s.plan.workers = x.staff; } else s.plan.workers = x.to; }
+  E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s);
+}
+
 
 /** The CFO on the production lines: is one of them idle, is it written off, and would it be cheaper to buy the shoes? From closed months and today's prices. */
 export function lines(s) {
   const h = s.history[s.history.length - 1]; if (!h || E.buys(s) || !E.has(s, 'cfo') || s.plan.place !== s.place) return null;
   const u = usual(s), shops = h.sold ? h.wholesale / h.sold : 0, less = (s.lines - 1) * C.line.capacity, one = E.sale(s, 1), a = s.lineAssets[one.list[0]], busy = Array.from({ length: 12 }, (_, m) => u.want * Y.seasonOf(m, shops)), over = busy.filter(x => x > less).length;
-  const month = C.line.rent + Math.min(a.left, a.monthly), idle = s.lines > 1 && u.want * 1.05 <= less, asked = h.lines === s.lines && !s.plan.lines;
+  const month = C.line.rent + Math.min(a.left, a.monthly), fresh = s.history.slice(-6).some(x => x.lines < s.lines || Mk.all(x).missed > Mk.all(x).want * 0.05), idle = s.lines > 1 && u.want * 1.05 <= less && !fresh, asked = h.lines === s.lines && !s.plan.lines;
   // Making against buying, at the usual number of pairs
   const q = r(Math.min(u.want, E.makes(s))), wear = s.lineAssets.reduce((x, y) => x + Math.min(y.left, y.monthly), 0), place = E.places(s).find(x => x.id !== 'home' && x.id !== 'factory' && x.room >= u.want) || E.places(s).find(x => x.id === 'depot'), t = { ...s, place: place.id };
   const make = q * E.materialCost(s) + s.workers * Pay.worker(s) + s.lines * C.line.rent + wear + E.placeOf(s).rent + E.officeCost(s), buy = q * E.materialCost(t) + place.rent + E.officeCost({ ...t, workers: 0 });
-  return { idle: idle && asked, over, one, month, less, make, buy, q, place, want: u.want, old: s.lineAssets.filter(x => !x.left).length,
+  return { idle: idle && asked && over <= 2, over, one, month, less, make, buy, q, place, want: u.want, old: s.lineAssets.filter(x => !x.left).length,
     text: s.plan.lines < 0 ? `You are selling ${-s.plan.lines > 1 ? `${-s.plan.lines} lines` : 'a line'}. The money comes in when the month closes.`
-      : idle ? `About ${pairs(r(u.want))} are ordered in an ordinary month, and ${s.lines - 1} ${s.lines > 2 ? 'lines make' : 'line makes'} ${E.fmt(less)}. The oldest line costs ${kr(month)} a month in rent and depreciation, and a buyer pays ${kr(one.price)}. ${over ? `In ${over} busy ${over > 1 ? 'months' : 'month'} we would have to build stock early.` : 'We would manage the busy months too.'}`
+      : idle && over <= 2 ? `About ${pairs(r(u.want))} are ordered in an ordinary month, and ${s.lines - 1} ${s.lines > 2 ? 'lines make' : 'line makes'} ${E.fmt(less)}. The oldest line costs ${kr(month)} a month in rent and depreciation, and a buyer pays ${kr(one.price)}. ${over ? `In ${over} busy ${over > 1 ? 'months' : 'month'} we would have to build stock early.` : 'We would manage the busy months too.'}`
       : s.lines > 1 ? `About ${pairs(r(u.want))} are ordered in an ordinary month. ${s.lines - 1} ${s.lines > 2 ? 'lines' : 'line'} would only make ${E.fmt(less)}, so I would keep them all.`
       : `We need the only line we have as long as we make the shoes ourselves. ${make > buy * 1.03 ? `But at ${pairs(q)} a month it costs ${kr(make - buy)} more than buying them from a supplier.` : `At ${pairs(q)} a month it is ${make < buy * 0.97 ? `${kr(buy - make)} cheaper than` : 'about as expensive as'} buying them from a supplier.`}` };
 }

@@ -22,8 +22,7 @@ const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pairs = n => `${E.fmt(n)}
 const SAY = {
   production(s, add) {
     const h = s.history[s.history.length - 1], now = E.expected(s), next = E.expected(s, s.month + 1), most = E.buys(s) ? E.storage(s) : E.makes(s), full = most < now, g = Adv.growth(s);
-    if (g) add('production', 'grow-' + g.kind, g.level, g.title, g.why, ['detail', 'grow']);
-    if (h.missed > h.want * 0.08 && h.missed > 10 && !g) add('stock', 'out', h.missed / h.want, `We ran out of shoes in ${name(h.m)}`, `${pairs(h.missed)} were ordered but not there. ${full ? `${E.buys(s) ? 'The storage holds' : 'We can make'} ${E.fmt(most)} a month, and I count on about ${E.fmt(r(now / 10) * 10)} orders.` : (ranOut(h)?.text || 'A larger safety stock would help.')}`, full ? E.buys(s) ? ['edit', 'place'] : h.workers * h.output < s.lines * C.line.capacity ? ['edit', 'workers'] : ['edit', 'lines'] : ['edit', 'buffer']);
+    const got = Mk.all(h); if (got.missed > got.want * 0.08 && got.missed > 10 && !g) add('stock', 'out', got.missed / got.want, `We ran out of shoes in ${name(h.m)}`, `${pairs(got.missed)} were ordered but not there. ${full ? `${E.buys(s) ? 'The storage holds' : 'We can make'} ${E.fmt(most)} a month, and I count on about ${E.fmt(r(now / 10) * 10)} orders.` : (ranOut(h)?.text || 'A larger safety stock would help.')}`, full ? E.buys(s) ? ['edit', 'place'] : h.workers * h.output < s.lines * C.line.capacity ? ['edit', 'workers'] : ['edit', 'lines'] : ['edit', 'buffer']);
     if (s.units > now * 2 && s.units > 60) add('stock', 'pile', s.units / Math.max(1, now) / 3, 'Too much is standing on the shelves', `${pairs(s.units)} are in stock, and I count on about ${E.fmt(r(now / 10) * 10)} orders this month. A promotion would bring some of the money back.`, ['edit', 'promo']);
     else if (s.units > E.storage(s) * 0.85) add('stock', 'full', s.units / E.storage(s), 'The storage is nearly full', `${E.fmt(s.units)} of ${E.fmt(E.storage(s))} places are taken, so there is little room for new pairs.`, E.buys(s) ? ['edit', 'place'] : ['edit', 'promo']);
     const wages = h.workers * Pay.worker(s); if (wages && -h.pl.idle > wages * 0.25 && now < E.makes(s) * 0.75) add('production', 'idle', -h.pl.idle / wages, 'We are paid for hours we don\u2019t use', `${kr(-h.pl.idle)} went to idle time in ${name(h.m)}. We can make ${E.fmt(E.makes(s))} pairs a month, and I count on about ${E.fmt(r(now / 10) * 10)} orders.`, ['edit', 'workers']);
@@ -77,10 +76,12 @@ export function voices(s) {
   const out = [], AREA = { cfo: 'money', production: 'production', sales: 'sales', marketing: 'marketing', ceo: 'management' };
   for (const x of C.managers) { const t = E.has(s, x.id) && P.get(s, x.id)?.turned; if (t && s.month - t.m <= 1) out.push({ who: x.id, area: AREA[x.id], id: `${x.id}-style-${t.m}`, level: 0.32, title: `${P.get(s, x.id).name} has become more ${t.to === 'balanced' ? (t.from === 'bold' ? 'careful' : 'daring') : t.to}`, text: `${t.why}. ${P.STYLES[t.to][x.id]}`, link: ['boss', x.id] }); }
   for (const x of C.managers) if (E.has(s, x.id)) SAY[x.id]?.(s, (area, id, level, title, text, link) => out.push({ who: x.id, area, id: `${x.id}-${id}`, level: r(level * 100) / 100, title, text, link }));
+  // Room for the orders is said by whoever knows most about it, and a large shortage is brought up again every other month
+  const g = Adv.growth(s); if (g) out.push({ who: g.who, area: 'production', id: `${g.who}-grow-${g.kind}`, level: r(g.level * 100) / 100, title: g.title, text: `${g.brief || g.why}${Adv.reined(s, g)}`, link: ['detail', 'grow'], ...(g.large ? { rest: 1 } : {}) });
   return out.sort((a, b) => b.level - a.level);
 }
 /** What is new: not said before, or clearly worse than when it was. heard keeps what you have read, and stays silent for half a year. */
-const fresh = (s, x) => { const h = s.heard?.[x.id]; return !h || x.level > h.level * 1.5 + 0.05 || s.month - h.m > 6; };
+const fresh = (s, x) => { const h = s.heard?.[x.id]; return !h || x.level > h.level * 1.5 + 0.05 || s.month - h.m > (x.rest ?? 6); };
 export const news = (s, area) => voices(s).filter(x => (!area || x.area === area) && fresh(s, x));
 /** What an open bar shows: the new things, and those you read this month. At most two. */
 export const shown = (s, area, list = voices(s)) => list.filter(x => x.area === area && (fresh(s, x) || s.heard[x.id].m === s.month)).slice(0, 2);

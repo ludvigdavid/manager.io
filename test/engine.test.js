@@ -272,8 +272,8 @@ test('the manager who sets the pairs counts on the season, not only on last mont
 test('managers speak up about new things once, and only when they are employed', () => {
   let s = newGame({ seed: 9, level: 'easy' }); s.b.cash += 1e6; s.b.capital += 1e6; for (let i = 0; i < 4; i++) { s.plan.make = 100; s = step(s); }
   assert.equal(Voice.voices(s).length, 0); s.managers = { production: true, sales: true, marketing: true, cfo: true };
-  const all = Voice.voices(s); assert(all.some(x => x.id === 'production-out')); for (const x of all) assert(x.title && x.text && x.link.length === 2 && !/NaN|undefined/.test(JSON.stringify(x)));
-  assert(Voice.news(s, 'stock').length); Voice.hear(s, 'stock'); assert.equal(Voice.news(s, 'stock').length, 0); assert(Voice.shown(s, 'stock').length); s.month++; assert.equal(Voice.shown(s, 'stock').length, 0);
+  const all = Voice.voices(s); assert(all.some(x => /^production-(out|grow)/.test(x.id)), all.map(x => x.id).join()); for (const x of all) assert(x.title && x.text && x.link.length === 2 && !/NaN|undefined/.test(JSON.stringify(x)));
+  const at = all.find(x => x.id.startsWith('production-')).area; assert(Voice.news(s, at).length); Voice.hear(s, at); Voice.hear(s, at); assert.equal(Voice.news(s, at).length, 0); assert(Voice.shown(s, at).length); s.month++; assert.equal(Voice.shown(s, at).length, 0);
 });
 test('every decision a finding or a manager points to has a link in the app', () => {
   const app = readFileSync(new URL('../docs/app.js', import.meta.url), 'utf8'), src = readFileSync(new URL('../docs/insights.js', import.meta.url), 'utf8');
@@ -470,4 +470,31 @@ test('other countries: the books balance, the figures add up, stock is shared, a
   }
   assert.equal(seen.size, 4); assert(shared); assert.equal(left, 4);
   const s = newGame({ seed: 3 }); s.v = 17; delete s.markets; delete s.world; const u = En.upgrade(s); assert(u.world.de && Array.isArray(u.markets)); u.b.cash = 1000; u.plan.enter = 'us'; En.cleanPlan(u); assert.equal(u.plan.enter, null);
+});
+
+test('a large shortage is always brought up, by whoever there is, with a step as large as it calls for', () => {
+  const start = (team, place = 'factory') => { let s = newGame({ seed: 7, level: 'easy', setup: { place, position: 'value', sales: 'both' } }); s.b.cash += 2e7; s.b.capital += 2e7; if (place === 'home') s.plan.place = 'store'; s.plan.make = 300; s = step(s); s.plan.managers = Object.fromEntries(team.map(x => [x, true])); s = step(s); s.awareness = 60; s.brand = 75; s.retailers = 120; s.plan.ads = { social: 200000 }; s.plan.make = En.capacity(s); s.plan.follow = team.includes('production'); s = step(s); s.retailers = 120; s.plan.make = En.capacity(s); return step(s); };
+  for (const [team, who] of [[['production', 'cfo'], 'production'], [['ceo', 'sales'], 'ceo'], [['sales'], 'sales'], [['marketing'], 'marketing'], [['cfo'], 'cfo']]) {
+    const s = start(team), g = Ad.growth(s), h = Mk.all(s.history.at(-1)); assert(h.missed > 2000); assert.equal(g.who, who); assert.equal(g.kind, 'grow'); assert(g.next.lines > 2 && g.next.staff > 6, g.next.name); assert(/would have contributed/.test(g.why) && g.large);
+    const v = Voice.voices(s)[0]; assert(v.id === `${who}-grow-grow` || v.level >= 1); assert(!/NaN|undefined|Infinity/.test(g.title + g.why + g.cfo + JSON.stringify(g.figures)));
+    // What is already on order counts, and what has just come does too
+    const x = structuredClone(s); Ad.take(x, g); assert.equal(x.plan.lines, g.next.lines); const more = Ad.growth(x); assert(!more || more.kind !== 'grow' || more.next.add < g.next.add / 2); const y = step(x); assert.equal(y.lines, s.lines + g.next.lines); assert(balances(y.b));
+    // Getting mad does the same thing, but only for the one in production or the CEO
+    const z = structuredClone(s); Ord.mad(z); if (['production', 'ceo'].includes(who)) assert(z.plan.lines > 2 && z.orders.done.find(d => d.key === 'lines').who === who); else { assert.equal(z.plan.lines, 0); assert(z.orders.notes.some(n => n[0] === who && /isn\u2019t my area/.test(n[1]))); }
+  }
+  const big = start(['production', 'cfo']); assert.equal(Ad.growth({ ...big, managers: {} }), null);
+  // Changed last month, and still far too small: it is said all the same
+  const again = structuredClone(big); again.history.at(-1).lines = 0; again.history.at(-1).can = 1; assert.equal(Ad.growth(again).kind, 'grow');
+  // Free rein stays inside the limit, takes the step that fits, and says so when none does
+  const free = structuredClone(big); free.people.rein = { production: 1500000 }; Ord.rein(free); assert(free.plan.lines > 0 && free.plan.lines < Ad.growth(big).next.lines); assert(/you allow/.test(free.auto.done.find(d => d.key === 'lines').why));
+  const poor = structuredClone(big); poor.people.rein = { production: 100000 }; Ord.rein(poor); assert.equal(poor.plan.lines, 0); assert(poor.auto.held.some(x => /you allow/.test(x.why))); assert(/can\u2019t decide it myself/.test(Voice.voices(poor).find(v => v.id === 'production-grow-grow').text));
+  // Too few pairs ordered, although there was room
+  const few = structuredClone(big); few.plan.follow = false; const f = few.history.at(-1); Object.assign(f, { can: 9000, made: 3000 }); few.lines = 12; few.workers = few.plan.workers = 40; assert.equal(Ad.growth(few).kind, 'few'); assert(/wasn\u2019t the room/.test(Ad.growth(few).why));
+  // From a supplier: own production large enough for the orders
+  const own = Ad.growth(start(['production'], 'home')); assert(own.own && own.next.lines > 2, own.title);
+});
+test('ten lines fill a factory, and the next ones take another building', () => {
+  let s = newGame({ seed: 4, level: 'easy' }); s.b.cash += 3e7; s.b.capital += 3e7; s.plan.lines = 9; s = step(s); assert.equal(s.lines, 10); const one = En.placeOf(s).rent, cash = En.linesCost(s, 4); assert.equal(cash, 4 * Co.line.cost + Co.hall.once);
+  s.plan.lines = 4; s = step(s); assert(balances(s.b)); assert.equal(s.lines, 14); assert(En.placeOf(s).rent > one * 1.9); assert.equal(En.storage(s), 15000); s.plan.workers = 60; s = step(s); assert(En.makes(s) >= 11200); assert(balances(s.b));
+  s.plan.lines = 99; En.cleanPlan(s); assert.equal(s.plan.lines, 10); s.lines = 58; s.plan.lines = 9; En.cleanPlan(s); assert.equal(s.plan.lines, 2);
 });
