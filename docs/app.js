@@ -46,7 +46,7 @@ import * as Guide from './guide.js';
 import * as Further from './further.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.60.0';
+export const VERSION = '0.60.1';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -1056,6 +1056,8 @@ function researchBody() {
 }
 /* What people would buy at different prices, also before the first order. */
 const again = f => { const y = dlg.scrollTop; f(); dlg.scrollTop = y; };
+/* Another tab in the same sheet: the sheet, its title and the tabs stay where they are, and only the content below changes. */
+const turn = (id, f) => setTimeout(() => { if (!dlg.open) return; again(f); dlg.querySelector(`[data-a=seg][data-id="${id}"][aria-pressed=true]`)?.focus({ preventScroll: true }); }, 240);
 const pairsIn = ([a, b]) => (a === b ? fmt(a) : `${fmt(a)}\u2013${fmt(b)}`);
 const demandWord = () => { const x = Dm.latest(s), p = x?.by[s.plan.quality]?.reduce((a, b) => (Math.abs(b.price - s.plan.price) < Math.abs(a.price - s.plan.price) ? b : a)); return p ? `${pairsIn(p.first.all)} pairs a month at ${kr(p.price)}` : x ? `From ${E.monthName(x.m)} ${E.calendar(x.m)}` : (n => n ? `What people would pay, from ${kr(n)}` : 'A quick study is free')(Dm.cost(s, 'quick')); };
 const demandRow = icon => row({ a: 'demand', id: '', icon, t: Dm.latest(s) ? 'Demand report' : 'Find out the demand', sub: demandWord() });
@@ -1313,7 +1315,7 @@ function pin(on = dlg.open || !$('welcome').hidden && !$('welcome').classList.co
     const inside = box.contains(e.target) && (e.target !== dlg || dy === 0), most = box.scrollHeight - box.clientHeight;
     if (!inside || most < 1 || dy > 0 && box.scrollTop <= 0 || dy < 0 && box.scrollTop >= most - 1) e.preventDefault();
   }, { passive: false }); }
-function open(html, after = sheet?.after) { sheet = { after }; dlg.style.setProperty('--dy', '0px'); $('sheet-body').innerHTML = html; roll($('sheet-body')); if (!dlg.open) dlg.showModal(); pin(); dlg.scrollTop = 0; $('sheet-title')?.focus({ preventScroll: true }); }
+function open(html, after = sheet?.after) { sheet = { after }; dlg.style.setProperty('--dy', '0px'); dlg.classList.toggle('tabs', /data-id="(tool|annual|dmview|mspan)"/.test(html)); $('sheet-body').innerHTML = html; roll($('sheet-body')); if (!dlg.open) dlg.showModal(); pin(); dlg.scrollTop = 0; $('sheet-title')?.focus({ preventScroll: true }); }
 const shut = () => { if (dlg.open) { dlg.close(); pin(); } };
 dlg.addEventListener('close', () => { pin(); const f = sheet?.after; sheet = null; w = null; dlg.classList.remove('wiz'); draw(); if (!$('welcome').hidden) welcome(); f?.(); });
 dlg.addEventListener('click', e => { if (e.target === dlg) shut(); });
@@ -1799,10 +1801,10 @@ const A = {
     const g = el.parentNode, b = [...g.children]; g.style.setProperty('--i', b.indexOf(el)); b.forEach(x => x.setAttribute('aria-pressed', x === el));
     if (id === 'theme') { set.theme = v; keepSet(); theme(); } else if (id === 'help') { s.help = v; save(); slot('help-n', helpNote()); slot('tips-n', tipsText()); $('tips-sw').disabled = v === 'real'; $('tips-sw').setAttribute('aria-checked', tipsOn()); draw(); } else if (id === 'q-kind') { sheet.need.kind = v; paintEven(); } else if (id === 'months') { w.months = +v; slot('w-stage', stageOf().note); } else if (id === 'level') { w.level = v; slot('w-mode', modeOf().note); paintPrice(); }
     else if (id === 'w-sales' || id === 'w-money') { w[id.slice(2)] = v; w.own[id.slice(2)] = true; paintPrice(); }
-    else if (id === 'annual') { ui.annual = v; setTimeout(() => { if (sheet?.annual) A.annual(sheet.annual); }, 240); }
-    else if (id === 'dmview' || id === 'dmq') { ui[id] = v; setTimeout(() => { if (sheet?.demand) again(demandSheet); }, 240); }
-    else if (id === 'tool') setTimeout(() => { if (dlg.open) toolSheet(v); }, 240);
-    else if (id === 'mspan') setTimeout(() => { if (sheet?.meet) meetingSheet(v); }, 240);
+    else if (id === 'annual') { ui.annual = v; turn(id, () => { if (sheet?.annual) A.annual(sheet.annual); }); }
+    else if (id === 'dmview' || id === 'dmq') { ui[id] = v; turn(id, () => { if (sheet?.demand) demandSheet(); }); }
+    else if (id === 'tool') turn(id, () => toolSheet(v));
+    else if (id === 'mspan') turn(id, () => { if (sheet?.meet) meetingSheet(v); });
     else if (id === 'h-promo') { s.plan.promo = v; changed(); }
     else if (id === 'hero') { ui.hero = v; if (s.history.length > 1) drawHero(); else heroText(); }
     else { ui[{ mode: 'budget', org: 'page' }[id] || id] = v; setTimeout(() => draw(), 240); }
