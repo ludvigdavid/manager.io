@@ -235,6 +235,7 @@ input[type=text]{width:100%;min-height:52px;border:0;border-radius:16px;backgrou
 .prod{display:grid;gap:8px;width:100%;text-align:left}
 .cntb{display:inline-grid;place-items:center;min-width:24px;height:24px;padding-inline:7px;border-radius:12px;background:var(--accent);color:var(--on);font-size:14px;font-weight:700}
 .mail{align-items:flex-start;gap:10px}.mail .un{width:9px;height:9px;border-radius:50%;flex:none;margin-top:7px}.mail .un.on{background:var(--accent)}.mail .t{min-width:0;display:grid}.mail .t>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mail .t b{font-weight:600}.when{color:var(--mute);font-size:14px;white-space:nowrap;flex:none}
+.ins p{margin-top:5px;line-height:1.42}
 .subj{padding-inline:4px;font-size:22px;line-height:1.25}.from{padding-inline:4px}.letter{display:grid;gap:12px;line-height:1.45}
 .stm{display:flex;justify-content:space-between}.stm span{font-variant-numeric:tabular-nums}.row .a.plus{color:var(--ok)}
 .row.mail .t>*,.row.one small{text-wrap:nowrap;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row.one .t{min-width:0}.mail b i{font-style:normal;font-weight:400;color:var(--mute);margin-left:7px;font-size:14px}.seg[aria-label=Tool] button{font-size:14px;padding-inline:0}

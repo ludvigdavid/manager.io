@@ -13,7 +13,7 @@ export const STYLES = {
 };
 export const LEVELS = [{ k: 0.85, w: 0.9, name: 'New in the role', note: 'Gets less out of the job, for a lower wage' }, { k: 1, w: 1, name: 'Experienced', note: 'Does the job as described' }, { k: 1.15, w: 1.1, name: 'Very experienced', note: 'Gets more out of the job, for a higher wage' }];
 export const kind = t => t < -0.33 ? 'cautious' : t > 0.33 ? 'bold' : 'balanced';
-export const get = (s, id) => s?.people?.list?.[id] || null;
+export const get = (s, id) => (id === 'analyst' ? s?.analyst : s?.people?.list?.[id]) || null;
 /** The part of full time a manager works: in a small company there is less to look after. */
 export const hours = s => { const l = s?.history?.slice(-12) || [], year = l.length ? l.reduce((a, h) => a + h.pl.revenue, 0) / l.length * 12 : 0; return C.hours.find(x => year < x.under)?.h ?? 1; };
 export const share = (s, id) => { const p = get(s, id); return p ? p.h ?? ('start' in p ? 1 : hours(s)) : hours(s); };
@@ -51,6 +51,8 @@ export function change(s) {
   }
   p.picks = {};
 }
+/** The analyst starts and leaves by the same rules. */
+export function report(s) { if (!s.plan.analyst) delete s.analyst; else if (!s.analyst) { const taken = Object.values(s.people?.list || {}).map(x => x.name), n = hash(s.seed | 0, s.month, 9) % NAMES.length; s.analyst = { start: s.month, name: [...NAMES.slice(n), ...NAMES.slice(0, n)].find(x => !taken.includes(x)), h: hours(s), said: {} }; } }
 /** What a month does to them: a loss makes them more careful, good months bring back who they are. */
 export function drift(s, h, mood) {
   const good = s.history.slice(-3);

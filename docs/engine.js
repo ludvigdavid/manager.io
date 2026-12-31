@@ -237,6 +237,8 @@ const taken = s => !s.accepted || !s.offer ? 0 : s.offer.id === 'bulk' ? s.offer
 /** What the owner takes out to live on. */
 export const ownerCost = s => s.month < C.owner.after ? 0 : Pay.cost(s, C.owner.wage);
 export const managerCost = (s, on = s.managers) => C.managers.reduce((a, x) => a + (on?.[x.id] && !s.coach?.[x.id] ? role(s, x.id).wage : 0), 0);
+/** The analyst has a wage like the managers' and works part time in a small company, but leads nobody and decides nothing. s.analyst: { start, name, h, said }. */
+export const analystCost = (s, on = s.analyst) => on ? Pay.wage(s, Math.round(C.analyst.wage * (on.h ?? P.hours(s)))) : 0;
 export const equity = s => s.b.capital + s.b.retained;
 export const labour = s => buys(s) ? 0 : r(Pay.worker(s) / output(s));
 /** What a pair costs before staff time: the material, or the supplier's price for a finished pair. */
@@ -392,7 +394,7 @@ export function cleanPlan(s) {
   const p = s.plan;
   if (!C.places.some(x => x.id === p.place) ) p.place = s.place;
   if (p.place === 'factory') { p.lines = Math.max(1 - s.lines, p.lines); } else { p.workers = 0; p.lines = -s.lines; } // the last line only goes with the whole production
-  if (p.place === 'home') { p.reps = 0; p.managers = {}; s.strategy.service = 'self'; }
+  if (p.place === 'home') { p.reps = 0; p.managers = {}; p.analyst = false; s.strategy.service = 'self'; }
   p.ads = Object.fromEntries(channelsFor(s).map(c => [c.id, c.cost ? clamp(r(p.ads[c.id] || 0), 0, c.most) : p.ads[c.id] ? 1 : 0]).filter(x => x[1] > 0));
   p.price = clamp(p.price, C.price.min, topPrice(s));
   p.watch = C.research.watch.includes(p.watch) ? p.watch : 0;
@@ -536,7 +538,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   { const n = Rs.budget(s) + Rs.ordered(s); if (n) spend('admin', 'running', n); }
   spend('rent', 'running', placeOf(s).rent);
   spend('lineRent', 'running', s.lines * C.line.rent);
-  spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s) + ownerCost(s));
+  spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s) + analystCost(s) + ownerCost(s));
   if (plan.model && !s.model) { s.model = C.model.months; notes.push('Started work on a new model'); }
   if (s.model) spend('design', 'running', r(modelCost(s) / C.model.months));
 
@@ -561,6 +563,8 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (plan.exit) { const x = Mk.info(plan.exit), mk = Mk.get(s, plan.exit), n = Mk.closing(s, plan.exit); spend('officeAbroad', 'running', n); s.markets = s.markets.filter(y => y !== mk); s.left = [...(s.left || []), { id: mk.id, since: mk.since, m: s.month, total: mk.total - n }].slice(-8); notes.push(`Left ${x.in}. Closing cost ${fmt(n)} kr`); }
   const quits = {}, leaving = C.managers.reduce((a, x) => a + (P.leaves(s, x.id) ? role(s, x.id).wage * P.notice(s, x.id) : 0), 0);
   if (leaving) { spend('other', 'staff', leaving); notes.push(`Paid ${fmt(leaving)} kr to the managers who leave, for their notice`); }
+
+  if (s.analyst && !plan.analyst) { const n = analystCost(s) * P.notice(s, 'analyst'); spend('other', 'staff', n); notes.push(`Paid ${fmt(n)} kr to the analyst, for the notice`); }
 
   // A competitor changes hands
   let taken = null, joined = {}; if (plan.buy) { const x = De.close(s, { cash, result, spend }); notes.push(x.note); taken = x.taken; joined = x.joined; }
@@ -611,7 +615,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (s.materials.months && --s.materials.months === 0) s.materials = { factor: 1, months: 0 };
   if (s.market.months && --s.market.months === 0) s.market = { factor: 1, months: 0 };
 
-  if (s.month && s.month % 12 === 0) { const x = Pay.review(s), pc = v => v.toFixed(1) + '%'; if (managerCost(s) || s.workers || s.reps) notes.push(`Salaries rise by ${pc(x.own)} from February. The trade raised them by ${pc(x.trade)}`); else notes.push(`Prices in the trade rose by ${pc(x.prices)}`); const h = P.rehour(s); if (h) notes.push(h < 1 ? `The managers work ${r(h * 100)}% of full time from now on` : 'The managers work full time from now on'); }
+  if (s.month && s.month % 12 === 0) { const x = Pay.review(s), pc = v => v.toFixed(1) + '%'; if (managerCost(s) || s.workers || s.reps) notes.push(`Salaries rise by ${pc(x.own)} from February. The trade raised them by ${pc(x.trade)}`); else notes.push(`Prices in the trade rose by ${pc(x.prices)}`); const h = P.rehour(s); if (s.analyst) s.analyst.h = P.hours(s); if (h) notes.push(h < 1 ? `The managers work ${r(h * 100)}% of full time from now on` : 'The managers work full time from now on'); }
 
   const share = made / Math.max(1, fill ? Math.min(can, r(wages / Math.max(1, labour(old)))) : can);
   s.history.push({ ...(count ? { count } : {}), ...(taken ? { taken } : {}),
@@ -645,7 +649,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   for (const mk of s.markets) if (mk.fresh) delete mk.fresh; else if (mk.wait && !--mk.wait) notes.push(`${Mk.info(mk.id).name} opens now. Nobody knows the brand there yet`);
   if (plan.managers.production && !has(s, 'production')) plan.follow = true; // a new production manager takes over the number of pairs
   if (plan.managers.marketing && !has(s, 'marketing')) { plan.adsBy = true; plan.adTotal = Ads.total(plan.ads); } // and a marketing manager the division of the ad budget
-  s.place = plan.place; notes.push(...staffNotes(St.close(s, quits, s.month - 1, joined))); P.change(s); s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
+  s.place = plan.place; notes.push(...staffNotes(St.close(s, quits, s.month - 1, joined))); P.change(s); P.report(s); s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
   delete plan.cut; plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0; plan.enter = plan.exit = plan.buy = null; plan.ads = ads;
   if (back !== undefined) plan.make = back;
   s.offer = null; s.accepted = false; s.news = null; delete s.notice;

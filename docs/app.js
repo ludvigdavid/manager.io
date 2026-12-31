@@ -50,7 +50,7 @@ import * as Sh from './stores.js';
 import * as Up from './upcoming.js';
 import * as Ch from './change.js';
 
-export const VERSION = '0.67.0';
+export const VERSION = '0.68.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -280,22 +280,24 @@ function archiveSheet() {
 }
 /* The month from the CEO: every email they got can be opened from here. */
 function sumSheet(x) {
-  const l = Mail.about(s, x), ask = l.slice(0, x.ask), know = l.slice(x.ask, x.ask + x.know), rest = l.slice(x.ask + x.know), now = x.m === s.month;
+  const l = Mail.about(s, x), ask = l.slice(0, x.ask), know = l.slice(x.ask, x.ask + x.know), rest = l.slice(x.ask + x.know), now = x.m === s.month, an = x.an && Mail.find(s, x.an);
   const line = y => `<button class="row" data-a="mail" data-id="${y.id}"><span class="t">${esc(y.s)}<small>${esc(Mail.open(s, y) && s.accepted ? 'You said yes' : `${/-store-/.test(y.id) || !y.f.as ? y.f.n : y.f.as}. ${y.b[0].split(/(?<=\.) /)[0]}`)}</small></span>${ic('go', 'go')}</button>`;
   open(`<div class="top"><button class="round" data-a="${x.a ? 'archive' : 'inbox'}" aria-label="Back to the ${x.a ? 'archive' : 'inbox'}">${ic('back')}</button><button class="round" data-a="shut" aria-label="Close">${ic('x')}</button></div>
     <h2 id="sheet-title" class="subj" tabindex="-1">${esc(x.s)}</h2>
     <div class="row from"><span class="tile">${ic(x.f.i)}</span><span class="t"><b class="fb">${mailFrom(x)}</b><small>${esc(x.f.as)}, to ${esc(s.owner || s.name)}</small></span><span class="when">${E.dated(x.m)}</span></div>
-    ${ask.length ? `<h3>Needs your answer</h3><section class="pan list">${ask.map(line).join('')}</section>` : ''}${know.length ? `<h3>Worth knowing</h3><section class="pan list">${know.map(line).join('')}</section>` : ''}${l.length ? '' : say(x.b[0])}
+    ${ask.length ? `<h3>Needs your answer</h3><section class="pan list">${ask.map(line).join('')}</section>` : ''}${know.length ? `<h3>Worth knowing</h3><section class="pan list">${know.map(line).join('')}</section>` : ''}${an ? `<h3>From your analyst</h3><section class="pan list">${(an.list.length ? an.list.map(y => y.t) : [an.s]).map(t => `<button class="row" data-a="mail" data-id="${an.id}"><span class="t">${esc(t)}</span>${ic('go', 'go')}</button>`).join('')}</section>` : ''}${l.length || an ? '' : say(x.b[0])}
     ${rest.length ? `<section class="pan list">${fold(`${rest.length > 1 ? `${rest.length} more emails` : 'One more email'}`, rest.map(line).join(''), 'Less important')}</section>` : ''}
     ${now ? `<section class="pan list">${row({ a: 'meeting', id: '1', t: 'Hold the meeting', sub: 'Everyone goes through their own area' })}</section>` : ''}
     ${x.a ? `<button class="sec" data-a="mailput" data-id="${x.id}">Move to the inbox</button>` : Mail.waits(s, x) ? '' : `<button class="sec" data-a="mailput" data-id="${x.id}" data-v="1">Archive</button>`}`);
 }
+/* One thing the analyst found: what and why, the figures a tap down, and the page that shows it. */
+const insight = (x, y, i) => `<section class="pan list ins"><div class="row"><span class="t"><b class="fb">${esc(y.t)}</b><p>${esc(y.b)}</p></span></div>${fold('The figures', y.rows.map(f => fig(f[0], f[1])).join(''))}${x.m === s.month ? `<button class="row" data-a="mailsee" data-id="${x.id}" data-v="${i}"><span class="t">${esc(y.l[0])}</span>${ic('go', 'go')}</button>` : ''}</section>`;
 function mailSheet(id) {
-  const x = Mail.read(s, id); if (!x) return inboxSheet(); if (x.k === 'sum') { save(); return sumSheet(x); } const from = x.c && s.mail.find(y => y.parts?.includes(x.id)); const live = Mail.open(s, x), o = live && E.offerInfo(s); save();
+  const x = Mail.read(s, id); if (!x) return inboxSheet(); if (x.k === 'sum') { save(); return sumSheet(x); } const from = x.c && s.mail.find(y => y.parts?.includes(x.id) || y.an === x.id); const live = Mail.open(s, x), o = live && E.offerInfo(s); save();
   open(`<div class="top"><button class="round" ${from ? `data-a="mail" data-id="${from.id}" aria-label="Back to the summary"` : `data-a="${x.a ? 'archive' : 'inbox'}" aria-label="Back to the ${x.a ? 'archive' : 'inbox'}"`}>${ic('back')}</button><button class="round" data-a="shut" aria-label="Close">${ic('x')}</button></div>
     <h2 id="sheet-title" class="subj" tabindex="-1">${esc(x.s)}</h2>
     <div class="row from"><span class="tile">${ic(x.f.i)}</span><span class="t"><b class="fb">${mailFrom(x)}</b><small>${x.f.as && x.f.as !== x.f.n ? `${esc(x.f.as)}, to` : 'To'} ${esc(s.owner || s.name)}</small></span><span class="when">${E.dated(x.m)}</span></div>
-    <section class="pan letter"><p>Hi${s.owner ? ` ${esc(s.owner)}` : ''},</p>${x.b.map(p => `<p>${esc(p)}</p>`).join('')}<p>Best regards<br>${mailFrom(x)}</p></section>
+    ${x.k === 'an' && x.list.length ? `<p class="mut" style="padding-inline:4px;margin:4px 0 14px">${esc(x.b[0])}</p>${x.list.map((y, i) => insight(x, y, i)).join('')}` : `<section class="pan letter"><p>Hi${s.owner ? ` ${esc(s.owner)}` : ''},</p>${x.b.map(p => `<p>${esc(p)}</p>`).join('')}<p>Best regards<br>${mailFrom(x)}</p></section>`}
     ${live ? `${offerAdvice() ? `<section class="pan" style="padding-block:4px">${offerAdvice()}</section>` : ''}<section class="pan list" style="--in:54px"><button class="row" role="checkbox" aria-checked="${s.accepted}" data-a="offer">${ck()}<span class="t">${o.yes}<small>Decided when you close ${E.monthName(s.month)}</small></span></button></section>` : x.k === 'offer' ? say(x.yes ? 'You said yes.' : 'You didn\u2019t take the offer.') : ''}
     ${x.l.length && x.m === s.month ? `<section class="pan list">${x.l.map((y, i) => `<button class="row" data-a="mailgo" data-id="${x.id}" data-v="${i}"><span class="t">${esc(y[0])}</span>${ic('go', 'go')}</button>`).join('')}</section>` : ''}
     ${x.a ? `<button class="sec" data-a="mailput" data-id="${x.id}">Move to the inbox</button>` : from || Mail.waits(s, x) ? '' : `<button class="sec" data-a="mailput" data-id="${x.id}" data-v="1">Archive</button>`}`);
@@ -1034,13 +1036,13 @@ const node = id => { const d = DEPTS[id]; return `<button class="node ${d.people
 const bossNode = id => { const x = E.role(s, id), now = E.has(s, id); return `<button class="node ${now ? '' : 'soon'}" data-a="boss" data-id="${id}"><span class="tile">${ic(x.icon)}</span><b>${x.name}</b>${now && P.get(s, id) ? `<small>${esc(P.get(s, id).name)}</small>` : ''}${now && s.plan.managers[id] ? '' : `<small>${bossState(id)}</small>`}<small>${fmt(x.wage)} kr a month</small></button>`; };
 function orgView() {
   const staff = Object.keys(DEPTS).filter(works), bossOf = k => (employed(DEPTS[k].boss) ? DEPTS[k].boss : null);
-  const cells = [...C.managers.filter(x => x.id !== 'ceo' && employed(x.id)).map(x => [bossNode(x.id), ...staff.filter(k => bossOf(k) === x.id).map(node)]), ...staff.filter(k => !bossOf(k)).map(k => [node(k)])];
-  const n = Object.values(DEPTS).reduce((a, d) => a + d.people(), 0) + count(s.managers), pay = Object.values(DEPTS).reduce((a, d) => a + costOf(d), 0) + E.managerCost(s);
+  const cells = [...C.managers.filter(x => x.id !== 'ceo' && employed(x.id)).map(x => [bossNode(x.id), ...staff.filter(k => bossOf(k) === x.id).map(node)]), ...staff.filter(k => !bossOf(k)).map(k => [node(k)]), ...(s.analyst || s.plan.analyst ? [[`<button class="node ${s.analyst ? '' : 'soon'}" data-a="analyst"><span class="tile">${ic(C.analyst.icon)}</span><b>${C.analyst.name}</b>${s.analyst ? `<small>${esc(s.analyst.name)}</small>` : ''}${s.analyst && s.plan.analyst ? '' : `<small>${analystWord()}</small>`}<small>${fmt(analystPay())} kr a month</small></button>`]] : [])];
+  const n = Object.values(DEPTS).reduce((a, d) => a + d.people(), 0) + count(s.managers) + (s.analyst ? 1 : 0), pay = Object.values(DEPTS).reduce((a, d) => a + costOf(d), 0) + E.managerCost(s) + E.analystCost(s);
   const lost = last() && Hire.alone(s);
   return `<div class="org"><button class="node own" data-a="owner"><span class="tile">${ic('person')}</span><b>${esc(s.owner || 'You')}</b><small>Owner of ${esc(s.name)}</small>${E.ownerCost(s) ? `<small>${fmt(E.ownerCost(s))} kr a month</small>` : ''}</button>
     ${employed('ceo') ? `<div class="team one"><div class="cell">${bossNode('ceo')}</div></div>` : ''}${cells.length ? `<div class="team${cells.length === 1 ? ' one' : ''}">${cells.map(c => `<div class="cell">${c.join('')}</div>`).join('')}</div>` : ''}</div>
     <p class="mut sm" style="text-align:center">${n ? `${people(n)} on the payroll, ${kr(pay)} a month.` : cells.length ? 'Nobody is employed yet.' : 'You have no employees, so you do everything yourself.'}</p>
-    <section class="pan list icons">${row({ a: 'gohire', icon: 'people', t: 'Hire people', sub: s.plan.place === 'home' ? 'Needs a small warehouse' : 'Managers and staff, in Plan' })}${lost ? row({ a: 'alone', icon: 'info', t: 'What nobody looked after', sub: `About ${kr(Math.round(lost.sum / 1000) * 1000)} a month got lost` }) : ''}</section>`;
+    <section class="pan list icons">${row({ a: 'gohire', icon: 'people', t: 'Hire people', sub: s.plan.place === 'home' ? 'Needs a small warehouse' : 'Managers, an analyst and staff, in Plan' })}${lost ? row({ a: 'alone', icon: 'info', t: 'What nobody looked after', sub: `About ${kr(Math.round(lost.sum / 1000) * 1000)} a month got lost` }) : ''}</section>`;
 }
 /* One manager: who they are, what they have done, and what they may decide. Hiring and letting go have their own sheets. */
 const low = id => inText(E.role(s, id).name), who = id => P.get(s, id), styleChip = t => `<span class="chip sty">${P.STYLES[P.kind(t)].name}</span>`;
@@ -1070,6 +1072,16 @@ function bossSheet(id) {
     ${here ? `<h3>Decisions</h3>${links(BOSS[id].links)}` : ''}${stays ? `<button class="sec bad" data-a="fire" data-id="${id}">Let ${esc(p?.name || 'them')} go</button>` : here && !next ? `<button class="sec" data-a="unfire" data-id="${id}">Keep ${esc(p?.name || 'them')} after all</button>` : ''}<button class="pri" data-a="shut">Done</button>`);
 }
 const applicants = id => `${P.candidates(s, id).map((c, i) => `${persona(id, c, E.wageOf(s, id, c))}<button class="row act" data-a="hire" data-id="${id}" data-v="${i}"><span class="t">Hire ${c.name}</span>${ic('go', 'go')}</button></section>`).join('')}${say('Nobody is right for every situation. A bold manager can win more, and lose more. How somebody works can also change with results, the economy and how they are treated.')}`;
+/* The analyst explains and never decides, so there is nobody to choose between and no free rein. */
+const analystPay = () => E.analystCost(s, s.analyst || {}), analystWord = () => s.analyst ? s.plan.analyst ? esc(s.analyst.name) : 'Leaves next month' : s.plan.analyst ? 'Starts next month' : '';
+function analystSheet() {
+  const x = s.analyst, on = !!s.plan.analyst, locked = s.plan.place === 'home', part = x ? x.h : P.hours(s), n = x ? P.notice(s, 'analyst') : 0, m = (s.mail || []).find(y => y.k === 'an'), was = m && s.mail.find(y => y.id === m.id);
+  open(`${title(C.analyst.name)}<section class="pan"><p>${C.analyst.note}.</p></section>
+    <section class="pan list">${x ? fig(esc(x.name), on ? 'Employed' : 'Leaves', on ? s.month - x.start < 1 ? 'Since this month' : `For ${s.month - x.start} ${s.month - x.start > 1 ? 'months' : 'month'}` : 'When the month closes') : on ? fig('Starts', 'Next month') : ''}${fig('Wage', `${kr(analystPay())} a month`, part < 1 ? `Works ${Math.round(part * 100)}% while the company is small` : '')}</section>
+    ${was ? `<section class="pan list icons">${row({ a: 'mail', id: was.id, icon: 'mail', t: 'The latest email', sub: esc(was.s) })}</section>` : ''}
+    ${locked ? `<section class="pan"><h2>Needs a small warehouse</h2><p class="mut" style="margin-top:4px">There is no place for staff at home.</p></section>${linkRows([LINK.place()])}` : on ? say(x ? s.month - x.start < 3 ? 'The first emails are short, until the books are familiar.' : 'You get an email when a month has closed.' : 'The first email comes a month after that.') : x ? '' : say('It doesn\u2019t earn you anything by itself. What you do with it can.')}
+    ${locked ? '' : x ? on ? `<button class="sec bad" data-a="analyston" data-id="0">Let ${esc(x.name)} go</button>${say(`The notice costs ${kr(E.analystCost(s) * n)}, ${n} ${n > 1 ? 'months\u2019 wages' : 'month\u2019s wage'}.`)}` : `<button class="sec" data-a="analyston" data-id="1">Keep ${esc(x.name)} after all</button>` : on ? '<button class="sec" data-a="analyston" data-id="0">Don\u2019t hire after all</button>' : '<button class="sec" data-a="analyston" data-id="1">Hire</button>'}<button class="pri" data-a="shut">Done</button>`);
+}
 /* Letting a manager go: what it costs, what there is to judge by, and who could take over. */
 function fireSheet(id) {
   const p = who(id), n = P.notice(s, id), pay = E.role(s, id).wage * n, b = s.bonus.last?.rows.find(x => x.id === id);
@@ -1091,7 +1103,7 @@ function deptSheet(id) {
 }
 /* ---------- Plan: every choice there is, by area. What isn't possible yet says what it needs ---------- */
 const NEEDS = { store: 'Needs a small warehouse', factory: 'Needs your own production' };
-const needs = k => (['workers', 'lines'].includes(k) ? s.plan.place !== 'factory' && 'factory' : ['reps', 'managers', 'service', 'terms'].includes(k) && s.plan.place === 'home' && 'store');
+const needs = k => (['workers', 'lines'].includes(k) ? s.plan.place !== 'factory' && 'factory' : ['reps', 'managers', 'analyst', 'service', 'terms'].includes(k) && s.plan.place === 'home' && 'store');
 function planView() {
   const p = s.plan, d = s.strategy, nxt = (a, b) => (a === b ? fmt(a) : `${a} \u2192 ${b}`), own = p.place === 'factory', c = k => S.choice(s, k), boss = E.role(s, 'production').name.toLowerCase();
   const r = (id, icon, t, sub, v, a = 'edit') => { const n = needs(id); return row({ a: n ? 'edit' : a, id: n ? (n === 'factory' ? 'source' : 'place') : id, icon, t, sub: n ? NEEDS[n] : sub, v: n ? undefined : v, c: n ? 'off' : '' }); };
@@ -1125,7 +1137,7 @@ function planView() {
       last() && row({ a: 'detail', id: 'ads', icon: 'bars', t: 'Results from the ads', sub: 'Clicks, orders and sales per krona' }),
       row({ ...LINK.research(), sub: watchSub() })])}
     ${g('Other countries', [...lands().map(x => row(landRow(x.id))), p.enter && row(landRow(p.enter)), lands().length + (p.enter ? 1 : 0) < C.markets.length && row({ a: 'markets', id: '', icon: 'globe', t: 'Sell in a new country', sub: lands().length ? 'Own customers and rivals' : 'Four countries to choose from' })])}
-    ${g('Managers', C.managers.map(x => manager(x.id)))}
+    ${g('Managers and analyst', [...C.managers.map(x => manager(x.id)), r('analyst', C.analyst.icon, C.analyst.name, analystWord() || `${kr(analystPay())} a month`, s.analyst || p.analyst ? kr(analystPay()) : 'Hire', 'analyst')])}
     ${g('Salaries', [
       row({ a: 'edit', id: 'raise', icon: 'people', t: 'Pay review', sub: january() ? `${pctf(Pay.raise(s))} more from February` : 'Every January', v: raiseWord() }),
       row({ a: 'edit', id: 'bonus', icon: 'target', t: 'Bonus', sub: d.bonus ? d.bonusAll ? 'For everyone' : 'For managers' : 'By results', v: bonusWord() }),
@@ -1943,11 +1955,12 @@ const A = {
   line: k => { if (k === 'equipment' && s.lineAssets.length) return assetsSheet(); const txt = R.textOf(k); if (!s.history.length) return open(`${title(R.nameOf(k))}${say(txt)}`); const d = ui.report === 'pl' && ['gross', 'contribution', 'ebitda', 'ebit', 'pretax', 'net'].includes(k) ? reportData() : null, m = d?.h.pl.revenue ? ` The margin was ${pctf(share(d.h.pl[k], d.h.pl.revenue))} of sales (${d.when}).` : ''; trend(R.nameOf(k), h => R.valueOf(R.withYear(h, s.history), k), txt + m, ui.report === 'bs' || k === 'open' || k === 'close' ? 'line' : 'bar'); },
   at: d => { ui.at = Math.max(0, Math.min(s.history.length - 1, (ui.at ?? s.history.length - 1) + +d)); draw(); },
   boss: id => bossSheet(id), fire: id => fireSheet(id), auto: () => autoSheet(),
+  analyst: () => analystSheet(), analyston: v => { s.plan.analyst = v === '1'; changed(); analystSheet(); },
   hire: (id, i) => { s.people.picks[id] = P.candidates(s, id)[+i]; s.plan.managers[id] = true; changed(); bossSheet(id); },
   unhire: id => { delete s.people.picks[id]; s.plan.managers[id] = E.has(s, id); changed(); bossSheet(id); },
   fireyes: id => { delete s.people.picks[id]; s.plan.managers[id] = false; changed(); bossSheet(id); }, unfire: id => { s.plan.managers[id] = true; changed(); bossSheet(id); },
   rein: id => { const r = s.people.rein; if (r[id] === undefined) { const [lo, hi, st] = LIMITS[id]; r[id] = id === 'marketing' ? Math.min(hi, Math.max(lo, Math.round(adsCost() * 1.5 / st) * st)) : id === 'production' ? 1500000 : id === 'ceo' ? 1000000 : 300000; } else delete r[id]; save(); const y = dlg.scrollTop; bossSheet(id); dlg.scrollTop = y; draw(); },
-  autoback: i => { Ord.back(s, +i); changed(); autoSheet(); draw(); }, gohire: () => { tab = 'plan'; draw(true); [...document.querySelectorAll('main h3')].find(e => e.textContent === 'Managers')?.scrollIntoView({ block: 'start' }); },
+  autoback: i => { Ord.back(s, +i); changed(); autoSheet(); draw(); }, gohire: () => { tab = 'plan'; draw(true); [...document.querySelectorAll('main h3')].find(e => e.textContent === 'Managers and analyst')?.scrollIntoView({ block: 'start' }); },
   target: id => targetSheet(id), dept: id => deptSheet(id), owner: () => ownerSheet(),
   gobudget: () => { ui.budget = 'set'; ui.report = 'budget'; tab = 'money'; draw(true); shut(); toTop(); },
   want: k => budgetEdit(k, true), line2: k => budgetEdit(k), level: id => levelSheet(id),
@@ -1967,7 +1980,7 @@ const A = {
   markets: () => marketsSheet(), country: id => countrySheet(id), farmarket: id => { ui.land = id; ui.page = 'market'; tab = 'strategy'; shut(); draw(true); toTop(); },
   study: (kind, id) => { Rs.toggle(s, kind, id); stay(() => (kind === 'tear' ? A.rival(id) : edit('research'))); },
   trybuy: (p, n) => { s.plan.price = +p; if (n !== '') { s.plan.follow = false; s.plan.make = +n; } changed(); }, tool: k => { if (!dlg.open) { delete ui.tp; delete ui.pairs; } toolSheet(k); }, account: () => accountSheet(), worth: () => worthSheet(), inbox: () => { delete ui.mail; inboxSheet(); }, mailread: () => { Mail.readAll(s); save(); inboxSheet(); mailSeen(); }, mailaway: () => { ui.mail = { m: s.month, ids: Mail.tidy(s) }; save(); inboxSheet(); mailSeen(); }, mailback: () => { if (ui.mail) Mail.put(s, ui.mail.ids); delete ui.mail; save(); inboxSheet(); mailSeen(); }, archive: () => { delete ui.mail; archiveSheet(); },
-  mailput: (id, away) => { Mail.put(s, [id], !!away); if (away) ui.mail = { m: s.month, ids: [id] }; else delete ui.mail; save(); inboxSheet(); mailSeen(); }, mail: id => { mailSheet(id); mailSeen(); }, mailgo: (id, i) => { const y = Mail.find(s, id)?.l[+i]; if (!y) return; shut(); A[y[1]](y[2], y[3]); },
+  mailput: (id, away) => { Mail.put(s, [id], !!away); if (away) ui.mail = { m: s.month, ids: [id] }; else delete ui.mail; save(); inboxSheet(); mailSeen(); }, mail: id => { mailSheet(id); mailSeen(); }, mailsee: (id, i) => { const y = Mail.find(s, id)?.list[+i]?.l; if (!y) return; shut(); A[y[1]](y[2]); }, mailgo: (id, i) => { const y = Mail.find(s, id)?.l[+i]; if (!y) return; shut(); A[y[1]](y[2], y[3]); },
   demand: i => { ui.dm = i === '' ? Dm.reports(s).length - 1 : +i; ui.dmq = ui.dmp = null; demandSheet(); }, dmkind: k => { ui.dmkind = k; again(demandSheet); }, dmprice: p => { ui.dmp = +p; again(demandSheet); },
   dmorder: () => { Dm.order(s, ui.dmkind); ui.dm = Dm.reports(s).length - 1; ui.dmq = ui.dmp = null; changed(); draw(); demandSheet(); },
   companies: () => companiesSheet(), deal: id => dealSheet(id), buyco: id => { s.plan.buy = s.plan.buy === id ? null : id; stay(() => dealSheet(id)); },
@@ -2025,7 +2038,7 @@ const A = {
     slot('w-facts', wizFacts()); if ($('w-facts')) roll($('w-facts'));
   },
   setvision: (_, v, el) => { s.vision = v; save(); [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el)); slot('v-aims', aimRows()); },
-  meeting: n => meetingSheet(n), toreports: () => { ui.at = null; if (ui.report === 'budget') ui.report = 'pl'; tab = 'money'; draw(true); toTop(); },
+  meeting: n => meetingSheet(n), toreports: k => { ui.at = null; if (['pl', 'bs', 'cf'].includes(k)) ui.report = k; else if (ui.report === 'budget') ui.report = 'pl'; tab = 'money'; draw(true); toTop(); },
   annual: ref => abroad(landOf(String(ref).split('.')[0]), () => annualSheet(ref)), anline: (k, v, el) => { const old = dlg.querySelector('.anx'), same = old?.previousElementSibling === el; old?.remove(); if (!same) el.insertAdjacentHTML('afterend', `<p class="anx mut sm" role="status">${An.textOf(k)}</p>`); },
   myvision: () => visionSheet(), where: () => abroad(shownLand(), whereSheet), reasons: id => abroad(landOf(id), () => reasonSheet(id)), learn: id => learnSheet(id), watch: () => watchSheet(), rival: id => abroad(landOf(id), () => rivalSheet(id)), risk: () => riskSheet(), figures: at => figuresSheet(at), dupont: at => dupontSheet(at), numbers: () => numbersSheet(), finding: (id, n) => findingSheet(id, n), estimate: () => estimateSheet(), back: () => result(), position: () => positionSheet(), pressure: () => abroad(shownLand(), pressureSheet),
   gomarket: () => { ui.page = 'market'; tab = 'strategy'; draw(true); toTop(); },

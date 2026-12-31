@@ -1,3 +1,17 @@
+import * as Post from '../docs/mail.js';
+test('the analyst explains the month from the books, costs a wage and repeats nothing', () => {
+  let s = newGame({ seed: 134, level: 'hard', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 3e6; s.b.capital += 3e6; const letters = [], told = {}; let without = null;
+  for (let i = 0; i < 30; i++) {
+    s.plan.analyst = i >= 2; s.plan.managers = i > 12 ? { ceo: true, production: true } : {}; s.plan.ads = { social: 25000 + (i > 9 ? 30000 : 0), creators: 40000 }; if (i === 8) s.plan.price += 100; s.plan.workers = Math.max(2, Math.min(s.lines * 4, Math.ceil(En.expected(s) * 1.1 / En.output(s)))); En.cleanPlan(s); s.plan.make = i ? Math.max(0, Math.round(En.expected(s) * 1.1 - s.units)) : 300;
+    if (i === 20) { const z = structuredClone(s), y = structuredClone(s); delete z.analyst; z.plan.analyst = false; const a = step(y), b = step(z); assert(b.b.cash - a.b.cash >= En.analystCost(s) * 0.99, 'the wage is paid'); assert.equal(a.history.at(-1).want, b.history.at(-1).want, 'and changes nothing else'); }
+    s = step(s); Post.collect(s, () => []); const m = s.mail.find(x => x.k === 'an' && x.m === s.month); if (i < 3) { assert(!m); continue; } assert(m, String(i)); letters.push(m); assert(!/NaN|undefined|Infinity|null|should|recommend/.test(JSON.stringify(m)), JSON.stringify(m));
+    assert(m.list.length <= Math.min(4, s.month - s.analyst.start)); for (const x of m.list) { assert(x.rows.length && x.l.length === 3); if (told[x.t]) assert(s.month - told[x.t] > 1, x.t); told[x.t] = s.month; }
+    const parts = m.list.find(x => /^Profit (rose|fell)/.test(x.t)); if (parts) { const v = parts.rows.map(x => +x[1].replace('\u2212', '-').replace(/[^\d-]/g, '')), end = v.pop(); assert(Math.abs(v.reduce((a, x) => a + x, 0) - end) <= v.length + 1, 'the parts add up'); }
+    if (En.has(s, 'ceo')) { const sum = Post.list(s).find(x => x.k === 'sum' && x.m === s.month); assert.equal(sum.an, m.id); assert.equal(m.c, 1); assert(!sum.parts.includes(m.id)); }
+  }
+  assert(letters.reduce((a, m) => a + m.list.length, 0) > letters.length); assert(!s.over);
+  s.plan.analyst = false; const paid = step(s); assert(!paid.analyst && paid.history.at(-1).notes.some(n => /analyst/.test(n))); const old = structuredClone(s); delete old.analyst; delete old.plan.analyst; assert(!step(old).analyst);
+});
 import * as Cap from '../docs/capital.js';
 import * as Ads from '../docs/ads.js';
 import * as Stock from '../docs/stock.js';

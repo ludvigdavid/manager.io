@@ -91,7 +91,7 @@ export function newBudget(s, start = s.month) {
   const year = E.yearOf(s.month), old = s.budgets[year], from = old ? old.from : start, plan = {};
   const past = from % 12 === 0 && s.history.length >= from && from >= 12 ? add(s.history.slice(from - 12, from).map(h => actual(h.pl))) : null;
   const now = Object.fromEntries(fixedCosts(s)), get = (...k) => k.reduce((a, x) => a + (now[x] || 0), 0), price = E.shelfPrice(s);
-  const today = { staff: get('Production staff'), lines: get('Production lines, rent'), wear: get('Wear on equipment'), ads: get('Marketing'), team: get('Sales team', 'Customer service'), office: get('Office and bookkeeping', 'Managers', 'Premises'), other: 0, interest: get('Interest'), material: E.materialCost(s) / price * 100, delivery: choice(s, 'delivery').cost / price * 100 };
+  const today = { staff: get('Production staff'), lines: get('Production lines, rent'), wear: get('Wear on equipment'), ads: get('Marketing'), team: get('Sales team', 'Customer service'), office: get('Office and bookkeeping', 'Managers', 'Analyst', 'Premises'), other: 0, interest: get('Interest'), material: E.materialCost(s) / price * 100, delivery: choice(s, 'delivery').cost / price * 100 };
   const e = year === 1 && s.estimate; // the calculation the company was started with
   if (e) {
     const rev = e.online * s.plan.price + e.shops * r(s.plan.price * C.wholesaleShare), pct = v => r(v / rev * 10000) / 100;

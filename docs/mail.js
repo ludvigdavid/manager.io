@@ -6,6 +6,7 @@ import * as P from './people.js';
 import * as Voice from './voices.js';
 import * as I from './insights.js';
 import * as Coach from './coach.js';
+import * as An from './analyst.js';
 
 const KEEP = 40, KEPT = 80, SAID = 3, kr = n => E.fmt(n) + '\u00a0kr';
 const FROM = {
@@ -33,6 +34,7 @@ function written(s, extra) {
     const team = C.managers.filter(x => E.has(s, x.id)); if (team.length) { const who = team.find(x => x.id === 'ceo') || team[0]; add('meet', boss(s, who.id), `Shall we go through ${name(h.m)}?`, team.length > 1 && who.id !== 'ceo' ? 'We can meet when it suits you. Everyone has something to say about their own area.' : 'I can meet when it suits you.', [['Hold the meeting', 'meeting', '1']]); }
     for (const v of Voice.news(s).filter(v => !['meeting'].includes(v.link[0])).slice(0, SAID).reverse()) add(`v-${v.id}`, v.who === 'advisor' ? FROM.advisor : boss(s, v.who), v.title, v.text, [['Look at it', v.link[0], v.link[1]]], { v: v.id, lv: v.level, ...(v.link[0] === 'proposal' ? { ask: 1 } : {}) });
   }
+  { const x = h && An.letter(s); if (x) add('an', { n: s.analyst.name, as: C.analyst.name, i: C.analyst.icon }, x.title, x.text, [], { k: 'an', list: x.list }); }
   for (const x of extra) add(x.id, x.from || (x.f ? FROM[x.f] || boss(s, x.f) : FROM.trade), x.s, x.b, x.l, x.ask ? { ask: 1 } : {});
   const n = s.news; if (n && !n.bank && !/owes more/.test(n.title)) add('news', n.loss ? FROM.estate : n.eco ? FROM.business : FROM.trade, n.title, n.text);
   const o = E.offerInfo(s); if (o) add('offer', FROM[s.offer.id], o.title, o.body, [], { k: 'offer', ask: 1 });
@@ -42,17 +44,17 @@ function written(s, extra) {
 }
 /** One mail from the CEO about all the others: first what needs an answer, then what matters most, and the rest a tap away. l: the most important first. A last warning from the bank still comes on its own. */
 function summed(s, l) {
-  const own = l.filter(x => /-bank$/.test(x.id)), rest = l.filter(x => !own.includes(x) && !/-meet$/.test(x.id)), ask = rest.filter(x => x.ask), know = rest.filter(x => !x.ask && !/-learn$/.test(x.id)).slice(0, SAID), n = ask.length, m = E.monthName(s.month);
-  for (const x of rest) x.c = 1;
-  const sum = { id: `${s.month}-sum`, m: s.month, f: boss(s, 'ceo'), k: 'sum', s: n ? `${n > 1 ? `${n} things need` : 'One thing needs'} your answer` : `${m} in short`, b: [[...ask, ...know][0]?.s || 'Nothing has come in that you need to know about.'], l: [['Hold the meeting', 'meeting', '1']], parts: rest.map(x => x.id), ask: n, know: know.length };
-  sum.parts = [...ask, ...know, ...rest.filter(x => !ask.includes(x) && !know.includes(x))].map(x => x.id); return [...own, sum, ...rest];
+  const own = l.filter(x => /-bank$/.test(x.id)), an = l.find(x => x.k === 'an'), rest = l.filter(x => !own.includes(x) && x !== an && !/-meet$/.test(x.id)), ask = rest.filter(x => x.ask), know = rest.filter(x => !x.ask && !/-learn$/.test(x.id)).slice(0, SAID), n = ask.length, m = E.monthName(s.month);
+  for (const x of rest) x.c = 1; if (an) an.c = 1;
+  const sum = { id: `${s.month}-sum`, m: s.month, f: boss(s, 'ceo'), k: 'sum', s: n ? `${n > 1 ? `${n} things need` : 'One thing needs'} your answer` : `${m} in short`, b: [[...ask, ...know][0]?.s || an?.s || 'Nothing has come in that you need to know about.'], l: [['Hold the meeting', 'meeting', '1']], ask: n, know: know.length, ...(an ? { an: an.id } : {}) };
+  sum.parts = [...ask, ...know, ...rest.filter(x => !ask.includes(x) && !know.includes(x))].map(x => x.id); return [...own, sum, ...rest, ...(an ? [an] : [])];
 }
 /** Once a month. Returns whether anything came. What came earlier counts as read by then, and stays where it is. */
 export function collect(s, extra = () => []) {
   s.mail = (s.mail || []).filter(x => x.f.n !== 'Your bookkeeper'); // wrote until 0.65
   if (s.mailed === s.month || s.over) return false; for (const x of s.mail) x.r = 1; let l = written(s, extra().filter(Boolean)).reverse(); if (E.has(s, 'ceo') && s.history.length) l = summed(s, l);
   // The oldest move on to the archive by themselves, and out of there when it is full
-  let a = 0, n = 0; s.mail = [...l, ...(s.mail || [])].filter(x => { if (x.c) return true; if (!x.a && ++n > KEEP) x.a = 1; return !x.a || ++a <= KEPT; }); const kept = new Set(s.mail.flatMap(x => x.parts || [])); s.mail = s.mail.filter(x => !x.c || kept.has(x.id)); s.mailed = s.month; return true;
+  let a = 0, n = 0; s.mail = [...l, ...(s.mail || [])].filter(x => { if (x.c) return true; if (!x.a && ++n > KEEP) x.a = 1; return !x.a || ++a <= KEPT; }); const kept = new Set(s.mail.flatMap(x => [...(x.parts || []), x.an])); s.mail = s.mail.filter(x => !x.c || kept.has(x.id)); s.mailed = s.month; return true;
 }
 /** Opening a mail from a manager counts as having heard them, also in their area on Home. */
 export function read(s, id) { const x = find(s, id); if (!x) return; x.r = 1; if (x.v) s.heard[x.v] = { level: x.lv, m: s.month }; return x; }
