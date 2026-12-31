@@ -630,3 +630,16 @@ test('the price for a required margin or contribution covers all costs and leave
   for (const m of [0, 5, 20, 40]) { const p = Setup.priceFor(y, 'margin', m), z = Setup.at(y, p); assert(z.profit / z.revenue * 100 >= m - 0.05 && Setup.at(y, p - 2).profit / Setup.at(y, p - 2).revenue * 100 < m, 'margin ' + m); }
   const p = Setup.priceFor(y, 'unit', 400); assert(Math.abs(Setup.at(y, p).left - 400) <= 2);
 });
+
+import * as Th from '../docs/theory.js';
+test('every theory can be written about every kind of company, from the first day to a poor one, without holes in the text', () => {
+  assert.equal(new Set(Th.THEORIES.map(x => x.id)).size, Th.THEORIES.length); for (const x of Th.THEORIES) { assert(Th.GROUPS.some(g => g[0] === x.of), x.id); assert(x.idea.length && x.use && x.but, x.id); }
+  const app = readFileSync(new URL('../docs/app.js', import.meta.url), 'utf8'), go = app.slice(app.indexOf('const GO = {'), app.indexOf('const theoryView')), link = app.slice(app.indexOf('const LINK = {'), app.indexOf('const links = '));
+  for (const x of Th.THEORIES) { for (const k of x.go || []) assert(new RegExp(`\\b${k}: \\[`).test(go), x.id + ' ' + k); for (const k of x.links || []) assert(new RegExp(`\\b${k}(:| =) \\(\\)`).test(link), x.id + ' ' + k); }
+  const whole = (s, t) => { const before = JSON.stringify(s); for (const x of Th.THEORIES) { const o = JSON.stringify(Th.here(s, x.id), (k, v) => typeof v === 'function' ? [5, 80, 900].map(n => v(n)) : v); assert(o.length > 40, t + x.id); assert(!/undefined|NaN|null|Infinity|\[object/.test(o), `${t} ${x.id} ${o}`); } assert.equal(JSON.stringify(s), before); };
+  for (const place of ['home', 'factory']) for (const position of ['low', 'value', 'premium']) for (const m of [0, 1, 12, 36]) { const s = Fu.further({ level: 'hard', name: 'T', setup: { place, position, vision: 'steady' } }, m, 3 + m); whole(s, `${place} ${position} ${m}`); s.b.cash = -50000; s.b.retained -= 2e6; whole(s, 'poor'); }
+});
+test('the theories agree with the reports', () => {
+  const s = Fu.further({ level: 'normal', setup: { place: 'factory', position: 'premium', vision: 'steady' } }, 24, 3), b = Th.here(s, 'chain').find(x => x.bars).bars; assert(Math.abs(b.reduce((a, x) => a + x[1], 0) - 100) < 0.01);
+  const w = Th.swot(Th.facts(s)); for (const k of 'swot') assert(w[k].length <= 4); assert(w.w.length && w.o.length && w.t.length); assert.equal(Th.forces(Th.facts(s)).length, 5);
+});

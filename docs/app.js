@@ -32,10 +32,11 @@ import * as Eco from './economics.js';
 import { TERMS } from './terms.js';
 import * as U from './update.js';
 import * as W from './watch.js';
+import * as T from './theory.js';
 import * as Further from './further.js';
 import * as Keep from './keep.js';
 
-export const VERSION = '0.45.0';
+export const VERSION = '0.46.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -47,7 +48,7 @@ const share = (a, b) => (b ? a / b * 100 : 0);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const set = { theme: 'auto', ...store.get('manager-settings') };
 let s, tab = 'home', busy = false, sheet = null;
-const ui = { hero: 'cash', report: 'bs', span: 'month', at: null, budget: 'follow', undo: null, page: 'aims', rank: 'share', areas: new Set() };
+const ui = { hero: 'cash', report: 'bs', span: 'month', at: null, budget: 'follow', undo: null, page: 'aims', rank: 'share', areas: new Set(), theory: new Set() };
 // stored: how the company was found when the page opened. online: the one in the preview's database, when it isn't the one shown
 let stored = 'none', online = null, looking = false;
 const save = () => { if (!s.begun) return; if (Keep.save(s) || Keep.lost()) Keep.send(s); };
@@ -381,7 +382,7 @@ const V = {
   },
   plan() { return planView(); },
   money() { return ui.report === 'budget' ? budgetView() : reportView(); },
-  strategy() { return `<h1>Strategy</h1>${seg('org', [['aims', 'Targets'], ['market', 'Market'], ['org', 'Organisation']], ui.page, 'View')}${ui.page === 'org' ? orgView() : ui.page === 'market' ? marketView() : aimsView()}`; },
+  strategy() { return `<h1>Strategy</h1><div class="segs">${seg('org', [['aims', 'Targets'], ['market', 'Market'], ['org', 'Organisation'], ['theory', 'Theory']], ui.page, 'View')}</div>${ui.page === 'theory' ? theoryView() : ui.page === 'org' ? orgView() : ui.page === 'market' ? marketView() : aimsView()}`; },
 };
 function period(point) {
   const n = s.history.length, at = ui.at ?? n - 1, m = s.history[at].m, year = ui.span === 'year';
@@ -887,7 +888,7 @@ function draw(enter) {
   $('tabs').querySelectorAll('button').forEach((b, i) => { const on = b.dataset.id === tab; if (on) { b.setAttribute('aria-current', 'page'); $('tabs').style.setProperty('--i', i); } else b.removeAttribute('aria-current'); });
   $('close').hidden = tab !== 'home';
   if (!busy) $('close').firstChild.textContent = s.over ? 'See how it ended' : `Close ${E.monthName(s.month)}`;
-  if (tab === 'home') { drawHero(); paintAreas(); paintAds(); } else if (tab === 'strategy') drawShare();
+  if (tab === 'home') { drawHero(); paintAreas(); paintAds(); } else if (tab === 'strategy') { drawShare(); openTheories(); }
 }
 
 /* ---------- Market and competitors ---------- */
@@ -976,6 +977,38 @@ function positionSheet() {
 }
 const drawShare = () => abroad(landNow(), () => drawShares());
 const drawShares = () => { const el = $('ms-c'), h = M.shares(s); if (!el || h.length < 2) return; const text = $('ms-t').textContent; chart(el, { type: 'line', data: h.map(x => ({ x: mlabel(x.m), y: x.y })), label: 'Your share of sales', axis: v => v.toFixed(1) + '%', onPick: i => { slot('ms-t', i === null ? text : `${pctf(h[i].y)} in ${E.monthName(h[i].m)}, ${nth(h[i].rank)} in sales`); } }); };
+/* Business theory about the player's own company. The words and figures are in theory.js, and this turns its blocks into rows, boxes and charts. */
+const GO = {
+  risk: ['shield', 'Risk'], pressure: ['gauge', 'What the competitors do to your orders'], watch: ['copy', 'Competitors and your profit'], position: ['star', 'Position in the market'], markets: ['globe', 'Other countries'], figures: ['bars', 'Key figures'], numbers: ['bars', 'Your numbers'],
+  even: ['tag', 'Break-even and price'], economy: ['gauge', 'The economy'], dupont: ['coins', 'DuPont formula, step by step'], supply: ['bars', 'Supply and demand', 'detail'], pricing: ['gauge', 'Costs and price', 'detail'], cash: ['coins', 'Cash', 'detail'], tips: ['horn', 'Your channels compared', 'detail', 'adtips'], ltv: ['people', 'Your customers', 'detail', 'customers'],
+};
+const theoryView = () => `<p class="mut thint">${T.THEORIES.length} ideas from business school, written about ${esc(s.name)} as it is now.</p>${T.GROUPS.map(([id, t]) => `<h3>${t}</h3><section class="pan list ths">${T.THEORIES.filter(x => x.of === id).map(x => `<details class="fd th" data-th="${x.id}"${ui.theory.has(x.id) ? ' open' : ''}><summary class="row"><span class="t">${esc(x.name)}<small>${esc(x.ask)}</small></span>${ic('go', 'go')}</summary><div class="thb"></div></details>`).join('')}</section>`).join('')}`;
+const openTheories = () => document.querySelectorAll('.th[open]').forEach(paintTheory);
+const dots = d => { // who stands where: one dot for each company, with its name beside it
+  const W = 320, H = 230, xs = d.list.map(p => p.x), ys = d.list.map(p => p.y), x0 = Math.min(...xs) - 8, x1 = Math.max(...xs) + 8, pad = Math.max(60, (Math.max(...ys) - Math.min(...ys)) * 0.15), y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad, X = v => 14 + (v - x0) / (x1 - x0) * (W - 28), Y = v => 14 + (1 - (v - y0) / (y1 - y0)) * (H - 44);
+  const l = d.list.map(p => ({ ...p, px: X(p.x), py: Y(p.y) })).sort((a, b) => a.py - b.py); l.forEach((p, i) => { p.end = l.some(q => q !== p && Math.abs(q.py - p.py) < 14 && q.px >= p.px && q.px - p.px < 60) || p.px > W * 0.6 && !l.some(q => q !== p && Math.abs(q.py - p.py) < 14 && p.px - q.px < 60 && p.px >= q.px && p.px < W * 0.7); p.ty = p.py + 4; for (const q of l.slice(0, i)) if (p.end === q.end && Math.abs(q.px - p.px) < 130 && p.ty < q.ty + 15) p.ty = q.ty + 15; });
+  return `<svg class="dots" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.list.map(p => `${p.name}: ${d.y.toLowerCase()} ${fmt(p.y)}, ${d.x.toLowerCase()} ${p.x}`).join('. '))}"><path d="M8 8V${H - 24}H${W - 8}" fill="none" stroke="var(--line)"/>${l.map(p => `<circle cx="${p.px}" cy="${p.py}" r="${p.you ? 7 : 5}" fill="var(--${p.you ? 'accent' : 'mute'})"/><text x="${p.px + (p.end ? -11 : 11)}" y="${p.ty}" ${p.end ? 'text-anchor="end"' : ''} class="${p.you ? 'you' : ''}">${esc(p.name)}</text>`).join('')}<text x="14" y="16" class="ax">${d.y} \u2191</text><text x="${W - 8}" y="${H - 8}" text-anchor="end" class="ax">${d.x} \u2192</text></svg>`;
+};
+const FORCE = ['Weak', 'Medium', 'Strong'];
+function block(b) {
+  if (typeof b === 'string') return `<p>${esc(b)}</p>`;
+  if (b.h) return `<h4>${esc(b.h)}</h4>`;
+  if (b.rows) return `<div class="thr">${b.rows.map(([t, v, sub, c]) => `<div class="row ${c || ''}"><span class="t">${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${v ? `<span class="a">${esc(v)}</span>` : ''}</div>`).join('')}</div>`;
+  if (b.four) return `<div class="four">${b.four.cells.map(([t, l]) => `<div><b>${esc(t)}</b><ul>${l.filter(Boolean).map(y => `<li>${esc(y)}</li>`).join('') || '<li>Nothing yet</li>'}</ul></div>`).join('')}</div>`;
+  if (b.force) return `<div class="thr">${b.force.map(([t, n, why]) => `<div class="row"><span class="t">${esc(t)}<small>${esc(why)}</small></span><span class="pow l${n}"><i></i><i></i><i></i><small>${FORCE[n]}</small></span></div>`).join('')}</div>`;
+  if (b.bars) { const top = Math.max(...b.bars.map(y => Math.abs(y[1]))); return `<div class="thbars">${b.bars.map(([t, v, text], i) => `<div class="${i === b.bars.length - 1 ? 'end' : ''}${v < 0 ? ' neg' : ''}"><span>${esc(t)}</span><b>${esc(text)}</b><i style="width:${Math.max(1, Math.abs(v) / top * 100)}%"></i></div>`).join('')}</div>`; }
+  if (b.table) return `<div class="inv avg"><table><thead><tr>${b.table.head.map(y => `<th scope="col">${esc(y)}</th>`).join('')}</tr></thead><tbody>${b.table.rows.map(l => `<tr>${l.map((y, i) => i ? `<td>${esc(y)}</td>` : `<th scope="row">${esc(y)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  if (b.dots) return dots(b.dots);
+  if (b.lines) return '<p class="mut sm" data-read></p><div class="chart" data-lines></div>';
+  return '';
+}
+function paintTheory(el) {
+  const t = T.find(el.dataset.th), box = el.querySelector('.thb'), l = T.here(s, t.id), to = [...(t.links || []).filter(exists).map(k => LINK[k]()), ...(t.go || []).filter(k => GO[k]).map(k => { const [icon, name, a, id] = GO[k]; return { a: a || k, id: a ? id || k : '', icon, t: name }; })].filter(Boolean);
+  box.innerHTML = `${t.idea.map(p => `<p>${esc(p)}</p>`).join('')}<h4 class="now">${esc(s.name)} now</h4>${l.map(block).join('')}<h4>How to use it</h4><p>${esc(t.use)}</p><h4>Where it falls short</h4><p>${esc(t.but)}</p>${to.length ? `<div class="list icons thl">${to.map(x => row(x)).join('')}</div>` : ''}`;
+  const c = l.find(b => b.lines)?.lines, c1 = box.querySelector('[data-lines]'); if (!c || !c1) return;
+  const at = c.list[0][1](Math.max(c.at, c.from)), text = box.querySelector('[data-read]');
+  curves(c1, { from: c.from, to: c.to, at: c.at, top: at * 2, label: c.read(Math.round(c.at)), list: c.list.map(([name, of, col, dash]) => ({ name, of, c: col, dash })), onPick: v => { text.textContent = c.read(Math.round(v ?? c.at)); } });
+}
 /* What the competitors' moves do to your profit. The marketing manager's view when there is one, and the sums to do yourself either way. */
 const manual = () => { const u = W.left(s), l = s.history.slice(-3); return u === null || !l.length ? null : { unit: u, sold: l.reduce((a, h) => a + h.sold, 0) / l.length, want: l.reduce((a, h) => a + h.want, 0) / l.length, profit: l.reduce((a, h) => a + h.pl.pretax, 0) / l.length, months: l.length }; };
 const hundred = n => fmt(Math.abs(n) >= 100 ? Math.round(n / 10) * 10 : Math.round(n)), thousand = n => kr(Math.round(n / 1000) * 1000);
@@ -1575,7 +1608,7 @@ document.addEventListener('input', e => {
   if (w && e.target.id === 'newowner') w.owner = e.target.value;
   if (e.target.id === 'name') { s.name = e.target.value.trim() || C.defaultName; save(); }
 });
-document.addEventListener('toggle', e => { if (e.target.matches?.('.more')) ui.more = e.target.open; }, true);
+document.addEventListener('toggle', e => { const id = e.target.dataset?.th; if (id) { if (e.target.open) { ui.theory.add(id); paintTheory(e.target); } else { ui.theory.delete(id); if (e.target.getBoundingClientRect().top < 0) e.target.scrollIntoView({ block: 'start' }); } } if (e.target.matches?.('.more')) ui.more = e.target.open; }, true);
 let rw = innerWidth; addEventListener('resize', () => { if (innerWidth !== rw) { rw = innerWidth; if (!dlg.open) draw(); } });
 
 /* ---------- Boot ---------- */
