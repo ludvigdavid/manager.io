@@ -8,6 +8,10 @@ export const own = s => s?.pay?.own ?? 1, trade = s => s?.pay?.trade ?? 1, price
 /** A monthly wage with the raises so far, in whole hundreds. */
 export const wage = (s, base) => own(s) === 1 ? base : ten(base * own(s));
 export const worker = s => wage(s, C.worker.wage), rep = s => wage(s, C.rep.wage);
+/** How much more a person gets done than when the company started: the methods get better every year. */
+export const skill = s => s?.pay?.skill ?? 1;
+/** What a wage here is made of: the salary before tax, and the employer's fees, pension and holiday on top. today: the salary in the money of the year the company started. */
+export const made = (s, cost) => { const salary = ten(cost / C.worker.fees); return { salary, fees: cost - salary, today: ten(salary / prices(s)) }; };
 /** What somebody on contract costs, from the wage of an employee. */
 export const temp = one => ten(one * C.hire.temp);
 /** A cost that follows the general prices. */
@@ -32,6 +36,8 @@ export const quits = s => clamp((-gap(s) - 2) * 0.03, 0, 0.6);
 /** The review itself, when January closes. */
 export function review(s) {
   const t = agreed(s), mine = raise(s), up = r(t * 0.67 * 10) / 10;
-  s.pay = { ...s.pay, own: s.pay.own * (1 + mine / 100), trade: s.pay.trade * (1 + t / 100), prices: s.pay.prices * (1 + up / 100), last: { m: s.month, own: mine, trade: t, prices: up } };
+  // Real raises are paid for by getting more done. Without it the work in a pair would grow dearer than everything else for as long as the company lives
+  const to = s.pay.trade * (1 + t / 100) / (s.pay.prices * (1 + up / 100)), had = s.pay.skill ?? 1, skill = r(Math.max(had, Math.min(to, had * (1 + C.worker.learn))) * 10000) / 10000;
+  s.pay = { ...s.pay, skill, own: s.pay.own * (1 + mine / 100), trade: s.pay.trade * (1 + t / 100), prices: s.pay.prices * (1 + up / 100), last: { m: s.month, own: mine, trade: t, prices: up } };
   return s.pay.last;
 }

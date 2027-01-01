@@ -250,7 +250,7 @@ export const has = (s, id) => !!s?.managers?.[id];
 /** Pairs each person makes in a month. */
 /** How far each krona of ads goes. A marketing manager gets more out of it. */
 export const adPower = s => (has(s, 'marketing') ? 1 + (manager('marketing').power - 1) * P.skill(s, 'marketing') : 1) / Pay.prices(s) / (s.wide || 1);
-export const output = s => r((C.worker.output + (has(s, 'production') ? manager('production').output * P.skill(s, 'production') : 0)) * (s ? quality(s).speed : 1) * Pay.effort(s) * (s ? 1 + Lab.effect(s, 'making') : 1));
+export const output = s => r((C.worker.output + (has(s, 'production') ? manager('production').output * P.skill(s, 'production') : 0)) * (s ? quality(s).speed : 1) * Pay.skill(s) * Pay.effort(s) * (s ? 1 + Lab.effect(s, 'making') : 1));
 /** The orders a manager counts on this month: last month's, moved to this month's usual season and to what the indicators say. In a company's first year it is the season of the trade. */
 export const expected = (s, m = s.month) => {
   const h = s.history[s.history.length - 1]; return h ? atHome(s, h, m) + Sh.promised(s, m) + Mk.expected(s, m) : 0;
@@ -536,7 +536,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   const late = buys(s) && supplier(s).lead > 0;
   if (prepaid || (buys(s) && !supplier(s).credit)) cash('toSuppliers', -material); else s.b.payables += material;
   if (!late) s.b.inventory += material;
-  if (least > made) { const n = (least - made) * materialCost(s); spend('other', 'toSuppliers', n, 'Pairs there was no room for'); notes.push(`You paid ${fmt(n)} kr for ${fmt(least - made)} pairs you had no room for`); }
+  const roomless = Math.max(0, least - made - more); if (roomless) { const n = roomless * materialCost(s); spend('other', 'toSuppliers', n, 'Pairs there was no room for'); notes.push(`You paid ${fmt(n)} kr for ${fmt(roomless)} pairs you had no room for`); }
   const wages = St.wages(s, 'workers'), used = Math.min(wages, made * labour(s));
   cash('staff', -wages); s.b.inventory += used; s.stockLabour += used; result('idle', -(wages - used));
   if (!late) s.units += made;
@@ -599,7 +599,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s) + analystCost(s) + mnaCost(s) + Lab.wage(s) + Lab.crew(s) + ownerCost(s));
   notes.push(...Lab.begin(s)); if (Lab.fees(s)) spend('design', 'running', Lab.fees(s));
   if (plan.model && !s.model) { s.design = modelCost(s); s.model = C.model.months; notes.push('Started work on a new model'); }
-  if (s.model) spend('design', 'running', r(modelCost(s) / C.model.months));
+  if (s.model) spend('design', 'running', r(modelCost(s) / C.model.months), 'New model');
 
 
   // 6. Wear on the equipment
@@ -618,9 +618,9 @@ export function step(old, { noise = true, rivals = noise } = {}) {
     const more = halls(s.lines + plan.lines) - halls(s.lines); if (more) { spend('other', 'running', more * C.hall.once, 'Another factory building'); notes.push(`Another factory building is ready next month, for ${C.hall.lines} more lines`); }
   }
   if (plan.place !== s.place) { if (C.move[plan.place]) spend('other', 'running', C.move[plan.place], 'Moving to other premises'); notes.push({ home: 'You are moving everything home', store: 'The small warehouse is ready next month', depot: 'The large warehouse is ready next month', factory: 'Your own production is ready next month' }[plan.place]); }
-  if (plan.enter) { const x = Mk.info(plan.enter), n = Mk.entry(s, plan.enter); spend('officeAbroad', 'running', n); const mk = { ...Mk.enter(s, plan.enter), total: -n, fresh: true }; s.markets.push(mk); Ld.start(s, mk, plan.chief?.id === plan.enter ? plan.chief : Ld.pick(s, plan.enter), s.month + 1 + x.wait); notes.push(`Started preparing for ${x.in}. The shop opens in ${monthName(s.month + x.wait + 1)}`); }
-  if (plan.exit) { const x = Mk.info(plan.exit), mk = Mk.get(s, plan.exit), n = Mk.closing(s, plan.exit); spend('officeAbroad', 'running', n); s.markets = s.markets.filter(y => y !== mk); s.left = [...(s.left || []), { id: mk.id, since: mk.since, m: s.month, total: mk.total - n }].slice(-8); notes.push(`Left ${x.in}. Closing cost ${fmt(n)} kr`); }
-  for (const x of Ld.parting(s)) { spend('officeAbroad', 'running', x.paid); Mk.get(s, x.id).total -= x.paid; notes.push(`Paid ${fmt(x.paid)} kr to ${x.n}, who ran ${Mk.info(x.id).name}, for the notice`); }
+  if (plan.enter) { const x = Mk.info(plan.enter), n = Mk.entry(s, plan.enter); spend('officeAbroad', 'running', n, `Starting in ${x.name}`); const mk = { ...Mk.enter(s, plan.enter), total: -n, fresh: true }; s.markets.push(mk); Ld.start(s, mk, plan.chief?.id === plan.enter ? plan.chief : Ld.pick(s, plan.enter), s.month + 1 + x.wait); notes.push(`Started preparing for ${x.in}. The shop opens in ${monthName(s.month + x.wait + 1)}`); }
+  if (plan.exit) { const x = Mk.info(plan.exit), mk = Mk.get(s, plan.exit), n = Mk.closing(s, plan.exit); spend('officeAbroad', 'running', n, `Leaving ${x.name}`); s.markets = s.markets.filter(y => y !== mk); s.left = [...(s.left || []), { id: mk.id, since: mk.since, m: s.month, total: mk.total - n }].slice(-8); notes.push(`Left ${x.in}. Closing cost ${fmt(n)} kr`); }
+  for (const x of Ld.parting(s)) { spend('officeAbroad', 'running', x.paid, 'Notice pay to a country manager'); Mk.get(s, x.id).total -= x.paid; notes.push(`Paid ${fmt(x.paid)} kr to ${x.n}, who ran ${Mk.info(x.id).name}, for the notice`); }
   const quits = {}, leaving = C.managers.reduce((a, x) => a + (P.leaves(s, x.id) ? role(s, x.id).wage * P.notice(s, x.id) : 0), 0);
   if (leaving) { spend('other', 'staff', leaving, 'Notice pay to managers'); notes.push(`Paid ${fmt(leaving)} kr to the managers who leave, for their notice`); }
 

@@ -97,7 +97,8 @@ export const COMPANY = {
   noticed: { months: 9, pairs: 150, brand: 30, aware: 25, deal: true },
   line: { cost: 450000, capacity: 800, seats: 4, rent: 15000, life: 60 },
   hall: { lines: 10, rent: 40000, admin: 25000, once: 250000, most: 6 }, // a factory has room for ten lines. The next ones take another building
-  worker: { wage: 40000, output: 250, name: 'production staff' },
+  // wage is the whole cost for the company. fees: that against the salary before tax, with 31.42% in fees, pension and holiday (fortnox.se). A machine operator in the shoe trade had 32 200 kr in 2025 (SCB). learn: the most the work gets faster in a year
+  worker: { wage: 40000, fees: 1.387, learn: 0.06, output: 250, name: 'production staff' },
   // What one decision may cost with free rein, as a part of an ordinary month's sales, so that it grows with the company. For marketing it is all the ads together in a month
   rein: { cfo: 0.5, production: 1, sales: 1, marketing: 0.08 },
   // Two ways to hire. Employees have notice in months, staff and boss. People on contract cost this many times an employee, and can leave when any month closes.

@@ -83,8 +83,8 @@ const JUDGE = {
   prepay(s, o, u) {
     const cost = E.materialCost(s), min = o.min || 0, can = E.capacity(s), over = Math.max(0, min - can) * cost * (1 - o.cut), buy = Math.max(min, u.want), save = r((buy + u.want * (o.months - 1)) * cost * o.cut), gain = save - over;
     const months = u.want ? (s.units + min) / u.want : 99, cash = after(s, u, buy * cost * (1 - o.cut)), much = min > 0 && months > 2.5;
-    return { yes: gain > 0 && !much && cash > 0, gain,
-      why: gain <= 0 ? `You have room for ${pairs(can)} and would pay for ${E.fmt(min)}. That costs more than the discount gives.` : much ? `The discount is worth ${kr(save)}, but you have to take ${pairs(min)}. With your usual orders the stock would last ${u.want ? `${months.toFixed(1)} months` : 'far too long'}.`
+    return { yes: gain > 0 && !much && !over && cash > 0, gain,
+      why: over > 0 ? `There is room for ${pairs(can)}, and you would pay for ${E.fmt(min)}. That is money for nothing.` : gain <= 0 ? 'The discount gives nothing at your usual orders.' : much ? `The discount is worth ${kr(save)}, but you have to take ${pairs(min)}. With your usual orders the stock would last ${u.want ? `${months.toFixed(1)} months` : 'far too long'}.`
         : cash <= 0 ? `The discount is worth ${kr(save)}, but paying on delivery takes the cash you need for the bills.` : `At your usual orders it saves about ${kr(gain)} over ${o.months} months, and there is cash enough to pay on delivery.`, todo: '',
       figures: [['Discount per pair', kr(cost * o.cut)], ['Usual orders a month', pairs(r(u.want))], [`Saving over ${o.months} months`, kr(save)], ...(min ? [['You have to take', pairs(min)], ['Room for', pairs(can)], ['Paid for without room', kr(over)]] : []), ['Gain or loss', kr(gain), true], ['Cash after the bills, with usual sales', kr(cash)]] };
   },

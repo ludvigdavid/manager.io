@@ -999,6 +999,11 @@ test('the variable cost of a pair comes from the books, and what moved it adds u
   let s = grown(4, 16); for (let i = 0; i < 10; i++) { const x = Va.moved(s), h = s.history.at(-1); assert(Math.abs(x.rows.reduce((a, y) => a + y[1], 0) - x.d) < 1e-6); assert(x.rows.every(y => y[2] && !/undefined|NaN/.test(y[2]))); assert(Math.abs(x.now.total + h.pl.material + h.pl.making + h.pl.goodsAbroad + h.pl.export + h.pl.shipping) < 1); s.plan.follow = true; s.plan.enter = i === 1 ? 'no' : null; En.cleanPlan(s); s = step(s); const no = Mk.get(s, 'no'); if (no) no.ads = 200000; }
   assert(Va.month(s.history.at(-1)).groups.some(g => g.id === 'no')); assert(Pr.even(s).avc > 0);
 });
+test('the work in a pair follows other prices over the years, and large changes are short where there is little room', () => {
+  const s = newGame({ seed: 3, level: 'normal', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.workers = 1; const was = En.labour(s), old = structuredClone(s); for (let i = 0; i < 20; i++) Pay.review(s); assert(Math.abs(En.labour(s) / was / Pay.prices(s) - 1) < 0.02); assert(Pay.worker(s) / 40000 > Pay.prices(s) * 1.1);
+  old.pay.trade = old.pay.own = 2; old.pay.prices = 1.6; delete old.pay.skill; Pay.review(old); assert(old.pay.skill <= 1.0601, 'a little at a time'); const m = Pay.made(s, Pay.worker(s)); assert.equal(m.salary + m.fees, Pay.worker(s)); assert(m.today > 28000 && m.today < 40000);
+  assert.equal(Dl.change(-460359, 1686523, { short: true }).text, '\u22122.1M'); assert.equal(Dl.change(-4, 300000, { short: true }).text, '\u2212300k');
+});
 test('the emergency meeting: the causes add up, who decided it is said, and every suggestion is what a yes sets', () => {
   const s = broken(), before = JSON.stringify(s.b), w = Cri.window(s); assert(w.broke && w.bad.length >= 2); assert.equal(Cri.alarm(s), true); const c = Cri.call(s); assert.equal(JSON.stringify(s.b), before);
   assert.equal(c.before + c.list.reduce((a, x) => a + x.v, 0), c.now); const idle = c.list.find(x => x.id === 'idle'); assert(idle.v < 0 && idle.by.by === 'you', JSON.stringify(c.list)); assert(c.list.every(x => x.t && !/undefined|NaN/.test(x.t + x.sub))); assert.equal(c.say.length, 4); assert(c.say.concat(c.no).every(x => x.t && !/undefined|NaN|null/.test(x.t + (x.no || ''))));
@@ -1351,4 +1356,13 @@ test('offers go to the manager whose job it is, who decides for better or worse,
       Ord.settle(s); const t = s.took?.m === s.month && s.accepted && s.took; if (t) assert(P.get(s, t.who).log.some(y => y.key === 'offer' && y.m === s.month)); s = step(s); assert(balances(s.b)); } }
   assert(took > 15 && yes > 2 && wrong > 0 && wrong < took * 0.35, [took, mine, yes, wrong, JSON.stringify(who)].join());
   const s = grown(4, 14); s.offer = { id: 'fair', cost: 20000, retailers: 5 }; s.managers.sales = s.plan.managers.sales = false; assert.equal(Ord.taker(s), null); s.managers.sales = s.plan.managers.sales = true; assert.equal(Ord.taker(s), 'sales'); s.people.asks = { sales: true }; assert.equal(Ord.taker(s), null); delete s.people.asks; s.offer.cost = 1e8; assert.equal(Ord.taker(s), null, 'very large');
+});
+test('a closed month is a profit exactly when more was sold than its break-even, and what was known before it closed is counted', async () => {
+  const Va = await import('../docs/vary.js'), Pr = await import('../docs/pricing.js'), E = await import('../docs/engine.js');
+  let s = newGame({ seed: 4, level: 'normal' }); for (let i = 0; i < 24 && !s.over; i++) { s = step(s, { noise: true }); const h = s.history.at(-1), e = Va.even(h); if (e.need !== null) assert.equal(e.n >= e.need, h.pl.pretax >= 0, `${h.m}`); assert.equal(e.all, h.pl.revenue - h.pl.pretax); }
+  // A minimum order is not paid for twice: pairs bought beside our own count, and only what doesn't fit is a loss
+  const t = structuredClone(s); t.over = null; t.place = t.plan.place = 'factory'; t.lines = 2; t.b.cash = 5e7; t.units = 0; t.plan.fill = 'agent'; t.plan.make = 100; const room = E.capacity(t), own = E.makes(t); assert(room > own);
+  const min = own + Math.floor((room - own) / 2); t.offer = { id: 'prepay', cut: 0.1, months: 3, min }; t.accepted = true;
+  assert(!step(structuredClone(t), { noise: false }).history.at(-1).what?.other?.some(x => /no room/.test(x[0])));
+  const over = structuredClone(t), free = Pr.even({ ...over, offer: { ...t.offer, min: room } }).fixed; over.offer.min = room + 50; const x = step(over, { noise: false }).history.at(-1), paid = -x.what.other.find(y => /no room/.test(y[0]))[1]; assert(paid > 0); assert(Math.abs(Pr.even(over).fixed - free - paid) < paid * 0.15 + 5);
 });

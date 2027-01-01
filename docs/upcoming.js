@@ -6,6 +6,9 @@ import * as E from './engine.js';
 import * as St from './staff.js';
 import * as P from './people.js';
 import { fixedCosts } from './insights.js';
+import * as Cam from './campaigns.js';
+import * as Mk from './markets.js';
+import * as Ld from './lands.js';
 
 export const SETTLED = 4; // months until everything decided today has taken effect. Staff have three months of notice
 /** The company i months from now if nothing more is decided. For costs only. */
@@ -16,9 +19,9 @@ export function company(s, i) {
     markets: (s.markets || []).filter(x => x.id !== p.exit), plan: { ...p, model: false, loan: 0, lines: 0, exit: null },
     lineAssets: [...s.lineAssets.filter((_, j) => !sold.includes(j)), ...Array.from({ length: Math.max(0, p.lines) }, () => ({ left: C.line.cost, monthly: Math.round(C.line.cost / C.line.life) }))] };
 }
-/** The fixed costs of the month that is about to be closed, with what is paid once for decisions already made: a move, and notice pay for managers who leave. */
+/** The fixed costs of the month that is about to be closed, with what is paid once for decisions already made: a move, notice pay for managers who leave, campaigns, and countries you start in or leave. */
 export function month(s) {
-  const p = s.plan, gone = C.managers.reduce((a, x) => a + (P.leaves(s, x.id) ? E.role(s, x.id).wage * P.notice(s, x.id) : 0), 0) + (s.analyst && !p.analyst ? E.analystCost(s) * P.notice(s, 'analyst') : 0) + (s.mna && !p.mna ? E.mnaCost(s) * P.notice(s, 'mna') : 0) + (s.rd && !p.rd ? Lab.wage(s) * P.notice(s, 'rd') : 0);
+  const p = s.plan, gone = C.managers.reduce((a, x) => a + (P.leaves(s, x.id) ? E.role(s, x.id).wage * P.notice(s, x.id) : 0), 0) + (s.analyst && !p.analyst ? E.analystCost(s) * P.notice(s, 'analyst') : 0) + (s.mna && !p.mna ? E.mnaCost(s) * P.notice(s, 'mna') : 0) + (s.rd && !p.rd ? Lab.wage(s) * P.notice(s, 'rd') : 0) + Cam.planned(s) + (p.enter ? Mk.entry(s, p.enter) : 0) + (p.exit ? Mk.closing(s, p.exit) : 0) + Ld.parting(s).reduce((a, x) => a + x.paid, 0);
   return Math.round(sum(fixedCosts(s)) + (p.place !== s.place ? C.move[p.place] || 0 : 0) + gone);
 }
 export const sum = l => l.reduce((a, x) => a + x[1], 0);
