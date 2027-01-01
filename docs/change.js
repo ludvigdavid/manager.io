@@ -9,6 +9,7 @@ import * as Sh from './stores.js';
 import * as Mk from './markets.js';
 import * as Ld from './lands.js';
 import * as St from './staff.js';
+import * as Cri from './crisis.js';
 import { range } from './demand.js';
 import { copy } from './copy.js';
 
@@ -98,7 +99,7 @@ export function note(s) {
 function missed(s) { const i = s.history.findLastIndex((h, j, l) => j && h.quality && l[j - 1].quality && h.quality !== l[j - 1].quality); if (i < 3) return null; const l = s.history.slice(Math.max(0, i - 3), i); return { m: s.history[i].m, from: l.at(-1).quality, to: s.history[i].quality, before: r(sum(l, h => h.pl.pretax) / l.length) }; }
 /** While a change is young nobody pulls in another direction: the price stays until there is something to judge it by, the staff follow the plan, and there is no other new shoe or new model on top of it. */
 export const age = s => (s.shift && s.shift.to === s.plan.quality && s.history.at(-1)?.quality === s.plan.quality ? s.month - s.shift.m : null);
-export const holds = (s, key) => { const n = age(s); return n !== null && (key === 'price' || key === 'promo' ? n < 4 : key === 'model' || key === 'quality' || key.startsWith('hire_') ? n < X.calm : false); };
+export const holds = (s, key) => { if (Cri.holds(s, key)) return true; const n = age(s); return n !== null && (key === 'price' || key === 'promo' ? n < 4 : key === 'model' || key === 'quality' || key.startsWith('hire_') ? n < X.calm : false); };
 const last = {}; // worked out once a month
 /** The staff the plan takes from here on, or null when there is no young change or they are about right. */
 export function hands(s) {

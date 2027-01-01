@@ -52,7 +52,7 @@ export const KEYS = {
 };
 for (const x of C.campaigns) KEYS['camp_' + x.id] = { name: x.name, get: s => !!s.plan.camps?.[x.id], put: (s, v) => { if (v) (s.plan.camps ??= {})[x.id] = true; else if (s.plan.camps) { delete s.plan.camps[x.id]; if (!Object.keys(s.plan.camps).length) delete s.plan.camps; } }, show: v => (v ? 'Decided' : 'No'), edit: 'camps' };
 KEYS.quality = plan('quality', 'The shoe', v => of('qualities', v).name);
-KEYS.make = plan('make', 'Pairs', E.fmt);
+KEYS.make = plan('make', 'Pairs', v => E.fmt(v));
 KEYS.enter = plan('enter', 'New country', v => (v ? Mk.info(v).name : 'None'), { edit: 'no', go: 'markets', later: true });
 KEYS.payout = plan('payout', 'Extra dividend to you', kr, { edit: 'dividend' });
 KEYS.offer = { name: 'The offer', get: s => !!s.accepted, put: (s, v) => { if (!s.offer) return; const o = s.offer; if (v && !s.accepted) o.was = s.plan.make; s.accepted = v; if (!s.plan.follow) { if (v && o.min) s.plan.make = Math.max(s.plan.make, o.min); else if (!v && s.plan.make === o.set) s.plan.make = o.was; } o.set = s.plan.make; }, show: v => (v ? 'Yes' : 'No'), edit: '', go: 'advice' };

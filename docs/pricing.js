@@ -6,6 +6,7 @@ import * as P from './people.js';
 import * as Pay from './pay.js';
 import * as E from './engine.js';
 import * as Mk from './markets.js';
+import * as Va from './vary.js';
 import * as Eco from './economics.js';
 import * as Pc from './prices.js';
 import * as M from './rivals.js';
@@ -126,14 +127,15 @@ export function words(s, x) {
 export const wants = (s, x = advice(s)) => x && ['raise', 'lower', 'try'].includes(x.act) && s.plan.price !== x.to && !After.failed(s, 'price', x.to, s.plan.price) ? x : null;
 
 /** What it takes not to lose money this month, as the income statement will count it. Every pair in every country helps, and staff time in pairs that are only put in stock waits there until they are sold.
+ * The customers are those of the last half year, so that the figure doesn't jump with the season from month to month.
  * need: pairs, null when a pair leaves nothing. fixed and avc: what there is to pay whatever is sold, and for each pair. */
 export function even(s) {
   const c = costs(s), all = E.drop(s) === 'all', goods = all ? E.dropPrice(s) : E.materialCost(s), ship = all ? E.dropSend(s) : S.choice(s, 'delivery').cost, shelf = E.shelfPrice(s), shop = r(s.plan.price * C.wholesaleShare), last = s.history[s.history.length - 1];
-  const on = last?.online ?? 1, off = last?.wholesale || 0, groups = [], add = (n, price, avc) => { if (n > 0) groups.push({ n, price, avc }); }, wages = St.wages(s, 'workers'), made = E.buys(s) ? 0 : Math.min(s.plan.make, E.makes(s)), used = E.buys(s) ? 0 : Math.min(wages, made * E.labour(s)), stock = s.units + made;
+  const mix = last && Va.usual(s), on = mix?.on ?? 1, off = mix?.off || 0, groups = [], add = (n, price, avc) => { if (n > 0) groups.push({ n, price, avc }); }, wages = St.wages(s, 'workers'), made = E.buys(s) ? 0 : Math.min(s.plan.make, E.makes(s)), used = E.buys(s) ? 0 : Math.min(wages, made * E.labour(s)), stock = s.units + made;
   // A pair costs what it says in the books: what is in stock already, mixed with what is made now
   const each = !all && stock > 0 && s.units > 0 ? (s.b.inventory + made * goods + used) / stock : goods + (made ? used / made : 0);
   if (on + off) { add(on, shelf, each + ship); add(off, shop, each); } else add(1, shelf, each + ship);
-  for (const mk of Mk.open(s)) { if (s.plan.exit === mk.id) continue; const h = last?.abroad?.find(x => x.id === mk.id); if (!h?.sold) continue; const k = Mk.inKr(s, mk) / (h.shelf || Mk.inKr(s, mk)), rev = h.rev / h.sold * k; add(h.sold, rev, each + h.sent / h.sold + h.back / h.sold + (h.duty + h.agent) / h.sold * k); }
+  for (const mk of Mk.open(s)) { if (s.plan.exit === mk.id) continue; const h = last?.abroad?.find(x => x.id === mk.id); if (!h?.sold) continue; const k = Mk.inKr(s, mk) / (h.shelf || Mk.inKr(s, mk)), rev = h.rev / h.sold * k; add(mix.abroad[mk.id] || h.sold, rev, each + h.sent / h.sold + h.back / h.sold + (h.duty + h.agent) / h.sold * k); }
   const n = sum(groups, x => x.n), price = sum(groups, x => x.n * x.price) / n, avc = sum(groups, x => x.n * x.avc) / n, l = s.history.slice(-3), bonus = l.length ? -sum(l, h => h.pl.bonus || 0) / l.length : 0;
   const fixed = Math.max(0, r(Up.month(s) - used + bonus)), left = price - avc; return { price, avc, fixed, left, need: left > 0 ? Math.max(1, Math.ceil(fixed / left)) : null, sold: last ? Mk.all(last).sold : undefined, abroad: groups.length > 0 && !!last?.abroad?.length };
 }

@@ -161,6 +161,8 @@ export const COMPANY = {
   // Companies you control that work together. cost: of its yearly sales, months: until all of it is there, alone: how far it gets without anybody whose job it is, near: how much is the same with the same kind of shoe, the next one and the one after, shops: the part of its shops that take your shoes, office: the part of its office that isn't needed
   together: { cost: 0.02, months: 6, alone: 0.55, near: [1, 0.5, 0.2], shops: 0.3, office: 0.25 },
   // Another shoe as one plan. months: how far the managers count, prices: the ones they try against what the shoe is worth, half: how wide their range is, gain: what it has to add a month as a share of sales, cheaper: the same for a simpler shoe, which wears on the name, edge: how much better it has to be than a new price for the same shoe, back: the months within which it has paid for itself, looks: when they follow it up, rest: months before they suggest another
+  // The emergency meeting. off: how far under the usual a month has to be, as part of the sales. small: causes under this part go together. worth: what a suggestion has to add, as part of the sales. fewer: the careful case
+  crisis: { months: 2, off: 0.05, small: 0.06, most: 6, ahead: 12, worth: 0.004, actions: 4, against: 2, fewer: 0.15, hold: 3, looks: [3, 6] },
   change: { months: 18, prices: [0.8, 0.9, 1, 1.12], half: 0.15, gain: 0.02, cheaper: 0.05, edge: 0.1, back: 11, wait: 6, rest: 12, looks: [2, 4, 7], calm: 6 },
   // How much a manager works: a part of full time while the company sells for less than this in a year. Set when they are hired, and each January.
   hours: [{ under: 4000000, h: 0.4 }, { under: 8000000, h: 0.6 }, { under: 14000000, h: 0.8 }],
