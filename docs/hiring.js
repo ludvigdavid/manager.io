@@ -1,4 +1,5 @@
 // When would another manager earn their wage? Who asks for it, what it would give and whether there is money for it. From closed months and today's costs. Pure functions.
+import * as P from './people.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as Mk from './markets.js';
@@ -50,10 +51,10 @@ export function asks(s) {
   if (s.over || s.history.length < 4 || s.place === 'home' || C.managers.some(x => s.plan.managers[x.id] && !E.has(s, x.id))) return null;
   const l = s.history.slice(-3), sales = mean(l, h => h.pl.revenue), profit = mean(s.history.slice(-6), h => h.pl.pretax - (h.pl.odd || 0)), all = C.managers.map(x => worth(s, x.id)).filter(Boolean);
   const good = all.filter(x => x.net > x.wage * 0.25 && (x.id !== 'ceo' || C.managers.filter(m => E.has(s, m.id)).length > 1)).sort((a, b) => b.net - a.net), soft = all.find(x => x.id === 'cfo' && x.wage < sales * 0.015 && x.wage < profit * 0.15);
-  const x = good.find(y => y.can) || good[0] || soft; if (!x) return null;
+  const x = good.find(y => y.can) || good[0] || soft, gone = x && s.gone?.find(g => g.id === x.id); if (!x || gone && gone.m > s.month - 6) return null; // an empty job has had its own message
   const who = asker(s, x.id); if (!who) return null;
   const name = E.role(s, x.id).name, a = name === 'CFO' || name === 'CEO' ? name : name.toLowerCase(), money = !E.has(s, 'cfo') ? '' : x.can ? ` ${who === 'cfo' ? 'We' : 'The CFO says we'} can afford it.` : ` ${who === 'cfo' ? 'But I would wait. ' : 'The CFO wants to wait. '}The account would hold ${kr(x.left)} after three months\u2019 wages.`;
-  return { ...x, who, soft: x === soft, title: x === soft ? 'We are large enough for a CFO' : `We need a ${a}`, text: `${WHY[x.id][who] || ALONE[x.id]} ${x === soft ? `The wage is ${kr(x.wage)} a month, about ${E.dec(x.wage / sales * 100)}% of what we sell for. What better control of the money is worth can\u2019t be counted beforehand.` : `By my sums one would add about ${kr(round(x.sum))} a month, against ${kr(x.wage)} in wages.`}${money}` };
+  return { ...x, who, soft: x === soft, title: gone ? `No ${a} since ${E.dated(gone.m)}` : P.had(s, x.id) ? `We have no ${a} any more` : x === soft ? 'We are large enough for a CFO' : `We need a ${a}`, text: `${gone ? `${P.farewell(gone)}, and nobody has the job. ` : ''}${WHY[x.id][who] || ALONE[x.id]} ${x === soft ? `The wage is ${kr(x.wage)} a month, about ${E.dec(x.wage / sales * 100)}% of what we sell for. What better control of the money is worth can\u2019t be counted beforehand.` : `By my sums one would add about ${kr(round(x.sum))} a month, against ${kr(x.wage)} in wages.`}${money}` };
 }
 /** Before the first manager: what went lost in the last months that somebody could have looked after. Facts, and no advice. */
 export function alone(s) {

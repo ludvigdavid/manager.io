@@ -150,6 +150,7 @@ export function upgrade(s) {
   if (s?.people?.rein?.ceo !== undefined && !s.people.run) Run.start(s); // until 0.74 a CEO with free rein had a limit a month, and left the rest to the owner
   if (s?.v === SAVE_VERSION) { Fix.repair(s); Fix.letters(s); } // 0.70 to 0.72.0: shares with a price under zero lost the books
   if (s?.v === SAVE_VERSION) { s.oldLoan ??= s.b.loan; s.eased ??= s.month; if (s.model) s.design ??= buys(s) ? C.collection : C.model.cost; } // 0.78: the loan, the office and a model under way keep what they cost before
+  if (s?.v === SAVE_VERSION) P.widen(s);
   if (s?.v === SAVE_VERSION) P.ages(s, true); // 0.77: nobody grew older
   if (s?.v === SAVE_VERSION) Cr.named(s); // 0.76: what shops never paid was hidden among the other costs
   return s?.v === SAVE_VERSION ? s : null;
@@ -238,7 +239,7 @@ export const within = s => s.units + (buys(s) && supplier(s).lead ? 0 : filler(s
 export const whole = (s, n) => { const f = filler(s); if (f) { const [own, more] = split(s, n); return own + (more >= f.min || !more ? more : more >= f.min / 2 && capacity(s) >= own + f.min ? f.min : 0); } const min = buys(s) ? supplier(s).min : 0; return n >= min || !min ? n : n >= min / 2 && capacity(s) >= min ? min : 0; };
 export const manager = id => C.managers.find(x => x.id === id);
 /** What a manager is called, costs and does where the company is now. Without own production, the production manager is a purchasing manager. */
-export const role = (s, id) => { const x = manager(id), y = x.buying && buys(s) ? { ...x, output: 0, waste: 0, ...x.buying, ...(large(s) ? {} : { saving: 0 }) } : x; const h = P.share(s, id), w = (P.get(s, id)?.w ?? 1) * h; return Pay.own(s) === 1 && w === 1 ? y : { ...y, h, wage: Pay.wage(s, Math.round(y.wage * w)) }; };
+export const role = (s, id) => { const x = manager(id), y = x.buying && buys(s) ? { ...x, output: 0, waste: 0, ...x.buying, ...(large(s) ? {} : { saving: 0 }) } : x; const h = P.share(s, id), w = (P.get(s, id)?.w ?? 1) * h * (P.get(s, id)?.c ? C.hire.interim : 1); return Pay.own(s) === 1 && w === 1 ? y : { ...y, h, wage: Pay.wage(s, Math.round(y.wage * w)) }; };
 /** What a candidate would cost a month. */
 export const wageOf = (s, id, who) => role({ ...s, people: { ...s.people, list: { [id]: who } } }, id).wage;
 export const has = (s, id) => !!s?.managers?.[id];
@@ -269,11 +270,11 @@ const taken = s => !s.accepted || !s.offer ? 0 : s.offer.id === 'bulk' ? s.offer
 export const ownerCost = s => s.month < C.owner.after ? 0 : Pay.cost(s, C.owner.wage);
 export const managerCost = (s, on = s.managers) => C.managers.reduce((a, x) => a + (on?.[x.id] && !s.coach?.[x.id] ? role(s, x.id).wage : 0), 0) + (on === s.managers ? P.beside(s).reduce((a, [id, x]) => a + wageOf(s, id, x), 0) : 0);
 /** The analyst has a wage like the managers' and works part time in a small company, but leads nobody and decides nothing. s.analyst: { start, name, h, said }. */
-export const analystCost = (s, on = s.analyst) => on ? Pay.wage(s, Math.round(C.analyst.wage * (on.h ?? P.hours(s)))) : 0;
+export const analystCost = (s, on = s.analyst) => on ? Pay.wage(s, Math.round(C.analyst.wage * (on.h ?? P.hours(s)) * (on.c ? C.hire.interim : 1))) : 0;
 /** The M&A manager, by the same rules. s.mna: { start, name, h, said }. */
-export const mnaCost = (s, on = s.mna) => on ? Pay.wage(s, Math.round(C.mna.wage * (on.h ?? P.hours(s)))) : 0;
+export const mnaCost = (s, on = s.mna) => on ? Pay.wage(s, Math.round(C.mna.wage * (on.h ?? P.hours(s)) * (on.c ? C.hire.interim : 1))) : 0;
 export const equity = s => s.b.capital + s.b.retained;
-export const labour = s => buys(s) ? 0 : r(Pay.worker(s) / output(s));
+export const labour = s => buys(s) ? 0 : r((s?.workers && s.staff?.workers?.some(x => x.c) ? St.wages(s, 'workers') / s.workers : Pay.worker(s)) / output(s)); // people on contract make each pair dearer
 /** What a pair costs before staff time: the material, or the supplier's price for a finished pair. */
 /** Large orders are cheaper per pair. The supplier looks at the pairs a month over the last half year, after the first thousand. A small customer gets nothing, whoever asks. */
 export const large = s => joint(s) >= C.volume.from;
@@ -433,7 +434,7 @@ const TEAM = { workers: 'the production staff', reps: 'the sales team', service:
 /** Who leaves when, as in \u201c2 leave after March and 1 after May\u201d. */
 export const goWhen = l => l.map((g, i) => `${g.n}${i ? '' : g.n > 1 ? ' leave' : ' leaves'} after ${monthName(g.out)}`).join(', ').replace(/, ([^,]*)$/, ' and $1');
 const staffNotes = res => St.TEAMS.flatMap(k => { const o = res[k], n = o.fresh.reduce((a, g) => a + g.n, 0);
-  return [...(n ? [`${n > 1 ? n : 'One'} in ${TEAM[k]} got notice. ${goWhen(o.fresh)}`] : []), ...(o.back ? [`${o.back > 1 ? `${o.back} notices` : 'One notice'} in ${TEAM[k]} taken back`] : []), ...(o.left ? [`${o.left > 1 ? o.left : 'One'} in ${TEAM[k]} left after their notice`] : [])]; });
+  return [...(n ? [`${n > 1 ? n : 'One'} in ${TEAM[k]} got notice. ${goWhen(o.fresh)}`] : []), ...(o.ended ? [`${o.ended > 1 ? o.ended : 'One'} on contract in ${TEAM[k]} left`] : []), ...(o.back ? [`${o.back > 1 ? `${o.back} notices` : 'One notice'} in ${TEAM[k]} taken back`] : []), ...(o.left ? [`${o.left > 1 ? o.left : 'One'} in ${TEAM[k]} left after their notice`] : [])]; });
 
 /** Keeps every choice inside what is possible right now. */
 export function cleanPlan(s) {
@@ -456,9 +457,11 @@ export function cleanPlan(s) {
   // A line has places for so many people. Who is there already stays until a line is sold, and then those who no longer fit leave. cut: how many there were, if the line is kept after all
   if (p.place === 'factory') {
     const room = seats(s), most = p.lines < 0 ? room : Math.max(room, Math.min(s.workers, p.workers));
-    if (p.lines < 0 && p.workers > most) p.cut = Math.max(p.cut || 0, p.workers); else if (p.lines >= 0 && p.cut) { p.workers = Math.max(p.workers, Math.min(p.cut, Math.max(room, s.workers))); delete p.cut; }
-    p.workers = clamp(p.workers, 0, p.lines < 0 ? room : Math.max(room, St.staying(s, 'workers')));
-  } else delete p.cut;
+    if (p.lines < 0 && p.workers > most) { p.cut = Math.max(p.cut || 0, p.workers); p.cutTemps ??= St.temps(s, 'workers'); } else if (p.lines >= 0 && p.cut) { p.workers = Math.max(p.workers, Math.min(p.cut, Math.max(room, s.workers))); delete p.cut; if (p.cutTemps) (p.temps ??= {}).workers = p.cutTemps; delete p.cutTemps; }
+    St.resize(s, 'workers', clamp(p.workers, 0, p.lines < 0 ? room : Math.max(room, St.staying(s, 'workers'))));
+  } else { delete p.cut; delete p.cutTemps; }
+  if (p.temps) for (const k of St.TEAMS) p.temps[k] = St.temps(s, k);
+  if (p.temps && !St.TEAMS.some(k => p.temps[k])) delete p.temps;
   p.loan = clamp(p.loan, -s.b.loan, Math.max(0, loanLimit(s) - s.b.loan));
   if (s.model) p.model = false;
   if (p.buy) De.clean(s); if (p.stake) Sa.clean(s); if (p.team) Mn.clean(s); Mk.clean(s); if (p.enter && s.b.cash + p.loan < Mk.entry(s, p.enter)) p.enter = null;
@@ -528,7 +531,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (prepaid || (buys(s) && !supplier(s).credit)) cash('toSuppliers', -material); else s.b.payables += material;
   if (!late) s.b.inventory += material;
   if (least > made) { const n = (least - made) * materialCost(s); spend('other', 'toSuppliers', n, 'Pairs there was no room for'); notes.push(`You paid ${fmt(n)} kr for ${fmt(least - made)} pairs you had no room for`); }
-  const wages = s.workers * Pay.worker(s), used = Math.min(wages, made * labour(s));
+  const wages = St.wages(s, 'workers'), used = Math.min(wages, made * labour(s));
   cash('staff', -wages); s.b.inventory += used; s.stockLabour += used; result('idle', -(wages - used));
   if (!late) s.units += made;
 
@@ -582,7 +585,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
 
   // 5. Running costs
   spend('marketing', 'marketing', Ads.total(plan.ads));
-  spend('salesStaff', 'staff', s.reps * Pay.rep(s));
+  spend('salesStaff', 'staff', St.wages(s, 'reps'));
   spend('service', 'staff', St.serving(s).cost);
   { const n = Rs.budget(s) + Rs.ordered(s); if (n) spend('admin', 'running', n); }
   spend('rent', 'running', placeOf(s).rent);
@@ -613,10 +616,10 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   const quits = {}, leaving = C.managers.reduce((a, x) => a + (P.leaves(s, x.id) ? role(s, x.id).wage * P.notice(s, x.id) : 0), 0);
   if (leaving) { spend('other', 'staff', leaving, 'Notice pay to managers'); notes.push(`Paid ${fmt(leaving)} kr to the managers who leave, for their notice`); }
 
-  if (s.analyst && !plan.analyst) { const n = analystCost(s) * P.notice(s, 'analyst'); spend('other', 'staff', n, 'Notice pay to FP&A'); notes.push(`Paid ${fmt(n)} kr to FP&A, for the notice`); }
+  if (s.analyst && !plan.analyst && P.notice(s, 'analyst')) { const n = analystCost(s) * P.notice(s, 'analyst'); spend('other', 'staff', n, 'Notice pay to FP&A'); notes.push(`Paid ${fmt(n)} kr to FP&A, for the notice`); }
 
   // A competitor changes hands
-  if (s.mna && !plan.mna) { const n = mnaCost(s) * P.notice(s, 'mna'); spend('other', 'staff', n, 'Notice pay to the M&A manager'); notes.push(`Paid ${fmt(n)} kr to the M&A manager, for the notice`); }
+  if (s.mna && !plan.mna && P.notice(s, 'mna')) { const n = mnaCost(s) * P.notice(s, 'mna'); spend('other', 'staff', n, 'Notice pay to the M&A manager'); notes.push(`Paid ${fmt(n)} kr to the M&A manager, for the notice`); }
   notes.push(...Sa.earn(s, { cash, result })); if (plan.stake) { notes.push(Sa.trade(s, { cash, result })); delete plan.stake; }
   if (plan.team) { notes.push(Mn.start(s, { spend })); delete plan.team; }
   let taken = null, joined = {}; if (plan.buy) { const x = De.close(s, { cash, result, spend }); notes.push(x.note); taken = x.taken; joined = x.joined; }
@@ -625,8 +628,8 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   // People who earn less than they would elsewhere may leave by themselves
   if (noise && Pay.quits(s)) {
     const n = s.workers + s.reps;
-    if (n && rnd(s) < Pay.quits(s)) { const k = rnd(s) * n < s.workers ? 'workers' : 'reps'; if (plan[k] > 0 && plan[k] >= s[k]) { const n = r((k === 'workers' ? Pay.worker(s) : Pay.rep(s)) / 1000) * 1000; plan[k]--; quits[k] = 1; spend('other', 'staff', n, 'Finding somebody new'); notes.push(`${k === 'workers' ? 'One of the production staff' : 'Someone in the sales team'} left for a better paid job. Overtime and advertising for a new one cost ${fmt(n)} kr`); } }
-    if (rnd(s) < Pay.quits(s) / 3) { const l = C.managers.filter(x => s.managers[x.id] && plan.managers[x.id]), x = l[Math.floor(rnd(s) * l.length)]; if (x) { delete plan.managers[x.id]; notes.push(`Your ${x.name === 'CFO' ? 'CFO' : role(s, x.id).name.toLowerCase()} left for a better paid job`); } }
+    if (n && rnd(s) < Pay.quits(s)) { const k = rnd(s) * n < s.workers ? 'workers' : 'reps'; if (plan[k] > 0 && plan[k] >= s[k] && St.hired(s, k) < s[k]) { const n = r((k === 'workers' ? Pay.worker(s) : Pay.rep(s)) / 1000) * 1000; plan[k]--; quits[k] = 1; spend('other', 'staff', n, 'Finding somebody new'); notes.push(`${k === 'workers' ? 'One of the production staff' : 'Someone in the sales team'} left for a better paid job. Overtime and advertising for a new one cost ${fmt(n)} kr`); } }
+    if (rnd(s) < Pay.quits(s) / 3) { const l = C.managers.filter(x => s.managers[x.id] && plan.managers[x.id]), x = l[Math.floor(rnd(s) * l.length)]; if (x) { P.left(s, x.id, 'pay', s.month + 1); delete plan.managers[x.id]; notes.push(`Your ${x.name === 'CFO' ? 'CFO' : role(s, x.id).name.toLowerCase()} left for a better paid job`); } }
   }
 
   // 8. Interest and tax
@@ -704,7 +707,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (plan.managers.production && !has(s, 'production')) plan.follow = true; // a new production manager takes over the number of pairs
   if (plan.managers.marketing && !has(s, 'marketing')) { plan.adsBy = true; plan.adTotal = Ads.total(plan.ads); } // and a marketing manager the division of the ad budget
   s.place = plan.place; notes.push(...staffNotes(St.close(s, quits, s.month - 1, joined))); notes.push(...P.change(s), ...P.report(s)); s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
-  delete plan.cut; plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0; plan.enter = plan.exit = plan.buy = null; plan.ads = ads;
+  delete plan.cut; delete plan.cutTemps; plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0; plan.enter = plan.exit = plan.buy = null; plan.ads = ads;
   if (back !== undefined) plan.make = back;
   s.offer = null; s.accepted = false; s.news = null; delete s.notice;
   // The bank waits a month the first time, and a company can't owe more than it owns for ever

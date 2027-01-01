@@ -8,6 +8,8 @@ export const own = s => s?.pay?.own ?? 1, trade = s => s?.pay?.trade ?? 1, price
 /** A monthly wage with the raises so far, in whole hundreds. */
 export const wage = (s, base) => own(s) === 1 ? base : ten(base * own(s));
 export const worker = s => wage(s, C.worker.wage), rep = s => wage(s, C.rep.wage);
+/** What somebody on contract costs, from the wage of an employee. */
+export const temp = one => ten(one * C.hire.temp);
 /** A cost that follows the general prices. */
 export const cost = (s, base) => prices(s) === 1 || !base ? base : base < 1000 ? r(base * prices(s)) : ten(base * prices(s));
 /** What the trade raises salaries by this January, in percent: around 3, more in good times. */

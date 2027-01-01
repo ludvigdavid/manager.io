@@ -6,7 +6,7 @@ import * as St from './staff.js';
 import * as P from './people.js';
 import { fixedCosts } from './insights.js';
 
-export const SETTLED = 4; // months until everything decided today has taken effect. The longest notice is three
+export const SETTLED = 4; // months until everything decided today has taken effect. Staff have three months of notice
 /** The company i months from now if nothing more is decided. For costs only. */
 export function company(s, i) {
   const p = s.plan, months = s.model || (p.model ? C.model.months : 0), model = i < months ? months - i : 0; if (i <= 0) return s;

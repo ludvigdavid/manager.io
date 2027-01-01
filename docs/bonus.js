@@ -5,6 +5,7 @@ import * as E from './engine.js';
 import * as Mk from './markets.js';
 import * as B from './budget.js';
 import * as Ads from './ads.js';
+import * as St from './staff.js';
 import * as Pay from './pay.js';
 
 const r = Math.round, clamp = v => Math.min(1, Math.max(0, v)), pct = v => E.dec(v) + '%', sum = (l, f) => l.reduce((a, x) => a + f(x), 0);
@@ -54,8 +55,8 @@ export function settle(s, now) {
   if (s.month % 12 === 0 || !b.rule.cap) { b.rule = { cap: s.strategy.bonus, all: !!s.strategy.bonusAll }; }
   for (const id of Object.keys(b.base)) if (id !== 'staff' && !E.has(s, id)) delete b.base[id]; // whoever leaves during the year loses it
   if (!b.rule.cap) { b.base = {}; b.now = []; return 0; }
-  for (const x of C.managers) if (E.has(s, x.id)) b.base[x.id] = (b.base[x.id] || 0) + E.role(s, x.id).wage;
-  const staff = s.workers * Pay.worker(s) + s.reps * Pay.rep(s); if (b.rule.all && staff) b.base.staff = (b.base.staff || 0) + staff;
+  for (const x of C.managers) if (E.has(s, x.id) && !s.people?.list[x.id]?.c) b.base[x.id] = (b.base[x.id] || 0) + E.role(s, x.id).wage;
+  const staff = (s.workers - St.hired(s, 'workers')) * Pay.worker(s) + (s.reps - St.hired(s, 'reps')) * Pay.rep(s); if (b.rule.all && staff) b.base.staff = (b.base.staff || 0) + staff;
   const rows = judge(s, [...s.history.slice(s.month - s.month % 12), now]), total = sum(rows, x => x.amount), d = total - b.booked; b.booked = total; b.now = rows;
   if (s.month % 12 === 11) { b.last = { year: E.yearOf(s.month), cap: b.rule.cap, rows, total }; b.due = total; b.booked = 0; b.base = {}; b.now = []; }
   return d;

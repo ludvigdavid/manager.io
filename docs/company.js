@@ -86,6 +86,11 @@ export const COMPANY = {
   line: { cost: 450000, capacity: 800, seats: 4, rent: 15000, life: 60 },
   hall: { lines: 10, rent: 40000, admin: 25000, once: 250000, most: 6 }, // a factory has room for ten lines. The next ones take another building
   worker: { wage: 40000, output: 250, name: 'production staff' },
+  // What one decision may cost with free rein, as a part of an ordinary month's sales, so that it grows with the company. For marketing it is all the ads together in a month
+  rein: { cfo: 0.5, production: 1, sales: 1, marketing: 0.08 },
+  // Two ways to hire. Employees have notice in months, staff and boss. People on contract cost this many times an employee, and can leave when any month closes.
+  // Agencies take about 360 kr an hour for somebody in industry, 60 000 a month, and an interim manager costs at least 10 000 kr a day, 210 000 a month
+  hire: { staff: 3, boss: 6, temp: 1.5, interim: 2 },
   rep: { wage: 45000, retailers: 20, orders: 36, most: 40 }, // most: a team that reaches every shop in the country worth a visit
   // Stores to write to, all invented. size: pairs they take in an average month, likes: the kinds of shoe they sell, brand, aware and sold: what they ask of you before they talk, pays: their price as a share of yours, wait: months until they pay, back: they want to return what isn't sold.
   stores: [

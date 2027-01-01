@@ -18,6 +18,7 @@ import * as Price from './pricing.js';
 import * as Ch from './change.js';
 import * as After from './after.js';
 import * as Meet from './meeting.js';
+import * as St from './staff.js';
 import * as Run from './running.js';
 import * as Cr from './credit.js';
 import { copy } from './copy.js';
@@ -26,9 +27,11 @@ const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', of = (k, id) => C[k].find
 const next = (k, id, by = 1) => C[k][C[k].findIndex(x => x.id === id) + by];
 const plan = (k, name, show, more = {}) => ({ name, get: s => s.plan[k], put: (s, v) => { s.plan[k] = v; }, show, edit: k, ...more });
 const way = (k, name) => ({ name, get: s => s.strategy[k], put: (s, v) => { s.strategy[k] = v; }, show: v => of(k, v).short, edit: k });
+const temps = (k, name) => ({ name, get: s => St.temps(s, k), put: (s, v) => { (s.plan.temps ??= {})[k] = v; }, show: String, edit: k, later: true });
 /** Every decision a manager may take over, how to read it, set it and write it. later: it starts the month after. */
 export const KEYS = {
-  workers: plan('workers', 'Production staff', String, { later: true }), reps: plan('reps', 'Sales team', String, { later: true }),
+  workers: plan('workers', 'Production staff', String, { later: true, put: (s, v) => St.resize(s, 'workers', v) }), reps: plan('reps', 'Sales team', String, { later: true, put: (s, v) => St.resize(s, 'reps', v) }),
+  temps_workers: temps('workers', 'Production staff on contract'), temps_reps: temps('reps', 'Sales team on contract'), temps_service: temps('service', 'Customer service on contract'),
   lines: { name: 'Production lines', get: s => s.lines + s.plan.lines, put: (s, v) => { s.plan.lines = v - s.lines; }, show: String, edit: 'lines', later: true },
   follow: { name: 'Number of pairs', get: s => !!s.plan.follow, put: (s, v) => { s.plan.follow = v; if (v) s.plan.make = E.followed(s); }, show: v => v ? 'Set by the manager' : 'Set by you', edit: 'make' },
   buffer: { name: 'Safety stock', get: s => s.strategy.buffer, put: (s, v) => { s.strategy.buffer = v; }, show: v => v + '%', edit: 'buffer' },
@@ -106,10 +109,14 @@ export function yes(s, i) {
   if (x.cost && lack > 0 && E.has(s, 'cfo')) { s.plan.loan += Math.ceil(lack / 10000) * 10000; E.cleanPlan(s); const to = s.b.loan + s.plan.loan; if (to !== from) s.auto.done.push({ who: 'cfo', key: 'loan', from, to, why: 'To pay for what you said yes to.', cost: 0, yes: 1 }); }
   s.auto.held.splice(i, 1); if (s.plan.follow) s.plan.make = E.followed(s);
 }
+/** The owner lets a manager decide for more, enough for what they just asked for and a bit beyond. Returns the new limit. */
+export const wider = x => { const n = x.need * 1.25, k = n >= 1e7 ? 1e6 : n >= 1e6 ? 1e5 : 1e4; return Math.ceil(n / k) * k; };
 /** One decision goes back to what it was, and the manager leaves it alone for three months. */
 export function back(s, i) {
   const x = s.auto?.m === s.month && s.auto.done[i]; if (!x) return;
-  if (KEYS[x.key].get(s) === x.to) { if (x.key === 'ads') { s.plan.ads = s.auto.keep.ads; s.plan.adTotal = s.auto.keep.total; } else KEYS[x.key].put(s, x.from); if (x.key === 'follow') s.plan.make = s.auto.keep.make; }
+  for (const y of s.auto.done) if (y.with === x.key && y.who === x.who) y.back = true;
+  const t = s.auto.done.find(y => y.with === x.key && y.key.startsWith('temps_'));
+  if (KEYS[x.key].get(s) === x.to) { if (x.key === 'ads') { s.plan.ads = s.auto.keep.ads; s.plan.adTotal = s.auto.keep.total; } else KEYS[x.key].put(s, x.from); if (x.key === 'follow') s.plan.make = s.auto.keep.make; if (t) KEYS[t.key].put(s, t.from); }
   const p = P.get(s, x.who); if (p) p.rest[x.key] = s.month + 3; x.back = true; E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s);
 }
 const CEO = s => ({ id: 'ceo', name: E.role(s, 'ceo').name, icon: E.role(s, 'ceo').icon });
@@ -150,21 +157,24 @@ function act(s, only, under = null, no = {}) {
   // What is left when this month's bills are paid, with what the bank still lends. The CFO wants a month of fixed costs on top
   const due = () => E.due(s), booked = Adv.booked(s), free = () => Adv.afford(s) - booked + s.plan.loan + Math.max(0, P.lends(s, E.loanLimit(s)) - s.b.loan - s.plan.loan) - spent;
   let spent = 0;
-  const stop = (who, key, to, why, reason, cost, more, ask) => held.push({ who, key, to, why: reason, for: why, cost, more, name: Ceo.name(s, Ceo.bundle([{ who, key, from: KEYS[key].get(s), to, cost }]).map(g => ({ ...g, dir: typeof to === 'number' ? to > KEYS[key].get(s) ? 'Up' : 'Down' : '' }))[0]), ...(ask ? { ask: 1 } : {}) });
+  const stop = (who, key, to, why, reason, cost, more, ask, need = cost) => held.push({ need, who, key, to, why: reason, for: why, cost, more, name: Ceo.name(s, Ceo.bundle([{ who, key, from: KEYS[key].get(s), to, cost }]).map(g => ({ ...g, dir: typeof to === 'number' ? to > KEYS[key].get(s) ? 'Up' : 'Down' : '' }))[0]), ...(ask ? { ask: 1 } : {}) });
   const set = (who, key, to, why, cost = 0, more = []) => {
     const k = KEYS[key], from = k.get(s); if (to === undefined || to === from || done.some(x => x.key === key)) return;
     if (no[key]) { const limit = under?.limit && cost > under.limit; stop(who, key, to, why, limit ? `It costs ${kr(cost)}, and you allow ${kr(under.limit)} a month.` : `The CEO said no. ${no[key]}`, cost, more, limit); if (!limit) held.at(-1).ceo = true; return; }
     if (only && under) { if (P.get(s, who)?.rest?.[key] > s.month) return; }
     else if (only) {
-      const max = s.people.rein[who]; if (P.get(s, who)?.rest?.[key] > s.month) return;
+      const max = P.limit(s, who); if (P.get(s, who)?.rest?.[key] > s.month) return;
       if (key === 'ads') { to = Math.min(to, max); if (to === from) return; }
-      else if (key.startsWith('ads_')) { const n = Ads.total(s.plan.ads) + Mk.open(s).reduce((a, x) => a + x.ads, 0) - from + to; if (to > from && n > max) { stop(who, key, to, why, `All ads together would cost ${kr(n)} a month, and you allow ${kr(max)}.`, cost, more, true); return; } }
+      else if (key.startsWith('ads_')) { const n = Ads.total(s.plan.ads) + Mk.open(s).reduce((a, x) => a + x.ads, 0) - from + to; if (to > from && n > max) { stop(who, key, to, why, `All ads together would cost ${kr(n)} a month, and you allow ${kr(max)}.`, cost, more, true, n); return; } }
       else if (cost > max) { stop(who, key, to, why, `It costs ${kr(cost)}, and you allow ${kr(max)}.`, cost, more, true); return; }
     }
     if (cost > 0 && boss && who !== 'cfo' && free() < cost) { stop(who, key, to, why, `The CFO said no. It costs ${kr(cost)}${['workers', 'reps', 'service', 'ads'].includes(key) ? ' over three months' : ['lines', 'place'].includes(key) ? ' with the first three months' : ''}, and the account can\u2019t carry that.`, cost, more, only && !under); return; }
-    k.put(s, to); E.cleanPlan(s); const now = k.get(s); if (now === from) return;
+    const t = KEYS['temps_' + key], temp = t?.get(s); k.put(s, to); E.cleanPlan(s); const now = k.get(s); if (now === from) return;
     spent += Math.max(0, cost); done.push({ who, key, from, to: now, why, cost: Math.max(0, cost) });
+    if (t && t.get(s) !== temp) done.push({ who, key: 'temps_' + key, with: key, from: temp, to: t.get(s), why: 'Those on contract can leave at once.', cost: 0 });
   };
+  // How many are employed and how many are on contract is one decision
+  const crew = (x, why, more, cost) => { const was = s.plan.workers, had = St.temps(s, 'workers'); set('production', 'workers', x.all, why, cost, [['temps_workers', x.temp]]); if (s.plan.workers !== x.all || St.temps(s, 'workers') === x.temp || no.workers) return; if (was !== x.all) { const i = done.findIndex(y => y.key === 'temps_workers'); if (i >= 0) done.splice(i, 1); } KEYS.temps_workers.put(s, x.temp); E.cleanPlan(s); done.push({ who: 'production', key: 'temps_workers', with: 'workers', from: had, to: x.temp, why: more, cost: 0 }); };
   const wage = n => n * 3;
 
   const room = (who, g) => {
@@ -192,27 +202,30 @@ function act(s, only, under = null, no = {}) {
     if (said('cfo', 'managers')) notes.push(['cfo', 'I suggested fewer managers. For some reason nobody seconded it.']);
   }
   // Room for the orders. Without somebody in production the CEO sees to it, and anyone else can only say so
-  const doer = has('production') ? 'production' : !E.has(s, 'production') && E.has(s, 'ceo') && s.plan.managers.ceo && (!only || under) ? 'ceo' : null, limit = !only ? Infinity : under ? under.limit ?? Infinity : s.people.rein[doer] ?? Infinity, g = Adv.growth(s, limit);
+  const doer = has('production') ? 'production' : !E.has(s, 'production') && E.has(s, 'ceo') && s.plan.managers.ceo && (!only || under) ? 'ceo' : null, limit = !only ? Infinity : under ? under.limit ?? Infinity : P.limit(s, doer) ?? Infinity, g = Adv.growth(s, limit);
   if (doer) room(doer, g);
   else if (g && g.who !== 'production' && list.some(x => x.id === g.who) && g.kind !== 'near') notes.push([g.who, `${g.title}. Production isn\u2019t my area, so that one is yours, or for somebody you hire.`]);
   // What didn't work is taken back first, so that nothing else is decided on top of it
   for (const [who, key] of [['sales', 'price'], ['marketing', 'ads'], ['production', 'supplier']]) { const x = has(who) && After.back(s, key); if (x) set(who, key, x.from, `It left less than before${x.by === 'you' ? '' : ', and it was my idea'}.`); }
   if (has('production')) {
     const out = said('production', 'missed', 'out'), peak = said('production', 'peak'), idle = said('production', 'idle'), pile = said('production', 'stock', 'pile', 'full'), now = E.expected(s, s.month + 1), most = E.flow({ ...s, lines: s.lines + s.plan.lines, workers: s.plan.workers });
+    const calm = E.buys(s) ? 0 : Math.min(St.temps(s, 'workers'), s.plan.workers - Math.ceil(Math.min(Math.max(now, s.plan.follow ? E.followed(s) : 0), (s.lines + s.plan.lines) * C.line.capacity) * 1.05 / E.output(s))); // people on contract who have nothing to do next month
     { const c = said('production', 'cover') && Adv.cover(s); if (c) set('production', 'fill', c.to, `More is ordered than we can make, and a bought pair leaves ${kr(Math.max(c.g.web, c.g.shops))}.`); }
     const dr = said('production', 'direct', 'shelf') && Adv.direct(s); if (dr) set('production', 'drop', dr.to, dr.back ? 'We have shelves, so we should use them.' : 'Better a late pair than none.');
     const src = said('production', 'source') && Adv.source(s); if (src) { if (src.can) set('production', 'supplier', src.x.id, src.x.lead ? `It saves about ${kr(r(src.gain / 1000) * 1000)} a month.` : 'We get more pairs into the same storage.', src.pay); else notes.push(['production', `The ${src.x.name.toLowerCase()} is cheaper, but the account can\u2019t carry paying up front yet.`]); }
     if ((out || peak || pile || g?.kind === 'few') && !s.plan.follow) set('production', 'follow', true, 'I set the pairs from the orders and the season from now on.');
-    if (g && g.kind !== 'near' && g.kind !== 'few') { /* the room is seen to above */ }
+    if (g && g.kind !== 'near' && g.kind !== 'few' && !(g.kind === 'season' && !E.buys(s) && s.plan.workers < E.crew(s))) { /* the room is seen to above */ }
     else if ((out || peak) && now > most) {
       if (E.buys(s)) notes.push(['production', `The storage holds ${E.fmt(most)} pairs, and next month may need more.`]);
       else {
         const one = E.output(s), had = s.lines + s.plan.lines, full = lines => Math.ceil(Math.min(now, lines * C.line.capacity) / one), n = full(had);
-        const to = n > s.plan.workers ? Adv.crewWorth(s, n) : n;
-        if (to > s.plan.workers) set('production', 'workers', to, `The orders of the coming three months pay for ${to - s.plan.workers > 1 ? 'them' : 'one more'}, with a month of notice counted in.`, wage((to - s.plan.workers) * Pay.worker(s)));
-        else if (n > s.plan.workers) notes.push(['production', `We could use more people next month, but it is soon over, and whoever we hire has at least a month of notice. ${E.filler(s) ? 'It is cheaper to buy the pairs we can\u2019t make.' : 'I make pairs early instead, as far as it goes.'}`]);
+        const x = Adv.crewWorth(s, n), to = x.all, on = St.temps(s, 'workers'), more = to - s.plan.workers, short = x.temp > on;
+        if (more > 0 || more === 0 && x.temp < on) crew(x, short ? x.temp - on < more ? 'Some are needed for a long time, and the rest only while it is this busy.' : 'It is only this busy for a while, so they come on contract.' : `The orders of the coming four months pay for ${more > 1 ? 'them' : 'one more'}, with three months of notice counted in.`, short ? 'They cost more, but leave as soon as it calms down.' : 'The work lasts, and employees cost less.', short ? 1.5 * more * Pay.worker(s) : wage(Math.max(0, more) * Pay.worker(s)));
+        else if (n > s.plan.workers) notes.push(['production', `We could use more people next month, but the extra pairs don\u2019t pay for anybody, not even on contract. ${E.filler(s) ? 'It is cheaper to buy the pairs we can\u2019t make.' : 'I make pairs early instead, as far as it goes.'}`]);
       }
-    } else if (out && s.strategy.buffer < 30 && (Pn.why(h)?.id ?? 'more') === 'more') set('production', 'buffer', Math.min(30, s.strategy.buffer + { cautious: 5, balanced: 10, bold: 15 }[P.kindOf(s, 'production')]), 'So we don\u2019t run out again.', r(now * 0.1) * E.materialCost(s));
+    } else if (calm > 0) { set('production', 'workers', s.plan.workers - calm, 'The busy time is over, and they are on contract.'); }
+    else if (St.temps(s, 'workers') && !out && !idle && (x => x.all === s.plan.workers && x.temp < St.temps(s, 'workers'))(Adv.crewWorth(s, s.plan.workers))) crew(Adv.crewWorth(s, s.plan.workers), '', 'The work lasts, and employees cost less.', 0);
+    else if (out && s.strategy.buffer < 30 && (Pn.why(h)?.id ?? 'more') === 'more') set('production', 'buffer', Math.min(30, s.strategy.buffer + { cautious: 5, balanced: 10, bold: 15 }[P.kindOf(s, 'production')]), 'So we don\u2019t run out again.', r(now * 0.1) * E.materialCost(s));
     else if (idle && !out && !peak) { set('production', 'workers', Math.min(s.plan.workers, Adv.crewNeed(s)), 'We are paid for hours we don\u2019t use.'); const x = done.find(y => y.key === 'workers' && y.to < y.from); if (x) x.why += Adv.leaving(s); }
     else if (s.month % 12 === 1 && !out && Pay.pull(s, 'production') >= 0.5 && s.strategy.buffer > 0) set('production', 'buffer', Math.max(0, s.strategy.buffer - r(C.bonus.pull.buffer * Pay.pull(s, 'production'))), 'Less money tied up on the shelves, which my bonus is counted on.');
     else if (pile && s.strategy.buffer > 0) set('production', 'buffer', Math.max(0, s.strategy.buffer - { cautious: 15, balanced: 10, bold: 5 }[P.kindOf(s, 'production')]), 'We have more than enough on the shelves.');
@@ -296,7 +309,7 @@ export function settle(s) {
   if (s.orders?.m === s.month) for (const x of s.orders.done) { const v = KEYS[x.key].get(s); if (v !== x.to) x.now = v; }
   // What each one decided and the player let stand goes on their own record
   const told = s.brief?.m === s.month ? { m: s.month, ceo: true, done: s.brief.list.filter(b => b.done).flatMap(b => b.items) } : null;
-  for (const o of [s.auto, s.orders, told]) if (o?.m === s.month) for (const x of o.done) for (const who of o.ceo ? ['ceo', x.who] : [x.who]) { const p = P.get(s, who); if (p && !x.back && KEYS[x.key].get(s) === x.to && !p.log.some(y => y.m === s.month && y.key === x.key)) p.log = [{ m: s.month, key: x.key, from: x.from, to: x.to, why: x.why, auto: o === s.auto, by: x.who }, ...p.log].slice(0, who === 'ceo' ? 80 : 24); }
+  for (const o of [s.auto, s.orders, told]) if (o?.m === s.month) for (const x of o.done) for (const who of o.ceo ? ['ceo', x.who] : [x.who]) { const p = P.get(s, who); if (p && !x.back && KEYS[x.key].get(s) === x.to && !p.log.some(y => y.m === s.month && y.key === x.key)) (p.made = (p.made ?? p.log.length) + 1, p.log = [{ m: s.month, key: x.key, from: x.from, to: x.to, why: x.why, auto: o === s.auto, by: x.who }, ...p.log].slice(0, who === 'ceo' ? 80 : 24)); }
 }
 
 const share = h => (a => a.want ? a.sold / a.want * 100 : null)(Mk.all(h)), pct = v => r(v) + '%';
@@ -312,7 +325,7 @@ const PROOF = {
 export function outcome(s, who, x) {
   const at = x.m + (KEYS[x.key].later || x.key === 'loan' && x.to < x.from ? 1 : 0), a = s.history.find(h => h.m === x.m - 1), b = s.history.find(h => h.m === at); if (!a || !b) return null;
   const p = PROOF[x.by || who]([x]), v = p.of(a), w = p.of(b); if (v === null || w === null) return null;
-  const same = p.show(v) === p.show(w); return { name: p.name, from: p.show(v), to: p.show(w), better: same ? null : w > v === p.up };
+  const same = p.show(v) === p.show(w); return { name: p.name, from: p.show(v), to: p.show(w), better: same ? null : w > v === p.up, size: Math.abs(w - v) / Math.max(1, Math.abs(v)) };
 }
 /** What the managers report about the last time you got mad, or null. One meeting month long. */
 export function report(s) {

@@ -259,3 +259,5 @@ dialog.tabs{height:min(88dvh,860px)}
 .wcmp{display:grid;margin-top:12px;font-size:15px}.wcmp>div{display:grid;grid-template-columns:1fr 1.1fr 1.1fr;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}.wcmp>div>:nth-child(n+2){text-align:right}.wcmp .hd1{border:0;color:var(--mute);font-size:14px;padding-top:0}.wis{display:grid;gap:18px}
 .lnx{display:grid;gap:14px}.lnx:empty{display:none}
 .bkto{display:inline-flex;align-items:center;gap:2px;min-height:44px;margin:-8px 0 -6px -6px;color:var(--accent);font-size:17px;justify-self:start}.bkto svg{width:22px;height:22px}
+
+.nums{margin:14px 0 0;border-block:1px solid var(--line)}.nums div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;font-size:15px}.nums div+div{border-top:1px solid var(--line)}.nums b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}

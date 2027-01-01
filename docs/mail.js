@@ -3,6 +3,7 @@
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as P from './people.js';
+import * as Bye from './farewell.js';
 import * as Voice from './voices.js';
 import * as I from './insights.js';
 import * as Coach from './coach.js';
@@ -39,11 +40,19 @@ function written(s, extra) {
     add('account', FROM.bank, 'Your business account is open', [`There is ${kr(s.b.cash)} in it${s.b.loan ? `, and a loan of ${kr(s.b.loan)}` : ''}.`, `The account can go ${kr(E.overdraft(s))} below zero. If it is past that when a month closes, you get one month to put it right. The second time the company is over.`], [['See the account', 'account', '']]);
   } else {
     if (Coach.help(s) === 'learn') { const l = I.findings(s, 1).slice(0, 3), sig = l.map(x => x.id).join(); if (l.length && (s.learned?.sig !== sig || s.month - s.learned.m >= 6)) { s.learned = { sig, m: s.month }; add('learn', FROM.advisor, `What the numbers say about ${name(h.m)}`, l.map(x => `${x.title}. ${x.text}`), l.map(x => [x.title, 'finding', x.id, '1'])); } }
-    for (const v of Voice.news(s).filter(v => !['meeting'].includes(v.link[0])).slice(0, SAID).reverse()) add(`v-${v.id}`, v.who === 'advisor' ? FROM.advisor : boss(s, v.who), v.title, v.text, [['Look at it', v.link[0], v.link[1]]], { v: v.id, lv: v.level, ...(/^cfo-(over|due)|-retire-/.test(v.id) ? { crit: 1 } : {}), ...(['proposal', 'auto'].includes(v.link[0]) ? { ask: 1 } : {}) });
+    for (const v of Voice.news(s).filter(v => !['meeting'].includes(v.link[0])).slice(0, SAID).reverse()) add(`v-${v.id}`, v.who === 'advisor' ? FROM.advisor : boss(s, v.who), v.title, v.text, [['Look at it', v.link[0], v.link[1]]], { v: v.id, lv: v.level, ...(/^cfo-(over|due)|-retire-/.test(v.id) ? { crit: 1 } : {}), ...(['proposal', 'auto'].includes(v.link[0]) || /-retire-/.test(v.id) ? { ask: 1 } : {}) });
   }
+  // A job that is empty is said at once, with somebody to say yes to. Who went, when and why
+  for (const g of h ? s.gone || [] : []) if (g.m === s.month && ['pay', 'ceo'].includes(g.why) && !E.has(s, g.id) && !s.plan.managers[g.id]) { const who = ['ceo', 'cfo', 'sales', 'production', 'marketing'].find(id => E.has(s, id)), a = E.role(s, g.id).name, job = /^C/.test(a) ? a : a.toLowerCase(), t = P.farewell(g);
+    add(`gone-${g.id}`, who ? boss(s, who) : { n: g.n, as: a, i: E.role(s, g.id).icon }, g.why === 'ceo' ? `We let ${g.n} go` : t, [`${g.n} was your ${job}${g.from > 0 ? ` from ${E.dated(g.from)} to ${E.dated(g.m - 1)}` : ` until ${E.dated(g.m - 1)}`}.${g.why === 'ceo' ? ' We lose money, and the wage gave too little back.' : ''}`, g.why === 'ceo' ? 'The job can stay empty until we can afford it.' : 'Nobody has taken over, so the job is empty until you choose somebody.'], [[`Choose a new ${job}`, 'boss', g.id]], { v: `${who || g.id}-hire-${g.id}-${g.m}`, lv: 0.9, crit: 1, ...(g.why === 'ceo' ? {} : { ask: 1 }) }); }
+  // Whoever retires writes a last email, in their own voice. When nobody takes over, it is also where to choose somebody
+  for (const g of h ? s.gone || [] : []) if (g.m === s.month && g.why === 'retired') { const x = Bye.letter(s, g), y = C.managers.find(m => m.id === g.id) ? E.role(s, g.id) : C[g.id], open_ = !g.next && !E.has(s, g.id) && !s.plan.managers[g.id], a = /^(C|FP|M&)/.test(y.name) ? y.name : y.name.toLowerCase();
+    add(`bye-${g.id}`, { n: g.n, as: y.name, i: y.icon }, x.s, open_ ? [...x.b.slice(0, -1), 'Nobody has my job yet, so please choose somebody.', x.b.at(-1)] : x.b, open_ ? [[`Choose a new ${a}`, 'boss', g.id]] : [], { k: 'bye', nums: x.list, ...(open_ ? { v: `bye-hire-${g.id}-${g.m}`, lv: 0.9, crit: 1, ask: 1 } : { log: 1 }) }); }
   { const x = h && An.letter(s); if (x) add('an', { n: s.analyst.name, as: C.analyst.name, i: C.analyst.icon }, x.title, x.text, [], { k: 'an', list: x.list, ...(x.quiet ? { log: 1 } : {}) }); }
   { const x = h && Mn.letter(s); if (x) add('mna', { n: s.mna.name, as: C.mna.name, i: C.mna.icon }, x.title, x.text, x.links); }
   for (const x of extra) add(x.id, x.from || (x.f ? FROM[x.f] || boss(s, x.f) : FROM.trade), x.s, x.b, x.l, { ...(x.ask ? { ask: 1 } : {}), ...(x.log ? { log: 1 } : {}) });
+  // Several decisions over the limit come in one email. With a CEO everything does
+  { const l = out.filter(x => /-ask-/.test(x.v || '')); if (l.length > 1 && !E.has(s, 'ceo')) { for (const x of l) { x.c = 1; out.splice(out.indexOf(x), 1); } add('limits', l.at(-1).f, `${l.length} decisions need your yes`, 'They cost more than you let us decide on our own.', [], { k: 'limits', ask: 1, parts: l.map(x => x.id).reverse() }); out.at(-1).kids = l; } }
   const n = s.news; if (n && !n.bank && !/owes more/.test(n.title)) add('news', n.loss ? FROM.estate : n.eco ? FROM.business : FROM.trade, n.title, n.text, [], n.loss && n.loss - (n.cover || 0) > Math.min(E.equity(s) * 0.1, usual(s) * 0.5) ? { ...(n.loss - (n.cover || 0) > usual(s) ? { crit: 1 } : {}) } : { log: 1 }); // a shop that doesn't pay can turn a good month into a loss, and then it has to be said
   const o = E.offerInfo(s); if (o && !Run.handles(s)) add('offer', FROM[s.offer.id], o.title, o.body, [], { k: 'offer', ask: 1 });
   const left = C.bank.under - (s.under || 0); if (s.under && !s.over && (s.under === 1 || left <= 3)) add('under', FROM.bank, 'You owe more than you own', [`The equity in your company is ${kr(E.equity(s))}.`, left > 1 ? `If it stays below zero, we have to stop the company in ${left} months.` : `If it is still below zero when ${name(s.month)} closes, we have to stop the company.`], [['Look at the balance sheet', 'toreports', '']], { crit: 1 });
@@ -69,7 +78,7 @@ const away = x => Object.assign(x, { a: 1, r: 1 });
 export function collect(s, extra = () => []) {
   s.mail = (s.mail || []).filter(x => x.f.n !== 'Your bookkeeper'); // wrote until 0.65
   if (s.mailed === s.month || s.over) return false; for (const x of s.mail) { x.r = 1; if (x.v && x.m === s.mailed && !(s.heard[x.v]?.m >= x.m)) s.heard[x.v] = { level: x.lv, m: x.m }; }
-  let l = written(s, extra().filter(Boolean)).reverse(); const log = l.filter(x => x.log && s.history.length > 11).map(away); l = l.filter(x => !log.includes(x)); if (E.has(s, 'ceo') && s.history.length) l = summed(s, l); l.push(...log);
+  let l = written(s, extra().filter(Boolean)).reverse().flatMap(x => { const k = x.kids || []; delete x.kids; return [x, ...k]; }); const log = l.filter(x => x.log && s.history.length > 11).map(away); l = l.filter(x => !log.includes(x)); if (E.has(s, 'ceo') && s.history.length) l = summed(s, l); l.push(...log);
   // The oldest move on to the archive by themselves, and out of there when it is full
   let a = 0, n = 0; s.mail = [...l, ...(s.mail || [])].filter(x => { if (x.c) return true; if (!x.a && ++n > KEEP) x.a = 1; return !x.a || ++a <= KEPT; }); const kept = new Set(s.mail.flatMap(x => [...(x.parts || []), x.an])); s.mail = s.mail.filter(x => !x.c || kept.has(x.id)); s.mailed = s.month; return true;
 }

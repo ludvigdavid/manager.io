@@ -250,15 +250,17 @@ export function lines(s) {
 
 /** How many people production needs: the most in any month until three months after the last one hired could have left, so nobody is let go for a dip in the season. */
 export function crewNeed(s) {
-  const n = St.months(St.newest(s, 'workers'), s.month) + 3, top = Math.max(...Array.from({ length: n + 1 }, (_, i) => E.expected(s, s.month + i)));
+  const n = St.wait(s, 'workers') + 3, top = Math.max(...Array.from({ length: n + 1 }, (_, i) => E.expected(s, s.month + i)));
   return Math.max(1, Math.ceil(Math.min(top * 1.1, (s.lines + s.plan.lines) * C.line.capacity) / E.output(s)));
 }
-/** How many it pays to employ for the orders that are coming. Whoever is hired starts next month and has a month's notice, so the pairs of three months have to pay for three months' wages.
-    A short peak is cheaper to meet with pairs made early or bought. */
+/** How many it pays to employ for the orders that are coming, and how many more on contract. Whoever is employed starts next month and has three months' notice, so the pairs of four months have to pay for four months' wages.
+    Somebody on contract leaves when it is over, so next month's pairs have to pay for one dearer month. */
 export function crewWorth(s, most) {
-  const one = E.output(s), u = believes(s, 'production'), f = E.filler(s), each = f ? Math.max(0, E.fillPrice(s) - E.materialCost(s)) : Math.max(0, u?.left || 0), room = (s.lines + s.plan.lines) * C.line.capacity, need = [1, 2, 3].map(i => Math.min(room, E.expected(s, s.month + i)));
-  let n = s.plan.workers; while (n < most && need.reduce((a, x) => a + Math.max(0, Math.min(one, x - n * one)), 0) * each > Pay.worker(s) * 3) n++;
-  return n;
+  const one = E.output(s), u = believes(s, 'production'), f = E.filler(s), each = f ? Math.max(0, E.fillPrice(s) - E.materialCost(s)) : Math.max(0, u?.left || 0), room = (s.lines + s.plan.lines) * C.line.capacity, need = [1, 2, 3, 4].map(i => Math.min(room, E.expected(s, s.month + i)));
+  const wage = Pay.worker(s), pairs = (x, n) => Math.max(0, Math.min(one, x - n * one)), now = St.temps(s, 'workers'); let n = s.plan.workers - now, temp = 0;
+  while (n < most && need.reduce((a, x) => a + pairs(x, n), 0) * each > wage * need.length) n++;
+  while (n + temp < most && pairs(need[0], n + temp) * each > Pay.temp(wage)) temp++;
+  return { all: n + temp, temp };
 }
 /** When those who get notice leave, and what they cost until then. Asked when the plan already has the new number. */
 export function leaving(s) {

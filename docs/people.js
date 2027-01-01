@@ -1,7 +1,7 @@
 // The managers as people: how much risk they take, how good they are, and how both change. Balanced and experienced managers act exactly as the rules say.
 // The style is a number from -1 (cautious) to 1 (bold). Nobody is told it: the player sees the word for it, and what they do. Pure functions, except those that say otherwise.
 import { COMPANY as C } from './company.js';
-import { months } from './staff.js';
+import * as St from './staff.js';
 import { drive } from './pay.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -28,6 +28,13 @@ const own = (s, id) => { const p = get(s, id); return p ? p.k * (p.start === nul
 export const skill = (s, id) => s?.coach?.[id] ? 0 : own(s, id) * (1 + drive(s, id)) * (id !== 'ceo' && s?.managers?.ceo ? 1 + C.managers.find(x => x.id === 'ceo').lead * own(s, 'ceo') : 1);
 /** Whether they decide by themselves in their own area. With a CEO who has free rein, everyone they lead does, within the CEO’s limit. */
 export const free = (s, id) => { const f = s.people?.rein || {}, in_ = x => !!s.managers?.[x] && !!s.plan.managers?.[x] && !s.coach?.[x]; return in_(id) && (in_('ceo') && f.ceo !== undefined || f[id] !== undefined); };
+/** What a decision may cost with free rein: what the owner has set, or the same part of a month's sales when the company has grown since. */
+const month = s => { const l = s.history.slice(-12); return l.length ? l.reduce((a, h) => a + h.pl.revenue, 0) / l.length : 0; }, tidy = n => { const k = n >= 1e7 ? 5e5 : n >= 1e6 ? 1e5 : 1e4; return Math.ceil(n / k) * k; };
+export const limit = (s, id) => { const n = s.people?.rein?.[id]; return n === undefined ? undefined : Math.max(n, tidy((s.people.part?.[id] || 0) * month(s))); };
+/** Sets it. Without a sum it is what the company is large enough for. */
+export function allow(s, id, n) { const sales = month(s), p = s.people, usual = C.rein[id] || 0; n ??= Math.max({ production: 1500000, marketing: 50000, ceo: 1000000 }[id] || 300000, tidy(usual * sales)); p.rein[id] = n; (p.part ??= {})[id] = sales ? n / sales : usual; }
+/** Limits from before 0.79 were sums that stayed the same however large the company became. Nobody's gets lower. */
+export function widen(s) { for (const id of Object.keys(s.people?.rein || {})) if (C.rein[id] && s.people.part?.[id] === undefined) { const sales = month(s); (s.people.part ??= {})[id] = Math.max(C.rein[id], sales ? s.people.rein[id] / sales : 0); } }
 /** The CEO runs the whole company within the owner's rules (people.run). */
 export const runs = s => free(s, 'ceo') && !!s.people.run && !s.coach?.ceo;
 /** What the bank lends, as far as the owner lets the CEO borrow. */
@@ -63,10 +70,16 @@ export const joins = (s, id) => heir(s, id)?.start ?? Math.max(s.month + 1, (get
 export function succeed(s, id, who) { const l = s.people.heirs ||= {}; if (who) l[id] = { ...who }; else delete l[id]; }
 /** Successors who are here already, and are paid next to the one they follow. */
 export const beside = s => Object.entries(s.people?.heirs || {}).filter(([id, x]) => x.start !== undefined && s.managers?.[id]);
-/** One month's wage as notice, and one more for each full year, at most three. The same rule as for everyone else, but a manager leaves at once and gets the wages for it. */
-export const notice = (s, id) => { const p = get(s, id); return p && p.start !== null ? months(p.start, s.month) : 1; };
+/** Six months' wages as notice. They leave at once and get the wages for it. Nobody on contract has any, and whoever was hired before 0.79 has one month, and one more for each full year, at most three. */
+export const notice = (s, id) => { const p = get(s, id); return p?.c ? 0 : p?.n ?? (p && p.start !== null ? St.months(p.start, s.month) : 1); };
 /** True when the one who is there now leaves when the month closes, also when somebody else takes over. */
 export const leaves = (s, id) => !!s.managers[id] && (!s.plan.managers[id] || !!s.people?.picks[id]);
+/** Who left a job last, when and why: 'retired', 'pay', 'ceo' or 'owner'. next: who took over. m is the first month without them. */
+export function left(s, id, why, m = s.month) { const p = get(s, id); if (p) s.gone = [{ id, n: p.name, m, why, ...(heir(s, id) && why === 'retired' ? { next: heir(s, id).name } : {}), from: p.start, t: p.t, mad: p.mad || 0, made: p.made || 0, log: p.log || [], age: p.birth === undefined ? null : age(s, p), no: (s.gone?.find(x => x.id === id)?.no || 0) + 1 }, ...(s.gone || []).filter(x => x.id !== id)]; }
+/** What to say about it, in one line. */
+export const farewell = g => ({ retired: `${g.n} has retired`, pay: `${g.n} left for a better paid job`, ceo: `The CEO let ${g.n} go`, owner: `${g.n} has left` })[g.why];
+/** True for a job somebody has had before. */
+export const had = (s, id) => !!s.gone?.some(x => x.id === id) || (s.people?.round?.[id] || 0) > 0;
 /** Those who leave, and those who start next month. Works on the state it is given, before the managers are changed. */
 export function change(s) {
   const p = s.people, notes = []; if (!p) return notes;
@@ -74,19 +87,23 @@ export function change(s) {
     const now = p.list[id], h = p.heirs?.[id]; if (h && (!s.plan.managers[id] || p.picks[id] || !s.managers[id])) delete p.heirs[id];
     else if (h && h.start === undefined && s.month >= now.till - A.side) h.start = s.month;
     if (s.managers[id] && s.plan.managers[id] && !p.picks[id] && now?.till <= s.month) {
-      notes.push(`${now.name} has retired${h ? `, and ${h.name} takes over as ${title(id)}` : `. Nobody has taken over as ${title(id)}`}`);
-      if (h) { p.list[id] = aged({ ...h, h: hours(s), start: h.start ?? s.month, log: [], rest: {} }, s.month, h.age, hash(s.seed | 0, s.month, 7)); delete p.heirs[id]; p.round[id] = (p.round[id] || 0) + 1; continue; }
+      left(s, id, 'retired'); notes.push(`${now.name} has retired${h ? `, and ${h.name} takes over as ${title(id)}` : `. Nobody has taken over as ${title(id)}`}`);
+      if (h) { p.list[id] = aged({ ...h, n: C.hire.boss, h: hours(s), start: h.start ?? s.month, log: [], rest: {} }, s.month, h.age, hash(s.seed | 0, s.month, 7)); delete p.heirs[id]; p.round[id] = (p.round[id] || 0) + 1; continue; }
       s.plan.managers[id] = false;
     }
+    if (now?.emp) employ(now);
     const next = !!s.plan.managers[id], had = !!s.managers[id];
+    if (had && !next && !s.gone?.some(g => g.id === id && g.m === s.month)) left(s, id, s.auto?.m === s.month - 1 && s.auto.done.some(x => x.key === 'hire_' + id && x.to === false) ? 'ceo' : 'owner');
     if (had && (!next || p.picks[id])) { delete p.list[id]; delete p.rein[id]; if (id === 'ceo' && !next) { delete p.run; delete p.calm; } if (!next) p.round[id] = (p.round[id] || 0) + 1; }
     if (next && (!had || p.picks[id])) { const x = p.picks[id] || { ...candidates(s, id)[1], k: 1, w: 1, age: A.from[1][0] + hash(s.seed | 0, s.month, 11) % 9 }; // whoever is hired without a choice is in the middle of their working life
-      p.list[id] = { ...x, h: hours(s), start: s.month, log: [], rest: {} }; if (x.age !== undefined) aged(p.list[id], s.month, x.age, hash(s.seed | 0, s.month, 7)); p.round[id] = (p.round[id] || 0) + 1; }
+      p.list[id] = { ...x, ...(x.c ? {} : { n: C.hire.boss }), h: hours(s), start: s.month, log: [], rest: {} }; if (x.age !== undefined) aged(p.list[id], s.month, x.age, hash(s.seed | 0, s.month, 7)); p.round[id] = (p.round[id] || 0) + 1; }
   }
   p.picks = {}; return notes;
 }
+/** From contract to an ordinary job, when the month closes. */
+const employ = p => { delete p.c; delete p.emp; p.n = C.hire.boss; };
 /** The analyst starts and leaves by the same rules. */
-export function report(s) { const notes = []; for (const k of ['analyst', 'mna']) { if (s.plan[k] && s[k]?.till <= s.month) { notes.push(`${s[k].name}, your ${title(k)}, has retired. Somebody new starts now`); delete s[k]; } if (!s.plan[k]) delete s[k]; else if (!s[k]) { const taken = [...Object.values(s.people?.list || {}), s.analyst, s.mna].filter(Boolean).map(x => x.name), n = hash(s.seed | 0, s.month, k === 'mna' ? 17 : 9) % NAMES.length; s[k] = { start: s.month, name: [...NAMES.slice(n), ...NAMES.slice(0, n)].find(x => !taken.includes(x)), h: hours(s), said: {} }; } }
+export function report(s) { const notes = []; for (const k of ['analyst', 'mna']) { if (s.plan[k] && s[k]?.till <= s.month) { left(s, k, 'retired'); notes.push(`${s[k].name}, your ${title(k)}, has retired. Somebody new starts now`); delete s[k]; } if (s[k]?.emp) employ(s[k]); if (!s.plan[k]) delete s[k]; else if (!s[k]) { const taken = [...Object.values(s.people?.list || {}), s.analyst, s.mna].filter(Boolean).map(x => x.name), n = hash(s.seed | 0, s.month, k === 'mna' ? 17 : 9) % NAMES.length; s[k] = { ...(s.plan[k] === 'temp' ? { c: 1 } : { n: C.hire.boss }), start: s.month, name: [...NAMES.slice(n), ...NAMES.slice(0, n)].find(x => !taken.includes(x)), h: hours(s), said: {} }; const g = s.gone?.find(x => x.id === k && x.m === s.month); if (g) g.next = s[k].name; } }
   ages(s); return notes; }
 const title = id => (x => /^(CFO|CEO|FP&A|M&A)/.test(x) ? x : x.toLowerCase())({ analyst: C.analyst, mna: C.mna }[id]?.name || C.managers.find(x => x.id === id).name);
 /** What a month does to them: a loss makes them more careful, good months bring back who they are. */
@@ -99,5 +116,5 @@ export function drift(s, h, mood) {
   }
 }
 /** Being shouted at makes people careful. */
-export function scold(s, id) { const p = get(s, id); if (!p) return; const was = kind(p.t); p.t = clamp(p.t - 0.18, -1, 1); turn(p, was, s.month, 'You raised your voice at the meeting'); }
+export function scold(s, id) { const p = get(s, id); if (!p) return; p.mad = (p.mad || 0) + 1; const was = kind(p.t); p.t = clamp(p.t - 0.18, -1, 1); turn(p, was, s.month, 'You raised your voice at the meeting'); }
 function turn(p, was, m, why) { const now = kind(p.t); if (now !== was) p.turned = { m, from: was, to: now, why }; }
