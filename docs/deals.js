@@ -91,7 +91,7 @@ export function close(s, { cash, result, spend }, noise = true) {
   if (g.make && v.lines) { s.b.equipment += g.gear; let rest = g.gear; for (let i = 0; i < v.lines; i++) { const n = i === v.lines - 1 ? rest : r(g.gear / v.lines); rest -= n; s.lineAssets.push({ left: n, monthly: C.line.cost / C.line.life }); } s.newLines = (s.newLines || 0) + v.lines; s.plan.workers += g.people; }
   if (t.had) { s.b.shares -= t.had; delete s.shares[v.id]; }
   const paid = t.price + t.had - t.assets; s.b.goodwill += Math.max(0, paid); if (paid < 0) result('disposal', -paid); // less than what can be counted is a gain
-  s.plan.reps += g.reps; if (t.joining) spend('other', 'running', t.joining); s.sat = clamp(s.sat - D.upset, 0, 100);
+  s.plan.reps += g.reps; if (t.joining) spend('other', 'running', t.joining, 'Joining companies'); s.sat = clamp(s.sat - D.upset, 0, 100);
   absorb(s, v, g); v.moves = [{ m: s.month, icon: 'coins', text: `Was bought by ${s.name}` }, ...v.moves].slice(0, 12);
   s.deals.push({ id: v.id, m: s.month, price: t.price, joining: t.joining, sales: t.sales, ebit: t.ebit, goodwill: Math.max(0, paid), left: Math.max(0, paid), pairs: g.online, shops: g.shops, lines: g.lines, people: g.people, loan: g.loan, scale: g.scale, ...(hidden && !v.due && !v.ruled ? { flaw: { ...hidden, at: s.month + 2, known: finds(s, v), by: E.has(s, 'cfo') ? 'cfo' : s.mna ? 'mna' : 'you' } } : {}) });
   // The others don't sit still, and an empty place in the market draws somebody new
@@ -105,7 +105,7 @@ export function month(s, { spend }) {
   const notes = [];
   // Most of the customers who came along go somewhere else within two years
   for (const d of s.deals) if (d.scale && s.month > d.m && s.month <= d.m + D.leaves) s.scale = r((s.scale - d.scale * (1 - D.stays) / D.leaves) * 1e5) / 1e5;
-  for (const d of s.deals) if (d.flaw?.at === s.month) { spend('other', 'running', d.flaw.cost); notes.push(`${M.about(d).name} had ${d.flaw.text}. It cost ${E.fmt(d.flaw.cost)} kr${d.flaw.known ? d.flaw.by === 'you' ? ', as you had counted on' : `, as your ${d.flaw.by === 'mna' ? 'M&A manager' : 'CFO'} had counted on` : ''}`); }
+  for (const d of s.deals) if (d.flaw?.at === s.month) { spend('other', 'running', d.flaw.cost, `Trouble in ${M.about(d).name}`); notes.push(`${M.about(d).name} had ${d.flaw.text}. It cost ${E.fmt(d.flaw.cost)} kr${d.flaw.known ? d.flaw.by === 'you' ? ', as you had counted on' : `, as your ${d.flaw.by === 'mna' ? 'M&A manager' : 'CFO'} had counted on` : ''}`); }
   return notes;
 }
 export function newcomers(s) { const l = (s.rivals.enter || []).filter(x => x.at <= s.month); if (!l.length) return; s.rivals.enter = s.rivals.enter.filter(x => x.at > s.month); for (const x of l) M.enter(s, x.id); return l; }

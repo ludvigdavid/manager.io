@@ -1,6 +1,8 @@
 // FP&A's monthly email (the analyst until 0.75): what stood out in the closed months and why, across the whole company. Only what the books and the company's own figures show.
 // Explains and never decides. The months ahead are in fpa.js. insights() is pure, note() remembers what has been told so that nothing is repeated.
 import * as Gr from './growth.js';
+import * as B from './budget.js';
+import * as Cr from './credit.js';
 import * as Fp from './fpa.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
@@ -20,6 +22,11 @@ function month(l) {
   return { sold, rev, direct, pre, ads: -of('marketing'), work: -of('idle') - of('making'), once: -mean(l, h => (h.pl.other || 0) + (h.pl.disposal || 0) + (h.pl.impairment || 0) + (h.pl.shares || 0) + (h.pl.design || 0) - (h.pl.odd || 0)), staff: -of('salesStaff') - of('service') - of('admin') - of('bonus'), each: sold ? rev / sold : 0, cost: sold ? direct / sold : 0, left: sold ? (rev - direct) / sold : 0, abroad: mean(l, h => sum(h.abroad || [], x => x.left)) };
 }
 const season = h => Y.seasonOf(h.m, h.want ? Math.min(1, h.wholesale / Math.max(1, h.sold)) : 0), calm = l => mean(l, h => h.want / season(h)); // orders as in a month with an ordinary season
+/** One month that stands out from the ones before it, and what weighed most. Null for an ordinary month. */
+export function stands(s, i) {
+  const l = s.history, h = l[i], p = l[i - 1], six = l.slice(Math.max(0, i - 6), i); if (six.length < 3) return null; const d = h.pl.pretax - p.pl.pretax; if (Math.abs(d) < mean(six, x => Math.abs(x.pl.pretax)) * 0.6 || Math.abs(d) < 10000) return null;
+  const x = LOOK.profit({ s, h, p }), t = x?.chart.rows.filter(y => y[1] * d > 0)[0]; return t ? { d, name: t[0], v: t[1] } : null;
+}
 const spent = h => sum(h.ads || [], x => x.spend);
 
 /** Each looks at one thing. worth: what it means in kronor a month, which decides whether it stands out. rest: months before the same thing may be told again.
@@ -28,7 +35,7 @@ const LOOK = {
   // What moved the profit since the month before, in parts that add up
   profit({ s, h, p }) {
     if (!p || !p.sold && !h.sold) return; const a = month([p]), b = month([h]), d = b.pre - a.pre, unit = a.sold ? a.left : b.left, n = b.sold - a.sold, both = a.sold && b.sold ? b.sold : 0;
-    const parts = [[n > 0 ? 'More pairs sold' : 'Fewer pairs sold', n * unit], [b.each > a.each ? 'More paid for each pair' : 'Less paid for each pair', (b.each - a.each) * both], [b.cost < a.cost ? 'Cheaper shoes and delivery' : 'Dearer shoes and delivery', (a.cost - b.cost) * both], [b.ads > a.ads ? 'More spent on ads' : 'Less spent on ads', a.ads - b.ads], [b.staff > a.staff ? 'Higher costs for sales staff and office' : 'Lower costs for sales staff and office', a.staff - b.staff], ['Wages in production', a.work - b.work], ['One-off costs and new models', a.once - b.once], ['Other countries', b.abroad - a.abroad]];
+    const parts = [[n > 0 ? 'More pairs sold' : 'Fewer pairs sold', n * unit], [b.each > a.each ? 'More paid for each pair' : 'Less paid for each pair', (b.each - a.each) * both], [b.cost < a.cost ? 'Cheaper shoes and delivery' : 'Dearer shoes and delivery', (a.cost - b.cost) * both], [b.ads > a.ads ? 'More spent on ads' : 'Less spent on ads', a.ads - b.ads], [b.staff > a.staff ? 'Higher costs for sales staff and office' : 'Lower costs for sales staff and office', a.staff - b.staff], ['Wages in production', a.work - b.work], ['Invoices shops never paid', (h.pl.losses || 0) - (p.pl.losses || 0)], ['One-off costs and new models', a.once - b.once], ['Other countries', b.abroad - a.abroad]];
     parts.push(['Everything else', d - sum(parts, x => x[1])]); const big = parts.filter(x => Math.abs(x[1]) > Math.max(500, Math.abs(d) * 0.03)).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])), most = big.find(x => x[1] * d > 0 && x[0] !== 'Everything else'), back = big.find(x => x[1] * d < 0 && Math.abs(x[1]) > Math.abs(d) * 0.25); if (!most || !big.length) return;
     const usual = Y.seasonOf(h.m) / Y.seasonOf(p.m) - 1, tide = /pairs sold/.test(most[0]) && Math.abs(usual) > 0.05 && usual * n > 0;
     return { worth: Math.abs(d), title: `Profit ${d > 0 ? 'rose' : 'fell'} by ${about(Math.abs(d))}`, text: `It went from ${kr(a.pre)} in ${name(p.m)} to ${kr(b.pre)} before tax. Most of it: ${inText(most[0])}, ${way(r(most[1] / 100) * 100)}.${back ? ` ${back[0]} pulled the other way with ${way(r(back[1] / 100) * 100)}.` : ''}${tide ? ` ${name(h.m)} is usually ${usual > 0 ? 'stronger' : 'weaker'} than ${name(p.m)} in the trade, by about ${pct(Math.abs(usual) * 100)}, so a part of this is the season.` : ''}${most[0] === 'Wages in production' ? ' Wages follow the pairs into stock, and become a cost when the pairs are sold or when there is nothing to make.' : ''}`, rows: [['Profit in ' + name(p.m), kr(a.pre)], ...big.map(x => [x[0], way(x[1])]), ...(x => Math.abs(x) >= 1 ? [['Small things', way(x)]] : [])(d - sum(big, y => y[1])), ['Profit in ' + name(h.m), kr(b.pre)]], link: LINK.result, rest: 2, chart: { k: 'steps', from: [name(p.m), r(a.pre)], rows: [...big.slice(0, 5).map(x => [x[0], r(x[1])]), ...(x => Math.abs(x) >= 1 ? [['The rest', r(x)]] : [])(d - sum(big.slice(0, 5), y => y[1]))], to: [name(h.m), r(b.pre)] } };
@@ -151,7 +158,7 @@ export function insights(s, told = {}) {
   const all = Object.entries(LOOK).map(([k, f]) => { const y = f(x); return y && { id: k, ...y }; }).filter(y => y && Number.isFinite(y.worth) && y.worth >= bar);
   told.n = all.length;
   // The same thing isn't told again until some time has gone, unless it has become much larger
-  const fresh = all.filter(y => { const o = said[y.key || y.id]; if (!o) return true; const n = s.month - o.m, moved = y.sig === undefined || Math.abs(y.sig - o.s) > Math.abs(o.s) * 0.25; return n >= 12 && y.rest < 20 || n >= y.rest && moved || y.rest < 20 && moved && y.worth > o.v * 2; }).sort((a, b) => b.worth - a.worth);
+  const fresh = all.filter(y => { const o = said[y.key || y.id]; if (!o) return true; const n = s.month - o.m, moved = y.sig === undefined || Math.abs(y.sig - o.s) > Math.abs(o.s) * 0.25; return n >= 12 && y.rest < 20 || n >= y.rest && moved || n > 1 && y.rest < 20 && moved && y.worth > o.v * 2; }).sort((a, b) => b.worth - a.worth);
   return fresh.slice(0, A.most[Math.min(months(s), A.most.length) - 1] || A.most[0]);
 }
 /** This month's email, or a short one when nothing stood out. */
@@ -161,4 +168,30 @@ export function letter(s) {
   const pic = l.findIndex(x => x.chart); // one small chart a month, for the most important point that has one
   if (!l.length) return { quiet: 1, title: told.n ? `Nothing new in ${n}` : `${n} was an ordinary month`, text: `${told.n ? 'What stood out is what I have already written about.' : 'Nothing stood out from the months before.'} You sold ${pairs(Mk.all(h).sold)}${p ? `, against ${E.fmt(Mk.all(p).sold)} in ${name(p.m)}` : ''}, and profit before tax was ${kr(h.pl.pretax)}.`, list: [] };
   return { title: l[0].title, text: months(s) < 3 ? 'I am still getting to know the books, so this is short.' : `${['One thing', 'Two things', 'Three things', 'Four things'][l.length - 1]} stood out in ${n}.`, list: l.map((x, i) => ({ t: x.title, b: x.text, rows: x.rows, l: x.link, ...(i === pic ? { c: x.chart } : {}) })) };
+}
+
+/* ---------- One line of the income statement: what it was made of, for whoever asks ---------- */
+const PAIRS = { online: ['online', 'online'], wholesale: ['wholesale', 'to shops'], material: ['sold', ''], making: ['sold', ''], shipping: ['online', 'online'] };
+const FACTS = {
+  salesStaff: ['People in the sales team', h => h.reps], idle: ['Time used in production', h => pct((h.use || 0) * 100)], lineRent: ['Production lines', h => h.lines], depreciation: ['Production lines', h => h.lines], interest: ['Bank loan', h => kr(h.b.loan)], marketing: ['Orders from clicks', h => E.fmt(sum(h.ads || [], x => x.orders || 0))], tax: ['Profit before tax', h => kr(h.pl.pretax)],
+};
+/** i: the month. k: the line. value: how the line is read. who: cfo or fpa. Only closed months and what has been written down about them. */
+export function explain(s, i, k, name, value, who) {
+  const l = s.history, h = l[i], v = value(h, k), before = l.slice(Math.max(0, i - 6), i), rows = [], n = Math.abs(v), m = E.monthName(h.m), usual = before.length > 2 ? mean(before, x => value(x, k)) : null, text = [];
+  const parts = (h.what?.[k] || []).slice().sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])), big = parts[0], cost = v < 0;
+  if (!v) text.push(`There was nothing on this line in ${m}.`);
+  else if (big && Math.abs(big[1]) > n * 0.6) text.push(`Almost all of it is one thing: ${inText(big[0])}.`.replace('Almost all of it is one thing', parts.length > 1 ? 'Most of it is one thing' : 'It is one thing'));
+  else if (parts.length) text.push(`It is ${parts.length} different things in ${m}.`);
+  if (usual !== null && v && usual * v < 0) text.push(`An ordinary month it is about ${kr(r(usual / 1000) * 1000)}.`);
+  else if (usual !== null && v) { const u = Math.abs(usual), d = u ? n / u - 1 : 1; text.push(!u ? 'The six months before had nothing like it.' : Math.abs(d) < 0.1 ? `It is about the same as usual, ${about(u)} a month.` : n > u * 3 ? `An ordinary month it is about ${about(u)}, so ${m} stands out.` : `It is ${pct(Math.abs(d) * 100)} ${d > 0 ? 'more' : 'less'} than usual, which is ${about(u)} a month.`); }
+  for (const x of parts) rows.push([x[0], way(x[1])]);
+  if (parts.length) { const rest = v - sum(parts, x => x[1]); if (Math.abs(rest) >= 1) rows.push(['Not written down what it was', way(rest)]); }
+  else if (k === 'other' && v) { for (const x of h.notes || []) { const y = x.match(/^(?:You paid|Paid) ([\d\s\u00a0]+)\skr .*$/); if (y && !/bonuses|dividend|loan/.test(x)) rows.push([x.replace(/^(?:You paid|Paid) [\d\s\u00a0]+\skr (?:to |for )?/, t => /for $/.test(t) ? 'For ' : 'To '), way(-y[1].replace(/\D/g, ''))]); } if (!rows.length) text.push('The books from that time don\u2019t say more. From now on each cost is written down.'); }
+  const p = PAIRS[k], q = l[i - 1];
+  if (p && h[p[0]]) { const a = h[p[0]], e = n / a, b = q?.[p[0]] ? Math.abs(value(q, k)) / q[p[0]] : 0; rows.push([`Pairs sold${p[1] ? ' ' + p[1] : ''}`, q ? `${E.fmt(q[p[0]])} \u2192 ${E.fmt(a)}` : E.fmt(a)], ['For each pair', b ? `${kr(b)} \u2192 ${kr(e)}` : kr(e)]); if (q && b) { const byN = Math.abs((a - q[p[0]]) * b), byE = Math.abs((e - b) * a); if (Math.max(byN, byE) > n * 0.05) text.push(byN >= byE ? `Against ${E.monthName(q.m)} it is mostly the number of pairs that changed.` : `Against ${E.monthName(q.m)} it is mostly the sum for each pair that changed.`); } }
+  const f = FACTS[k]; if (f) rows.push([f[0], q && String(f[1](q)) !== String(f[1](h)) ? `${f[1](q)} \u2192 ${f[1](h)}` : f[1](h)]);
+  if (['contribution', 'ebitda', 'ebit', 'pretax', 'net', 'gross'].includes(k) && q) { const x = LOOK.profit({ s, h, p: q }); if (x) { text.push(x.text.replace(/^It went/, 'Profit before tax went').replace(' before tax. Most', '. Most')); rows.push(...x.rows.slice(1, -1)); } }
+  if (who === 'fpa') { const id = Object.keys(B.LINES).find(y => B.LINES[y].of.includes(k)), x = id && B.follow(s, h.m, h.m); if (x) { const b = x.budget[id] || 0, a = x.actual[id] || 0; rows.push([`Budget${B.LINES[id].of.length > 1 ? ` for ${inText(B.LINES[id].name)}` : ''}`, kr(Math.abs(b))], ['Result', kr(Math.abs(a))]); const d = Math.abs(a) - Math.abs(b); if (v && a * b >= 0 && Math.abs(d) > Math.max(1000, Math.abs(b) * 0.1)) text.push(`${B.LINES[id].of.length > 1 ? `${B.LINES[id].name} together came to` : 'That is'} ${about(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than the budget.`); } }
+  let link = null; if (who === 'cfo' && k === 'losses' && v) { link = ['Credit insurance', 'edit', 'insure']; text.push(Cr.insured(s) ? 'The insurance is in place, so the next one costs us a tenth of what it otherwise would.' : `An insurance would have paid ${pct(C.credit.cover * 100)} of it. It has to be there before a shop closes.`); }
+  return { text: text.join(' '), rows, link };
 }

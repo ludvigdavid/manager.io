@@ -26,7 +26,7 @@ export function help(s) { for (const v of s.rivals.list) delete v.help; for (con
 /** What it costs to start: systems, contracts and moving desks. */
 export const cost = v => r(De.value(v).sales * X().cost / 10000) * 10000;
 export function clean(s) { const id = s.plan.team; if (!id) return; const x = s.shares?.[id], v = De.find(s, id); if (!x || x.own <= 50 || x.team || !v || v.closed || s.plan.buy === id || (s.plan.stake?.id === id && s.plan.stake.to <= 50) || s.b.cash + s.plan.loan < cost(v)) delete s.plan.team; }
-export function start(s, { spend }) { const id = s.plan.team, x = s.shares[id], v = De.find(s, id), n = cost(v); spend('other', 'running', n); x.team = { m: s.month, cost: n, ...(s.mna ? { said: gains(s, v).sum } : {}) }; return `Started to work together with ${M.about(v).name}, for ${E.fmt(n)} kr`; }
+export function start(s, { spend }) { const id = s.plan.team, x = s.shares[id], v = De.find(s, id), n = cost(v); spend('other', 'running', n, 'Starting to work together'); x.team = { m: s.month, cost: n, ...(s.mna ? { said: gains(s, v).sum } : {}) }; return `Started to work together with ${M.about(v).name}, for ${E.fmt(n)} kr`; }
 
 /** What working together gives a month when it is in full effect, part by part. mine: in your company, theirs: in the other one, of which you own a part. */
 export function gains(s, v, k = 1) {

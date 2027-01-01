@@ -84,9 +84,9 @@ export const orders = (s, noise) => deals(s).filter(x => s.month < x.until).map(
 /** Books what was delivered to one store. L are the ledger's helpers. */
 export function sell(s, o, got, L) {
   const x = at(s, o.id), n = info(o.id).name, back = Math.min(got, o.back), kept = got - back, rev = kept * x.price, miss = o.want - got; if (rev) { L.result('wholesale', rev); if (x.wait) { s.b.receivables += rev; s.due.push({ in: x.wait, amount: rev }); } else L.cash('fromCustomers', rev); }
-  if (back) L.spend('other', 'running', r(back * X.freight)); x.sold += kept; x.rev += rev; s.awareness = clamp(s.awareness + kept / X.seen, 0, 100); const notes = [];
-  if (miss > o.want * 0.1) { const fine = r(miss * x.price * X.fine); x.short++; L.spend('other', 'running', fine); notes.push(`${n} got ${E.fmt(got)} of ${E.fmt(o.want)} pairs. By the agreement that costs ${kr(fine)}`); } else x.short = Math.max(0, x.short - 0.5);
-  return { id: o.id, want: o.want, sold: kept, rev, back, miss, notes };
+  if (back) L.spend('other', 'running', r(back * X.freight), 'Freight for pairs that stores sent back'); x.sold += kept; x.rev += rev; s.awareness = clamp(s.awareness + kept / X.seen, 0, 100); const notes = [];
+  if (miss > o.want * 0.1) { const fine = r(miss * x.price * X.fine); x.short++; L.spend('other', 'running', fine, 'Stores that got too few pairs'); notes.push(`${n} got ${E.fmt(got)} of ${E.fmt(o.want)} pairs. By the agreement that costs ${kr(fine)}`); } else x.short = Math.max(0, x.short - 0.5);
+  return { id: o.id, want: o.want, sold: kept, rev, ...(x.wait && rev ? { owed: rev } : {}), back, miss, notes };
 }
 /** After the month has closed: answers, deals that end and what the sales manager has done. s.month is the new month. */
 export function pass(s) {

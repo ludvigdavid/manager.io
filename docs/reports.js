@@ -36,7 +36,8 @@ export const TEXT = {
   admin: ['Office and managers', 'Bookkeeping, systems and the managers you have hired. The office grows when the team gets bigger than four.'],
   bonus: ['Bonuses', 'For this year, by how it is going so far. A cost as the year goes, and paid in January.'],
   design: ['Product design', 'Work on a new model.'],
-  other: ['Other', 'Notice pay, unpaid invoices and fees.'],
+  losses: ['Customer losses', 'Invoices that were never paid because a shop closed, and the insurance against it.'],
+  other: ['Other', 'Costs that come now and then: notice pay, moving, fees and fines.'],
   ebitda: ['EBITDA', 'Earnings before interest, taxes, depreciation and amortisation. What the business earns from running, before the cost of its equipment and its loans. Close to the cash it brings in, but stock and unpaid invoices are not counted.'],
   ebit: ['EBIT (operating profit)', 'Earnings before interest and taxes. EBITDA minus depreciation and any loss on sold equipment, so the equipment is paid for here. It shows how good the business is, no matter how it is financed.'],
   interest: ['Interest', 'On the loan and on any overdraft.'],
@@ -80,7 +81,7 @@ export const TEXT = {
   change: ['Change in cash', 'All three parts together.'],
   open: ['Cash at the start', 'The same figure as at the end of the month before.'], close: ['Cash at the end', 'The same figure as in the balance sheet, where an overdraft is shown as a debt.'],
 };
-export const PLRows = [['online', 'wholesale', 'abroad', 'revenue', 'material', 'goodsAbroad', 'gross'], ['making', 'idle', 'shipping', 'export', 'lineRent', 'contribution'], ['marketing', 'adsAbroad', 'salesStaff', 'service', 'rent', 'admin', 'officeAbroad', 'bonus', 'design', 'other', 'ebitda', 'depreciation', 'disposal', 'impairment', 'sharesResult', 'ebit', 'interest', 'pretax'], ['tax', 'net', 'minorityNet', 'mine']];
+export const PLRows = [['online', 'wholesale', 'abroad', 'revenue', 'material', 'goodsAbroad', 'gross'], ['making', 'idle', 'shipping', 'export', 'lineRent', 'contribution'], ['marketing', 'adsAbroad', 'salesStaff', 'service', 'rent', 'admin', 'officeAbroad', 'bonus', 'design', 'losses', 'other', 'ebitda', 'depreciation', 'disposal', 'impairment', 'sharesResult', 'ebit', 'interest', 'pretax'], ['tax', 'net', 'minorityNet', 'mine']];
 export const PLNames = [...LEVELS.map((l, i) => `${i + 1}. ${l.name}`), 'Tax and result'];
 export const PLSums = new Set(['revenue', 'gross', 'contribution', 'ebitda', 'ebit', 'pretax', 'net', 'fixedAssets', 'currentAssets', 'assets', 'equity', 'longDebts', 'shortDebts', 'debts', 'before', 'operating', 'investing', 'financing', 'change', 'close']);
 /** The bottom lines, with the heavier rule. */
@@ -107,7 +108,7 @@ const MADE = {
   operating: h => MADE.before(h) + MADE.dInventory(h) + MADE.dReceivables(h) + MADE.dPayables(h) + MADE.dBonus(h), investing: h => h.cf.equipment + (h.cf.deals || 0) + (h.cf.shares || 0), financing: h => h.cf.loan + h.cf.dividend + (h.cf.minority || 0),
   change: h => MADE.operating(h) + MADE.investing(h) + MADE.financing(h), open: h => h.open.cash, close: h => h.b.cash,
 };
-export const valueOf = (h, k) => k.startsWith('cf_') ? h.cf[k.slice(3)] || 0 : k in MADE ? MADE[k](h) : k in h.pl ? h.pl[k] : h.b[k];
+export const valueOf = (h, k) => k.startsWith('cf_') ? h.cf[k.slice(3)] || 0 : k in MADE ? MADE[k](h) : k in h.pl ? h.pl[k] : h.b[k] ?? 0;
 /** A month together with the net profit of its year so far, which the balance sheet shows on its own line. */
 export const withYear = (h, history) => ({ ...h, yearNet: history.slice(h.m - h.m % 12, h.m + 1).reduce((a, x) => a + (x.pl.mine ?? x.pl.net), 0) });
 export { bridge };

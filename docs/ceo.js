@@ -27,7 +27,7 @@ export function behind(s) {
   return out.sort((a, b) => b.size - a.size);
 }
 
-const BASE = { exit: 70, loan: 100, dividend: 95, grow: 72, workers: 60, price: 62, follow: 58, model: 54, ads: 48, reps: 45, buffer: 40, lines: 40, fill: 57, supplier: 52, drop: 50, watch: 30, delivery: 35, service: 35, promo: 34, terms: 25 };
+const BASE = { exit: 70, loan: 100, dividend: 95, grow: 72, workers: 60, price: 62, follow: 58, model: 54, ads: 48, reps: 45, buffer: 40, lines: 40, fill: 57, supplier: 52, drop: 50, watch: 30, delivery: 35, service: 35, promo: 34, terms: 25, insure: 46 };
 // Which targets a change helps, up and down
 const HELPS = { exit: ['l3', 'solidity'], grow: ['growth', 'delivered'], priceUp: ['l3', 'l1'], priceDown: ['growth'], adsUp: ['growth'], adsDown: ['l3'], workersUp: ['growth', 'delivered'], workersDown: ['l3'], repsUp: ['growth'], repsDown: ['l3'], model: ['growth', 'l3'], bufferUp: ['delivered'], bufferDown: ['l3', 'solidity'], follow: ['delivered'], fill: ['delivered', 'growth'], service: ['satisfaction'], delivery: ['satisfaction'], loanDown: ['solidity'], linesDown: ['l3', 'solidity'], promo: ['solidity'], dividend: ['solidity'] };
 
@@ -73,7 +73,7 @@ export function name(s, g) {
     lines: () => 'Sell a production line', workers: () => up ? `Hire ${n > 1 ? `${n} people` : 'one person'} in production` : `${n > 1 ? `${n} people` : 'One person'} fewer in production`,
     price: () => `${up ? 'Raise' : 'Lower'} the price to ${show(key, to)}`, ads: () => to ? `${up ? 'Raise' : 'Lower'} the ad budget to ${show(key, to)}` : 'Stop the ads', loan: () => up ? `Borrow ${kr(n)}` : `Pay back ${kr(n)} of the loan`,
     dividend: () => 'No dividend for now', follow: () => `Let the ${E.role(s, 'production').name.toLowerCase()} set the number of pairs`, model: () => 'Start on a new model', fill: () => 'Buy what we can\u2019t make', watch: () => 'Follow the competitors', supplier: () => `Buy from ${of('suppliers', to).name.toLowerCase()}`, drop: () => to === 'none' ? 'Send orders from our own stock' : 'Let the supplier send orders', reps: () => up ? 'Hire one more in the sales team' : 'One person fewer in the sales team',
-    buffer: () => `${up ? 'A larger' : 'A smaller'} safety stock, ${to}%`, delivery: () => `Faster delivery: ${of('delivery', to).name.toLowerCase()}`, service: () => 'Start a customer service', promo: () => to === 'none' ? 'End the promotion' : 'Run a promotion', terms: () => 'Shorter payment terms for shops',
+    buffer: () => `${up ? 'A larger' : 'A smaller'} safety stock, ${to}%`, delivery: () => `Faster delivery: ${of('delivery', to).name.toLowerCase()}`, service: () => 'Start a customer service', promo: () => to === 'none' ? 'End the promotion' : 'Run a promotion', terms: () => 'Shorter payment terms for shops', insure: () => 'Insure what the shops owe us',
   }[g.id]();
 }
 /** Why the CEO puts it on the table: the target it helps, as the owner set it. */

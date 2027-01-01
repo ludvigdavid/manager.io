@@ -253,6 +253,18 @@ export function crewNeed(s) {
   const n = St.months(St.newest(s, 'workers'), s.month) + 3, top = Math.max(...Array.from({ length: n + 1 }, (_, i) => E.expected(s, s.month + i)));
   return Math.max(1, Math.ceil(Math.min(top * 1.1, (s.lines + s.plan.lines) * C.line.capacity) / E.output(s)));
 }
+/** How many it pays to employ for the orders that are coming. Whoever is hired starts next month and has a month's notice, so the pairs of three months have to pay for three months' wages.
+    A short peak is cheaper to meet with pairs made early or bought. */
+export function crewWorth(s, most) {
+  const one = E.output(s), u = believes(s, 'production'), f = E.filler(s), each = f ? Math.max(0, E.fillPrice(s) - E.materialCost(s)) : Math.max(0, u?.left || 0), room = (s.lines + s.plan.lines) * C.line.capacity, need = [1, 2, 3].map(i => Math.min(room, E.expected(s, s.month + i)));
+  let n = s.plan.workers; while (n < most && need.reduce((a, x) => a + Math.max(0, Math.min(one, x - n * one)), 0) * each > Pay.worker(s) * 3) n++;
+  return n;
+}
+/** When those who get notice leave, and what they cost until then. Asked when the plan already has the new number. */
+export function leaving(s) {
+  const x = St.outlook(s, 'workers').fresh; if (!x.length) return ''; const many = x.reduce((a, y) => a + y.n, 0);
+  return ` ${x.map((y, i) => `${y.n > 1 || i ? E.fmt(y.n) : 'One'} ${i ? '' : y.n > 1 ? 'people ' : 'person '}${y.n > 1 ? 'leave' : 'leaves'} after ${E.monthName(y.out)}`).join(', ')}, and ${many > 1 ? 'their' : 'the'} wages until then are ${kr(St.tail(s, 4, ['workers']))}.`;
+}
 /** What the marketing manager says about the total ad budget: raise, keep, lower or stop. From what the ads gave in the last three closed months, after shoes, delivery and the ads themselves.
     The change is a step from last month, so next month shows if it was right. */
 /** The same, but not more again when more was tried not long ago and didn't pay. */

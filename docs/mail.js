@@ -25,6 +25,7 @@ export const about = (s, x) => (x.parts || []).map(id => find(s, id)).filter(Boo
 /** The offer in this month's mail can still be answered. */
 export const open = (s, x) => x?.k === 'offer' && x.m === s.month && !!s.offer && !s.over;
 
+const usual = s => { const l = s.history.slice(-6); return Math.max(20000, l.reduce((a, h) => a + h.pl.pretax, 0) / Math.max(1, l.length)); }; // the profit of an ordinary month
 /** What is written at the start of this month, the least important first, so that the most important ends up on top. extra comes from app.js, which knows how some things are put in words. */
 function written(s, extra) {
   const out = [], h = s.history[s.history.length - 1], add = (id, f, title, b, l = [], more = {}) => out.push({ id: `${s.month}-${id}`, m: s.month, f, s: title, b: [].concat(b), l, ...more }), name = m => E.monthName(m);
@@ -38,7 +39,7 @@ function written(s, extra) {
   { const x = h && An.letter(s); if (x) add('an', { n: s.analyst.name, as: C.analyst.name, i: C.analyst.icon }, x.title, x.text, [], { k: 'an', list: x.list, ...(x.quiet ? { log: 1 } : {}) }); }
   { const x = h && Mn.letter(s); if (x) add('mna', { n: s.mna.name, as: C.mna.name, i: C.mna.icon }, x.title, x.text, x.links); }
   for (const x of extra) add(x.id, x.from || (x.f ? FROM[x.f] || boss(s, x.f) : FROM.trade), x.s, x.b, x.l, { ...(x.ask ? { ask: 1 } : {}), ...(x.log ? { log: 1 } : {}) });
-  const n = s.news; if (n && !n.bank && !/owes more/.test(n.title)) add('news', n.loss ? FROM.estate : n.eco ? FROM.business : FROM.trade, n.title, n.text, [], n.loss > E.equity(s) * 0.1 ? {} : { log: 1 });
+  const n = s.news; if (n && !n.bank && !/owes more/.test(n.title)) add('news', n.loss ? FROM.estate : n.eco ? FROM.business : FROM.trade, n.title, n.text, [], n.loss && n.loss - (n.cover || 0) > Math.min(E.equity(s) * 0.1, usual(s) * 0.5) ? { ...(n.loss - (n.cover || 0) > usual(s) ? { crit: 1 } : {}) } : { log: 1 }); // a shop that doesn't pay can turn a good month into a loss, and then it has to be said
   const o = E.offerInfo(s); if (o && !Run.handles(s)) add('offer', FROM[s.offer.id], o.title, o.body, [], { k: 'offer', ask: 1 });
   const left = C.bank.under - (s.under || 0); if (s.under && !s.over && (s.under === 1 || left <= 3)) add('under', FROM.bank, 'You owe more than you own', [`The equity in your company is ${kr(E.equity(s))}.`, left > 1 ? `If it stays below zero, we have to stop the company in ${left} months.` : `If it is still below zero when ${name(s.month)} closes, we have to stop the company.`], [['Look at the balance sheet', 'toreports', '']], { crit: 1 });
   if (n?.bank) add('bank', FROM.bank, n.title, n.text, [['Bank loan', 'edit', 'loan'], ['Marketing', 'edit', 'channels'], ['Pairs', 'edit', 'make']], { crit: 1 });

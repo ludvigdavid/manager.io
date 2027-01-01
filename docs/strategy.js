@@ -13,7 +13,7 @@ export const TARGETS = {
   normal: { solidity: 35, satisfaction: 65, delivered: 93 },
   hard: { solidity: 40, satisfaction: 70, delivered: 95 },
 };
-export const START = { delivery: 'standard', service: 'self', terms: '30', buffer: 10, dividend: 0, raise: 0, bonus: 0, bonusAll: false };
+export const START = { delivery: 'standard', service: 'self', terms: '30', buffer: 10, dividend: 0, raise: 0, bonus: 0, bonusAll: false, insure: false };
 /** The options with what they cost today. People in customer service are paid like the others. */
 export const options = (s, k) => k === 'service' ? C[k].map(x => { const people = need(s, x); return { ...x, people, cost: serviceCost(s, people) }; }) : k === 'delivery' && Pay.prices(s) !== 1 ? C[k].map(x => ({ ...x, cost: Pay.cost(s, x.cost) })) : C[k];
 export const choice = (s, k) => options(s, k).find(x => x.id === s.strategy[k]);

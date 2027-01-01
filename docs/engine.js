@@ -1,5 +1,6 @@
 // The whole business model. Pure functions, no page code, whole kronor.
 // Every event is a balanced posting in a small ledger, and the three reports are read from it.
+import * as Cr from './credit.js';
 import * as P from './people.js';
 import { COMPANY as C } from './company.js';
 import * as Pay from './pay.js';
@@ -45,7 +46,7 @@ export const LEVELS = {
 const ASSETS = ['cash', 'receivables', 'inventory', 'equipment', 'goodwill', 'shares'];
 const DEBTS = ['payables', 'taxDebt', 'bonusDebt', 'loan', 'capital', 'retained'];
 // Income statement accounts. Revenue is positive, costs are negative.
-export const PL = ['online', 'wholesale', 'material', 'making', 'idle', 'shipping', 'lineRent', 'marketing', 'salesStaff', 'service', 'rent', 'admin', 'bonus', 'design', 'other', 'depreciation', 'disposal', 'interest', 'tax', 'abroad', 'goodsAbroad', 'export', 'adsAbroad', 'officeAbroad', 'impairment', 'shares'];
+export const PL = ['online', 'wholesale', 'material', 'making', 'idle', 'shipping', 'lineRent', 'marketing', 'salesStaff', 'service', 'rent', 'admin', 'bonus', 'design', 'losses', 'other', 'depreciation', 'disposal', 'interest', 'tax', 'abroad', 'goodsAbroad', 'export', 'adsAbroad', 'officeAbroad', 'impairment', 'shares'];
 export const CF = ['fromCustomers', 'toSuppliers', 'staff', 'marketing', 'running', 'interest', 'tax', 'equipment', 'loan', 'dividend', 'deals', 'shares'];
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -53,6 +54,8 @@ const r = Math.round;
 const zero = keys => Object.fromEntries(keys.map(k => [k, 0]));
 /** Who the finished pairs come from. A company with its own production has nobody. */
 export const supplier = s => (C.places.find(p => p.id === s.place)?.id !== 'factory' && C.suppliers.find(x => x.id === s.plan.supplier)) || C.suppliers[0];
+/** Shops that pay later owe the company money. */
+export const onCredit = s => S.choice(s, 'terms').months > 0;
 export const quality = s => { const q = C.qualities.find(q => q.id === s.plan.quality), up = supplier(s).target; return up ? { ...q, target: q.target + up } : q; };
 export const promo = s => C.promos.find(p => p.id === s.plan.promo);
 export const monthName = m => MONTHS[m % 12];
@@ -146,6 +149,7 @@ export function upgrade(s) {
   if (s?.v === SAVE_VERSION) M.fit(s); // 0.64: customers didn't choose between the companies
   if (s?.people?.rein?.ceo !== undefined && !s.people.run) Run.start(s); // until 0.74 a CEO with free rein had a limit a month, and left the rest to the owner
   if (s?.v === SAVE_VERSION) { Fix.repair(s); Fix.letters(s); } // 0.70 to 0.72.0: shares with a price under zero lost the books
+  if (s?.v === SAVE_VERSION) Cr.named(s); // 0.76: what shops never paid was hidden among the other costs
   return s?.v === SAVE_VERSION ? s : null;
 }
 /** Results per level. The three levels are the same in the reports and in the budget. */
@@ -153,7 +157,7 @@ export function totals(pl) {
   pl.revenue = pl.online + pl.wholesale + (pl.abroad || 0);
   pl.gross = pl.revenue + pl.material + (pl.goodsAbroad || 0);
   pl.contribution = pl.gross + pl.making + pl.idle + pl.shipping + pl.lineRent + (pl.export || 0);
-  pl.ebitda = pl.contribution + (pl.adsAbroad || 0) + (pl.officeAbroad || 0) + pl.marketing + pl.salesStaff + pl.service + pl.rent + pl.admin + (pl.bonus || 0) + pl.design + pl.other;
+  pl.ebitda = pl.contribution + (pl.adsAbroad || 0) + (pl.officeAbroad || 0) + pl.marketing + pl.salesStaff + pl.service + pl.rent + pl.admin + (pl.bonus || 0) + pl.design + (pl.losses || 0) + pl.other;
   pl.disposal = pl.disposal || 0; // older saves
   pl.odd = pl.disposal + (pl.impairment || 0) + (pl.shares || 0); // what has nothing to do with how the business goes
   pl.ebit = pl.ebitda + pl.depreciation + pl.odd;
@@ -406,7 +410,7 @@ const NEWS = [
   { ok: s => s.rivals.list.some(M.canSale), run: s => { const name = M.startSale(s); return [`${name} started a sale`, `Their shoes are 25% cheaper for two months.`]; } },
   { ok: s => s.market.months === 0, run: s => { s.market = { factor: 1.15, months: 2 }; return ['Retro sneakers are trending', 'Shoes like yours are in every magazine right now.']; } },
   { ok: () => true, run: s => { s.awareness = clamp(s.awareness + 14, 0, 100); return ['An artist wore your shoes', 'More people have heard of the brand.']; } },
-  { ok: s => s.b.receivables > 80000, run: (s, post) => { const loss = r(s.b.receivables * 0.25); return ['A retailer went bankrupt', `You will not be paid for ${fmt(loss)} kr of invoices.`, loss]; } },
+  { ok: s => s.b.receivables > 80000, run: s => { const x = Cr.gone(s, true, between(s, 0.5, 1.5)); return ['A retailer went bankrupt', `You will not be paid for ${fmt(x.loss)} kr of invoices.${Cr.coverText(x)}`, x]; } },
 ];
 export const offerInfo = s => s.offer && { ...OFFERS[s.offer.id], body: OFFERS[s.offer.id].text(s.offer) };
 /** One decimal, with a real minus sign and never a negative zero. */
@@ -468,8 +472,8 @@ export function step(old, { noise = true, rivals = noise } = {}) {
 
   // Ledger. Each helper keeps assets = debts + equity by itself.
   const cash = (kind, n) => { cf[kind] += n; s.b.cash += n; };
-  const result = (acc, n) => { pl[acc] += n; s.b.retained += n; };
-  const spend = (acc, kind, n) => { result(acc, -n); cash(kind, -n); };
+  const what = {}, result = (acc, n, why) => { pl[acc] += n; s.b.retained += n; if (why && n) { const l = what[acc] ||= [], x = l.find(y => y[0] === why); if (x) x[1] += n; else l.push([why, n]); } }; // why: what it was, for the lines that hold many different things
+  const spend = (acc, kind, n, why) => { result(acc, -n, why); cash(kind, -n); };
 
   // 0. Things that became due
   if (s.b.payables) { cash('toSuppliers', -s.b.payables); s.b.payables = 0; }
@@ -478,7 +482,9 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (s.news?.loss) {
     const loss = Math.min(s.news.loss, s.b.receivables); let left = loss;
     for (const d of s.due) { const x = Math.min(left, d.amount); d.amount -= x; left -= x; }
-    s.b.receivables -= loss; result('other', -loss);
+    const cover = Math.min(loss, s.news.cover || 0); s.b.receivables -= loss - cover; result('losses', -loss, Cr.BROKE);
+    if (cover) { s.due.push({ in: 4, amount: cover }); result('losses', cover, Cr.PAID); } // it takes three months before the insurance pays
+    notes.push(`A shop closed, and ${fmt(loss)} kr of its invoices will never be paid${cover ? `. The insurance covers ${fmt(cover)} kr` : ''}`);
   }
 
   // Dividend to the owner in January, from last year's profit
@@ -499,7 +505,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
     if (o.id === 'fair') { spend('marketing', 'marketing', o.cost); const n = o.vary && noise ? r(o.retailers * between(s, 0.6, 1.4)) : o.retailers; s.retailers += n; notes.push(`${n} new retailers from the trade fair`); }
     if (o.id === 'machine') { cash('equipment', -o.cost); s.b.equipment += o.cost; s.lineAssets.push({ left: o.cost, monthly: r(o.cost / C.line.life) }); s.newLines = (s.newLines || 0) + 1; }
     if (o.id === 'prepay') { s.materials = { factor: 1 - o.cut, months: o.months, prepay: true }; prepaid = true; least = o.min || 0; }
-    if (o.id === 'factoring') { const n = s.b.receivables; result('other', -o.fee); cash('fromCustomers', n - o.fee); s.b.receivables = 0; s.due = []; }
+    if (o.id === 'factoring') { const n = s.b.receivables; result('other', -o.fee, 'Invoices sold to a finance company'); cash('fromCustomers', n - o.fee); s.b.receivables = 0; s.due = []; }
     s.accepted = false; // the pairs are in the storage now
   }
 
@@ -509,7 +515,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   const late = buys(s) && supplier(s).lead > 0;
   if (prepaid || (buys(s) && !supplier(s).credit)) cash('toSuppliers', -material); else s.b.payables += material;
   if (!late) s.b.inventory += material;
-  if (least > made) { const n = (least - made) * materialCost(s); spend('other', 'toSuppliers', n); notes.push(`You paid ${fmt(n)} kr for ${fmt(least - made)} pairs you had no room for`); }
+  if (least > made) { const n = (least - made) * materialCost(s); spend('other', 'toSuppliers', n, 'Pairs there was no room for'); notes.push(`You paid ${fmt(n)} kr for ${fmt(least - made)} pairs you had no room for`); }
   const wages = s.workers * Pay.worker(s), used = Math.min(wages, made * labour(s));
   cash('staff', -wages); s.b.inventory += used; s.stockLabour += used; result('idle', -(wages - used));
   if (!late) s.units += made;
@@ -540,12 +546,13 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   s.due.forEach(x => x.in--);
   const paid = s.due.filter(x => x.in <= 0).reduce((a, x) => a + x.amount, 0);
   s.due = s.due.filter(x => x.in > 0);
-  s.b.receivables -= paid; cash('fromCustomers', paid);
+  s.b.receivables -= paid; cash('fromCustomers', paid); const owed = s.b.receivables - byDeal.reduce((a, x) => a + (x.owed || 0), 0);
   const wait = S.choice(s, 'terms').months;
   if (whRev) { result('wholesale', whRev); if (wait) { s.b.receivables += whRev; s.due.push({ in: wait, amount: whRev }); } else cash('fromCustomers', whRev); }
   if (bulkRev) { result('wholesale', bulkRev); s.b.receivables += bulkRev; s.due.push({ in: bulk.wait || 2, amount: bulkRev }); }
   const value = s.b.inventory, work = s.stockLabour, part = (v, n) => r(v * n / sellable) || 0, gone = [];
   for (const o of far) { const g = Math.min(s.b.inventory, part(value, o.units)), w = Math.min(g, s.stockLabour, part(work, o.units)); s.b.inventory -= g; s.stockLabour -= w; gone.push(Mk.sell(s, o, o.units, g, { cash, result, spend })); }
+  { const n = Cr.premium(s, s.b.receivables - owed); if (n) spend('losses', 'running', n, Cr.FEE); } // what shops bought on credit this month
   const cogs = s.units === 0 ? s.b.inventory : Math.min(s.b.inventory, part(value, sold - direct));
   const cogsLabour = s.units === 0 ? Math.min(cogs, s.stockLabour) : Math.min(cogs, s.stockLabour, part(work, sold - direct));
   s.b.inventory -= cogs; s.stockLabour -= cogsLabour; result('material', cogsLabour - cogs); result('making', -cogsLabour);
@@ -586,18 +593,18 @@ export function step(old, { noise = true, rivals = noise } = {}) {
     const n = plan.lines * C.line.cost; cash('equipment', -n); s.b.equipment += n;
     for (let i = 0; i < plan.lines; i++) s.lineAssets.push({ left: C.line.cost, monthly: C.line.cost / C.line.life });
     s.newLines = (s.newLines || 0) + plan.lines;
-    const more = halls(s.lines + plan.lines) - halls(s.lines); if (more) { spend('other', 'running', more * C.hall.once); notes.push(`Another factory building is ready next month, for ${C.hall.lines} more lines`); }
+    const more = halls(s.lines + plan.lines) - halls(s.lines); if (more) { spend('other', 'running', more * C.hall.once, 'Another factory building'); notes.push(`Another factory building is ready next month, for ${C.hall.lines} more lines`); }
   }
-  if (plan.place !== s.place) { if (C.move[plan.place]) spend('other', 'running', C.move[plan.place]); notes.push({ home: 'You are moving everything home', store: 'The small warehouse is ready next month', depot: 'The large warehouse is ready next month', factory: 'Your own production is ready next month' }[plan.place]); }
+  if (plan.place !== s.place) { if (C.move[plan.place]) spend('other', 'running', C.move[plan.place], 'Moving to other premises'); notes.push({ home: 'You are moving everything home', store: 'The small warehouse is ready next month', depot: 'The large warehouse is ready next month', factory: 'Your own production is ready next month' }[plan.place]); }
   if (plan.enter) { const x = Mk.info(plan.enter), n = Mk.entry(s, plan.enter); spend('officeAbroad', 'running', n); s.markets.push({ ...Mk.enter(s, plan.enter), total: -n, fresh: true }); notes.push(`Started preparing for ${x.in}. The shop opens in ${monthName(s.month + x.wait + 1)}`); }
   if (plan.exit) { const x = Mk.info(plan.exit), mk = Mk.get(s, plan.exit), n = Mk.closing(s, plan.exit); spend('officeAbroad', 'running', n); s.markets = s.markets.filter(y => y !== mk); s.left = [...(s.left || []), { id: mk.id, since: mk.since, m: s.month, total: mk.total - n }].slice(-8); notes.push(`Left ${x.in}. Closing cost ${fmt(n)} kr`); }
   const quits = {}, leaving = C.managers.reduce((a, x) => a + (P.leaves(s, x.id) ? role(s, x.id).wage * P.notice(s, x.id) : 0), 0);
-  if (leaving) { spend('other', 'staff', leaving); notes.push(`Paid ${fmt(leaving)} kr to the managers who leave, for their notice`); }
+  if (leaving) { spend('other', 'staff', leaving, 'Notice pay to managers'); notes.push(`Paid ${fmt(leaving)} kr to the managers who leave, for their notice`); }
 
-  if (s.analyst && !plan.analyst) { const n = analystCost(s) * P.notice(s, 'analyst'); spend('other', 'staff', n); notes.push(`Paid ${fmt(n)} kr to FP&A, for the notice`); }
+  if (s.analyst && !plan.analyst) { const n = analystCost(s) * P.notice(s, 'analyst'); spend('other', 'staff', n, 'Notice pay to FP&A'); notes.push(`Paid ${fmt(n)} kr to FP&A, for the notice`); }
 
   // A competitor changes hands
-  if (s.mna && !plan.mna) { const n = mnaCost(s) * P.notice(s, 'mna'); spend('other', 'staff', n); notes.push(`Paid ${fmt(n)} kr to the M&A manager, for the notice`); }
+  if (s.mna && !plan.mna) { const n = mnaCost(s) * P.notice(s, 'mna'); spend('other', 'staff', n, 'Notice pay to the M&A manager'); notes.push(`Paid ${fmt(n)} kr to the M&A manager, for the notice`); }
   notes.push(...Sa.earn(s, { cash, result })); if (plan.stake) { notes.push(Sa.trade(s, { cash, result })); delete plan.stake; }
   if (plan.team) { notes.push(Mn.start(s, { spend })); delete plan.team; }
   let taken = null, joined = {}; if (plan.buy) { const x = De.close(s, { cash, result, spend }); notes.push(x.note); taken = x.taken; joined = x.joined; }
@@ -606,7 +613,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   // People who earn less than they would elsewhere may leave by themselves
   if (noise && Pay.quits(s)) {
     const n = s.workers + s.reps;
-    if (n && rnd(s) < Pay.quits(s)) { const k = rnd(s) * n < s.workers ? 'workers' : 'reps'; if (plan[k] > 0 && plan[k] >= s[k]) { const n = r((k === 'workers' ? Pay.worker(s) : Pay.rep(s)) / 1000) * 1000; plan[k]--; quits[k] = 1; spend('other', 'staff', n); notes.push(`${k === 'workers' ? 'One of the production staff' : 'Someone in the sales team'} left for a better paid job. Overtime and advertising for a new one cost ${fmt(n)} kr`); } }
+    if (n && rnd(s) < Pay.quits(s)) { const k = rnd(s) * n < s.workers ? 'workers' : 'reps'; if (plan[k] > 0 && plan[k] >= s[k]) { const n = r((k === 'workers' ? Pay.worker(s) : Pay.rep(s)) / 1000) * 1000; plan[k]--; quits[k] = 1; spend('other', 'staff', n, 'Finding somebody new'); notes.push(`${k === 'workers' ? 'One of the production staff' : 'Someone in the sales team'} left for a better paid job. Overtime and advertising for a new one cost ${fmt(n)} kr`); } }
     if (rnd(s) < Pay.quits(s) / 3) { const l = C.managers.filter(x => s.managers[x.id] && plan.managers[x.id]), x = l[Math.floor(rnd(s) * l.length)]; if (x) { delete plan.managers[x.id]; notes.push(`Your ${x.name === 'CFO' ? 'CFO' : role(s, x.id).name.toLowerCase()} left for a better paid job`); } }
   }
 
@@ -651,7 +658,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (s.month && s.month % 12 === 0) { const x = Pay.review(s), pc = v => v.toFixed(1) + '%'; if (managerCost(s) || s.workers || s.reps) notes.push(`Salaries rise by ${pc(x.own)} from February. The trade raised them by ${pc(x.trade)}`); else notes.push(`Prices in the trade rose by ${pc(x.prices)}`); const h = P.rehour(s); if (s.analyst) s.analyst.h = P.hours(s); if (s.mna) s.mna.h = P.hours(s); if (h) notes.push(h < 1 ? `The managers work ${r(h * 100)}% of full time from now on` : 'The managers work full time from now on'); }
 
   const share = made / Math.max(1, fill ? Math.min(can, r(wages / Math.max(1, labour(old)))) : can);
-  s.history.push({ ...(count ? { count } : {}), ...(taken ? { taken } : {}),
+  s.history.push({ ...(Object.keys(what).length ? { what } : {}), ...(count ? { count } : {}), ...(taken ? { taken } : {}),
     m: s.month, pl, cf, b: { ...s.b }, open, sold, online, web: want.online, wholesale: wholesale + dealt, bulk: bulkSold, ...(agreed.length ? { deals: dealt + dealMiss, stores: byDeal.map(({ notes, ...x }) => x) } : {}), made: made + more + lot, ...(more ? { bought: more } : {}), ...(late && made || more && fill.lead ? { late: 1 } : {}), missed, units: s.units, use: share, can: can + lot, climate: r(Y.wave(old, plan.quality) * Math.exp(2.5 * (1 - Y.strict(old)) * (shelfPrice(old) / d.worth - 1)) * 1000) / 1000, shops: s.retailers,
     unit: costParts(old), place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), stand: r(standing(s)), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
     fair: r(fair * 10) / 10, parts, ...(left.lost ? { left } : {}), promo: plan.promo, quality: plan.quality, fresh: was, ...(aged ? { aged } : {}), ...(direct ? { direct } : {}),
@@ -709,10 +716,10 @@ function surprise(s) {
   else if (x < 0.66 && s.month > 2) {
     const n = NEWS.filter((_, i) => i !== s.lastNews && NEWS[i].ok(s));
     const pick = n[Math.floor(rnd(s) * n.length)];
-    const [title, text, loss] = pick.run(s); s.lastNews = NEWS.indexOf(pick); s.news = { title, text, loss };
+    const [title, text, x] = pick.run(s); s.lastNews = NEWS.indexOf(pick); s.news = { title, text, ...x };
   }
   // Weaker shops fail more often in bad times, and the invoices they leave are not paid
-  if (!s.news && s.b.receivables > 20000 && s.retailers >= 2 && rnd(s) < Y.failing(s)) { const loss = r(s.b.receivables * between(s, 0.05, 0.2)); s.retailers = Math.max(0, s.retailers - 1); s.news = { title: 'A shop that sold your shoes has closed', text: `${fmt(loss)} kr of invoices will not be paid.`, loss }; }
+  if (!s.news && s.b.receivables > 20000 && s.retailers >= 2 && rnd(s) < Y.failing(s)) { const x = Cr.gone(s, false, between(s, 0.5, 1.5)); s.retailers = Math.max(0, s.retailers - 1); s.news = { title: 'A shop that sold your shoes has closed', text: `${fmt(x.loss)} kr of invoices will not be paid.${Cr.coverText(x)}`, ...x }; }
   if (!s.news && s.eco?.head) { s.news = s.eco.head; s.eco.head = null; }
   if (s.offer) s.lastOffer = s.offer.id;
 }

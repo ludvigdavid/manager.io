@@ -19,6 +19,7 @@ import * as Ch from './change.js';
 import * as After from './after.js';
 import * as Meet from './meeting.js';
 import * as Run from './running.js';
+import * as Cr from './credit.js';
 import { copy } from './copy.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', of = (k, id) => C[k].find(x => x.id === id);
@@ -34,6 +35,7 @@ export const KEYS = {
   fill: plan('fill', 'Pairs you can\u2019t make', v => v ? `From a ${of('suppliers', v).name.toLowerCase()}` : 'Not bought'),
   watch: plan('watch', 'Following competitors', v => v ? `${kr(v)} a month` : 'No', { edit: 'research' }),
   price: plan('price', 'Price', kr), promo: plan('promo', 'Promotion', v => ({ none: 'None', members: '\u221210%', sale: '\u221225%' })[v]), model: plan('model', 'New model', v => v ? 'Starting' : 'None', { later: true }),
+  insure: { name: 'Credit insurance', get: s => !!s.strategy.insure, put: (s, v) => { s.strategy.insure = v; }, show: v => (v ? 'Insured' : 'None'), edit: 'insure' },
   terms: way('terms', 'Payment terms for shops'), service: way('service', 'Customer service'), delivery: way('delivery', 'Delivery time'),
   supplier: plan('supplier', 'Supplier', v => (of('suppliers', v) || C.suppliers[0]).name, { edit: 'source' }),
   drop: plan('drop', 'How orders are sent', v => (of('drops', v || 'none')).name),
@@ -177,6 +179,7 @@ function act(s, only, under = null, no = {}) {
     } else if (a && a.act === 'repay' && a.move) set('cfo', 'loan', s.b.loan + a.move, 'The money does more good as a smaller loan than in the account.');
     else if (a?.act === 'borrow') notes.push(['cfo', 'We could borrow more, but only when there is something to use the money for.']);
     if (said('cfo', 'line') && !s.plan.lines) { const was = s.plan.workers; set('cfo', 'lines', s.lines - 1, 'We don\u2019t need them all, and a buyer pays for the oldest one.'); if (s.plan.workers < was) done.push({ who: 'cfo', key: 'workers', with: 'lines', from: was, to: s.plan.workers, why: 'There are no places for them without the line.', cost: 0 }); }
+    { const x = said('cfo', 'insure') && Cr.advice(s); if (x) set('cfo', 'insure', true, `One large shop that closes could cost us ${kr(r(x.risk / 1000) * 1000)}.`, wage(x.cost)); }
     if (said('cfo', 'spare')) notes.push(['cfo', 'We have spare cash. How much of it you take out is not for me to decide.']);
     if (!only) for (const mk of Mk.open(s)) { const x = Mk.losing(s, mk); if (x && !s.plan.exit) set('cfo', 'exit_' + mk.id, true, `${Mk.info(mk.id).name} has cost ${kr(-x.left)} more than it gave in six months, and it isn\u2019t getting better.`, Mk.closing(s, mk.id)); }
     if (said('cfo', 'managers')) notes.push(['cfo', 'I suggested fewer managers. For some reason nobody seconded it.']);
@@ -198,10 +201,12 @@ function act(s, only, under = null, no = {}) {
       if (E.buys(s)) notes.push(['production', `The storage holds ${E.fmt(most)} pairs, and next month may need more.`]);
       else {
         const one = E.output(s), had = s.lines + s.plan.lines, full = lines => Math.ceil(Math.min(now, lines * C.line.capacity) / one), n = full(had);
-        if (n > s.plan.workers) set('production', 'workers', n, 'So the lines we have can be used fully.', wage((n - s.plan.workers) * Pay.worker(s)));
+        const to = n > s.plan.workers ? Adv.crewWorth(s, n) : n;
+        if (to > s.plan.workers) set('production', 'workers', to, `The orders of the coming three months pay for ${to - s.plan.workers > 1 ? 'them' : 'one more'}, with a month of notice counted in.`, wage((to - s.plan.workers) * Pay.worker(s)));
+        else if (n > s.plan.workers) notes.push(['production', `We could use more people next month, but it is soon over, and whoever we hire has at least a month of notice. ${E.filler(s) ? 'It is cheaper to buy the pairs we can\u2019t make.' : 'I make pairs early instead, as far as it goes.'}`]);
       }
     } else if (out && s.strategy.buffer < 30 && (Pn.why(h)?.id ?? 'more') === 'more') set('production', 'buffer', Math.min(30, s.strategy.buffer + { cautious: 5, balanced: 10, bold: 15 }[P.kindOf(s, 'production')]), 'So we don\u2019t run out again.', r(now * 0.1) * E.materialCost(s));
-    else if (idle && !out && !peak) set('production', 'workers', Math.min(s.plan.workers, Adv.crewNeed(s)), 'We are paid for hours we don\u2019t use.');
+    else if (idle && !out && !peak) { set('production', 'workers', Math.min(s.plan.workers, Adv.crewNeed(s)), 'We are paid for hours we don\u2019t use.'); const x = done.find(y => y.key === 'workers' && y.to < y.from); if (x) x.why += Adv.leaving(s); }
     else if (pile && s.strategy.buffer > 0) set('production', 'buffer', Math.max(0, s.strategy.buffer - { cautious: 15, balanced: 10, bold: 5 }[P.kindOf(s, 'production')]), 'We have more than enough on the shelves.');
   }
   if (has('sales')) {

@@ -102,7 +102,10 @@ export const COMPANY = {
   overhead: { rent: 40000, admin: 35000, perHead: 7000, freeHeads: 4, rivals: 105000 }, // rivals: what a competitor pays for office and managers
   // Nobody is hired at the start. wage is a month's cost for the company.
   // Explains the books once a month and decides nothing. bar: what something has to be worth a month to stand out, in kronor and as a part of sales. most: insights in the first months and after that
-  analyst: { name: 'FP&A', icon: 'bars', wage: 32000, bar: [1500, 0.015], most: [1, 2, 3, 4], note: 'Financial planning and analysis. Shows what moved the result, compares it with the budget and looks twelve months ahead. Leaves the decisions to you' },
+  analyst: { name: 'FP&A manager', icon: 'bars', wage: 32000, bar: [1500, 0.015], most: [1, 2, 3, 4], note: 'Financial planning and analysis. Shows what moved the result, compares it with the budget and looks twelve months ahead. Leaves the decisions to you' },
+  // Shops that close without paying. large: how many ordinary shops a large customer equals, least and most: the part of the unpaid invoices it can stand for
+  // The insurance: base and few: its price, as a part of the sales on credit (few is divided by the number of shops), top: the dearest, fee: at least this a month, cover: how much of a loss it pays. small: invoices under this aren't worth it
+  credit: { large: 3, least: 0.03, most: 0.25, base: 0.0025, few: 0.06, top: 0.012, fee: 2500, cover: 0.9, small: 100000 },
   // The outlook twelve months ahead. least: closed months before there is one. off: how far off the orders are at first, before the company's own months say more. hard: times that in Real world. grow: how the range widens by the month.
   // slack: the same for the fixed costs. fade: growth goes on, a little less each month. cash and sum: not every month is off in the same direction
   fpa: { least: 3, off: 0.13, hard: 1.5, grow: 0.35, wide: 1.5, supply: 0.7, late: 0.15, slack: 0.03, fade: 0.85, cash: 0.6, sum: 0.7 },
