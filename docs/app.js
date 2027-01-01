@@ -64,7 +64,7 @@ import * as Fp from './fpa.js';
 import * as Ah from './ahead.js';
 import * as Fa from './analyst.js';
 
-export const VERSION = '0.87.2';
+export const VERSION = '0.87.3';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -2169,7 +2169,7 @@ async function closeMonth() {
   busy = $('view').inert = true; $('closed')?.remove(); const b = $('close'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   for (const id of ui.areas) Voice.hear(s, id);
   Ord.settle(s); Mail.answer(s); const before = s;
-  const todo = J.jobs(before); ev = Price.even(s); s = E.step(s); last().said = { need: ev.need, left: Math.round(ev.left), fixed: ev.fixed }; Cri.check(s); Ord.rein(s); save(); lookAhead(); ui.at = null; delete ui.pairs; delete ui.tp;
+  const todo = J.jobs(before), ev = Price.even(s); s = E.step(s); last().said = { need: ev.need, left: Math.round(ev.left), fixed: ev.fixed }; Cri.check(s); Ord.rein(s); save(); lookAhead(); ui.at = null; delete ui.pairs; delete ui.tp;
   b.firstChild.innerHTML = `<span style="display:flex;gap:8px;align-items:center">${ck()}<span>${E.monthName(before.month)} closed</span></span>`;
   requestAnimationFrame(() => requestAnimationFrame(() => b.querySelector('.ck')?.classList.add('on')));
   const wait = new Promise(r => setTimeout(r, calm ? 100 : 720)); weigh(before, todo); await wait;
