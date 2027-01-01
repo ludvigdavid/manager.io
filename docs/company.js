@@ -12,7 +12,7 @@ export const COMPANY = {
   owner: { wage: 12000, after: 12 },
   // under: months with negative equity before the bank stops the company. rescue: what it lends beyond the usual in the month it gives you, as a share of the usual overdraft
   // solid: the solidity in percent a company with a loan must have left after a payout to the owner. dear: what each point under that adds to the rate on new loans
-  bank: { under: 12, rescue: 1, solid: 25, dear: 0.0018 },
+  bank: { under: 12, rescue: 1, solid: 25, dear: 0.0018, keep: 1000000, save: 0.01, room: 0.15, lend: [20000000, 0.25] }, // keep, save: what stands on the account above this earns interest. room: the overdraft as a part of an ordinary month's sales. lend: the most the bank lends, and the part of a year's sales it stretches to in a large company,
   wholesaleShare: 0.68, // what a retailer pays, as a share of the online price
   qualities: [
     { id: 'basic', name: 'Basic', note: 'Synthetic upper, simple sole', material: 150, buy: 390, ref: 790, target: 38, reach: 1.6, speed: 1.25, bulk: 0.5 },
@@ -123,7 +123,7 @@ export const COMPANY = {
   // wait, back and only: what longer payment, returns and being alone with the shoe are worth to them, as a share of the price. returned: pairs that come back, freight for each. fine: of what is missing. short: months with too few pairs before they leave. least: what a sales manager wants for a pair, against what it costs. seen: pairs sold in stores for one more in a hundred to know the name
   bargain: { slots: { home: 1, owner: 2, rep: 3, lead: 2 }, again: { no: 4, quiet: 3 }, polite: 0.6, rounds: 3, patience: 2, wait: 0.014, back: 0.045, only: 0.04, returned: 0.14, freight: 45, fine: 0.15, short: 3, least: 1.1, seen: 350 },
   // crowd: from so many people each one costs more in the office, twice as much when there are that many more. It comes little by little over a year in a company from before
-  overhead: { rent: 40000, admin: 35000, perHead: 7000, freeHeads: 4, crowd: [20, 50], rivals: 105000 }, // rivals: what a competitor pays for office and managers
+  overhead: { rent: 40000, admin: 35000, perHead: 7000, freeHeads: 4, crowd: [20, 50, 2], rivals: 105000 }, // rivals: what a competitor pays for office and managers
   // Nobody is hired at the start. wage is a month's cost for the company.
   // Explains the books once a month and decides nothing. bar: what something has to be worth a month to stand out, in kronor and as a part of sales. most: insights in the first months and after that
   analyst: { name: 'FP&A manager', icon: 'bars', wage: 32000, bar: [1500, 0.015], most: [1, 2, 3, 4], note: 'Financial planning and analysis. Shows what moved the result, compares it with the budget and looks twelve months ahead. Leaves the decisions to you' },

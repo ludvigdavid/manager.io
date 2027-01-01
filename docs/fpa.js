@@ -37,7 +37,7 @@ const goodsOf = (rev, p) => p.each > 0 ? rev * (p.goods + p.send) / p.each : 0;
 export function outlook(s, how = {}, n = AHEAD) {
   const p = pair(s); if (!p || !ready(s)) return []; const l = s.history.slice(-6), h = s.history[s.history.length - 1], off = miss(s) * F.wide * (help(s) === 'real' ? F.hard : 1), g = pace(s), fill = clamp(1 - sum(l, x => Mk.all(x).missed) / Math.max(1, sum(l, x => Mk.all(x).want)), 0.85, 1);
   const extras = -mean(l, x => (x.pl.bonus || 0) + (x.pl.disposal || 0) + (x.pl.shares || 0)), owed = Math.max(0, h.b.receivables) / Math.max(1, h.pl.revenue), bills = h.b.payables / Math.max(1, -(h.pl.material + (h.pl.goodsAbroad || 0)));
-  const out = []; let cash = s.b.cash + (s.plan.loan || 0) - Math.max(0, s.plan.lines || 0) * C.line.cost - (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0), grow = 1, step = g, was = { rev: h.pl.revenue, goods: -(h.pl.material + (h.pl.goodsAbroad || 0)) }, wide = 0, owes = s.b.taxDebt;
+  const out = []; let cash = s.b.cash + (s.plan.loan || 0) - Math.max(0, s.plan.lines || 0) * E.lineCost(s) - (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0), grow = 1, step = g, was = { rev: h.pl.revenue, goods: -(h.pl.material + (h.pl.goodsAbroad || 0)) }, wide = 0, owes = s.b.taxDebt;
   for (let i = 0; i < n; i++) {
     const c = Up.company(s, i), m = s.month + i, w = off * Math.sqrt(1 + i * F.grow), want = E.expected(s, m) * grow * (how.orders || 1), most = (E.filler(c) || E.buys(c) ? E.storage(c) * (E.buys(c) && E.supplier(c).lead ? 0.5 : 1) : E.makes(c)) + (i ? 0 : s.units), sell = q => Math.min(q * fill, most);
     const fixed = Up.sum(fixedCosts(c)) + extras, wear = sum(c.lineAssets, x => Math.min(x.left, x.monthly)), left = p.each - p.goods - p.send;

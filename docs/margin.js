@@ -47,7 +47,7 @@ export function steps(s, m = null, now = false) {
   const v = goods(s) + ship(s) * (1 - (m?.shops || 0)), out = [], add = (to, mc, why) => { const from = out.at(-1)?.to || 0; if (to > from) out.push({ from, to, mc: r(mc), why }); };
   if (E.drop(s) === 'all') { add(Infinity, v, 'The supplier sends each pair, so there is no limit'); return out; }
   if (!E.buys(s)) {
-    const wage = Pay.worker(s) / E.output(s), wear = (C.line.rent + C.line.cost / C.line.life) / C.line.capacity;
+    const wage = Pay.worker(s) / E.output(s), wear = (E.lineRent(s) + E.lineWear(s)) / C.line.capacity;
     if (now) add(Math.min(s.workers * E.output(s), s.lines * C.line.capacity), v, 'Staff are already paid'); add(s.lines * C.line.capacity, v + wage, now ? 'Takes more people' : 'Goods, delivery and the staff it takes over a year'); add(Infinity, v + wage + wear, 'Takes more people and another line'); return out;
   }
   const l = E.places(s).filter(x => x.id !== 'factory'), at = l.findIndex(x => x.id === s.place), half = E.supplier(s).lead ? 0.5 : 1; add(E.flow(s), v, 'Goods and delivery');
@@ -95,7 +95,7 @@ export function next(s, m = market(s)) {
   if (!E.buys(s) && l && (missed >= 1 || m)) {
     const wage = Pay.worker(s), seat = s.lines * C.line.seats > s.workers && s.workers * E.output(s) < s.lines * C.line.capacity;
     out.worker = { ...room(seat ? Math.min(E.output(s), s.lines * C.line.capacity - s.workers * E.output(s)) : 0), cost: wage, full: !seat };
-    const crew = Math.min(C.line.seats, Math.ceil(C.line.capacity / E.output(s))); out.line = { ...room(Math.min(C.line.capacity, crew * E.output(s))), cost: r(C.line.rent + C.line.cost / C.line.life + crew * wage), crew };
+    const crew = Math.min(C.line.seats, Math.ceil(C.line.capacity / E.output(s))); out.line = { ...room(Math.min(C.line.capacity, crew * E.output(s))), cost: r(E.lineRent(s) + E.lineWear(s) + crew * wage), crew };
   }
   if (s.place !== 'home' && l) {
     const more = s.reps < C.rep.most ? E.shopRoom(s, s.reps + 1) - E.shopRoom(s) : 0, shops = sum(h, x => x.shops || 0), each = shops ? sum(h, x => x.wholesale) / shops : 0, left = s.plan.price * C.wholesaleShare - goods(s);

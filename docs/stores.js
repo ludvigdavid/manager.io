@@ -29,7 +29,7 @@ export const slots = s => (s.place === 'home' ? X.slots.home : X.slots.owner + X
 export const free = s => Math.max(0, slots(s) - busy(s));
 const rnd = s => { const b = book(s); b.seed = ((b.seed ?? s.seed ^ 0x51f1) + 0x6D2B79F5) | 0; let t = Math.imul(b.seed ^ (b.seed >>> 15), 1 | b.seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 /** Fixed for one conversation: how much they really want it. -1 to 1. */
-const mind = (s, id, m) => { let h = 2166136261; for (const c of `${s.seed}|${id}|${m}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 2147483648 - 1; };
+const mind = (s, id, m) => { let h = 2166136261; for (const c of `${s.people?.seed ?? s.seed}|${id}|${m}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 2147483648 - 1; };
 
 /* ---------- Making contact ---------- */
 const sells = s => { const l = s.history.slice(-3); return l.length ? sum(l, h => h.sold) / l.length : 0; };

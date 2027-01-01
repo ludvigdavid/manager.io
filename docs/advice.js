@@ -16,6 +16,7 @@ import * as After from './after.js';
 import * as Ads from './ads.js';
 import * as Eco from './economics.js';
 import { fixedCosts } from './insights.js';
+import * as S from './strategy.js';
 import * as Y from './economy.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pairs = n => `${E.fmt(n)} pairs`, mean = (l, f) => l.reduce((a, x) => a + f(x), 0) / l.length;
@@ -47,8 +48,8 @@ function trend(s) {
 function own(s, u, want, cap) {
   const here = Math.min(want, E.flow(s)), now = here * u.left - E.placeOf(s).rent - E.officeCost(s), saved = E.materialCost(s) - E.materialCost({ ...s, place: 'factory' }), one = E.output(s), list = [];
   for (let l = 1; l <= Math.min(C.hall.lines, Math.max(3, Math.ceil(want / C.line.capacity))); l++) {
-    const q = Math.min(want, l * C.line.capacity, l * C.line.seats * one), n = Math.min(l * C.line.seats, Math.max(1, Math.ceil(q * 1.05 / one))), t = { ...s, place: 'factory', lines: l, workers: n }, month = r(n * Pay.worker(s) + l * (C.line.rent + C.line.cost / C.line.life) + E.placeOf(t).rent + E.officeCost(t) - E.placeOf(s).rent - E.officeCost(s)), gain = r(q * (u.left + saved) - month - here * u.left);
-    list.push({ lines: l, staff: n, month, gain, once: l * C.line.cost, saved, add: q - here, gives: gain + month, name: `our own production with ${l > 1 ? `${l} lines` : 'one line'} and ${n > 1 ? `${n} people` : 'one person'}`, key: 'place', to: 'factory' });
+    const q = Math.min(want, l * C.line.capacity, l * C.line.seats * one), n = Math.min(l * C.line.seats, Math.max(1, Math.ceil(q * 1.05 / one))), t = { ...s, place: 'factory', lines: l, workers: n }, month = r(n * Pay.worker(s) + l * (E.lineRent(s) + E.lineWear(s)) + E.placeOf(t).rent + E.officeCost(t) - E.placeOf(s).rent - E.officeCost(s)), gain = r(q * (u.left + saved) - month - here * u.left);
+    list.push({ lines: l, staff: n, month, gain, once: l * E.lineCost(s), saved, add: q - here, gives: gain + month, name: `our own production with ${l > 1 ? `${l} lines` : 'one line'} and ${n > 1 ? `${n} people` : 'one person'}`, key: 'place', to: 'factory' });
   }
   const pick = l => l.reduce((best, x) => !best || x.gain > best.gain * 1.1 && x.gain > 0 ? x : best, null), can = list.filter(x => x.gain > 0 && x.once + 3 * x.month <= cap);
   return can.length ? pick(can) : pick(list);
@@ -89,7 +90,7 @@ const JUDGE = {
       figures: [['Discount per pair', kr(cost * o.cut)], ['Usual orders a month', pairs(r(u.want))], [`Saving over ${o.months} months`, kr(save)], ...(min ? [['You have to take', pairs(min)], ['Room for', pairs(can)], ['Paid for without room', kr(over)]] : []), ['Gain or loss', kr(gain), true], ['Cash after the bills, with usual sales', kr(cash)]] };
   },
   machine(s, o, u) {
-    const room = s.lines * C.line.capacity, extra = Math.min(C.line.capacity, Math.max(0, u.want - room)), staff = Math.max(0, Math.ceil((room + extra) / E.output(s)) - s.workers), wear = o.cost / C.line.life, run = C.line.rent + (extra ? staff * Pay.worker(s) : 0) + wear, gain = extra * Math.max(0, u.left) - run, cash = after(s, u, o.cost), back = gain + wear > 0 ? o.cost / (gain + wear) : null;
+    const room = s.lines * C.line.capacity, extra = Math.min(C.line.capacity, Math.max(0, u.want - room)), staff = Math.max(0, Math.ceil((room + extra) / E.output(s)) - s.workers), wear = o.cost / C.line.life, run = E.lineRent(s) + (extra ? staff * Pay.worker(s) : 0) + wear, gain = extra * Math.max(0, u.left) - run, cash = after(s, u, o.cost), back = gain + wear > 0 ? o.cost / (gain + wear) : null;
     return { yes: gain > 0 && back <= 24 && cash > 0, gain,
       why: !extra ? `Your lines have room for ${pairs(room)} a month, and ${E.fmt(u.want)} are ordered. Another line would only add costs.` : gain <= 0 ? `It would let you sell ${pairs(r(extra))} more a month, but they contribute less than the ${kr(run)} the line and its staff cost.`
         : back > 24 ? `It would earn its cost back, but only after ${Math.ceil(back)} months.` : cash <= 0 ? `The line would pay off in ${Math.ceil(back)} months, but the account can\u2019t take the price now.` : `You miss orders because the lines are full. With the extra pairs the price is earned back in about ${Math.ceil(back)} months.`,
@@ -159,7 +160,7 @@ export function cover(s) {
 export const booked = s => E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0) + De.planned(s) + Math.max(0, Sa.planned(s)) + Rs.ordered(s) + Cam.planned(s) + Lab.booked(s);
 const heads = n => n > 1 ? `${n} people` : 'one person', step3 = x => x.once + 3 * x.month;
 /** What premises, lines and people cost a month together. */
-const running = t => t.workers * Pay.worker(t) + (E.buys(t) ? 0 : t.lines * (C.line.rent + C.line.cost / C.line.life)) + E.placeOf(t).rent + E.officeCost(t);
+const running = t => t.workers * Pay.worker(t) + (E.buys(t) ? 0 : t.lines * (E.lineRent(t) + E.lineWear(t))) + E.placeOf(t).rent + E.officeCost(t);
 /** Every larger step from t: people for the lines there are, more lines with people, or a larger warehouse. */
 function steps(s, t, goal, most) {
   const now = running(t);
@@ -196,7 +197,7 @@ export function growth(s, limit = Infinity) {
       why: `${pairs(got.missed)} were ordered in ${E.monthName(h.m)} and not delivered. It wasn\u2019t the room that stopped us: we ${E.buys(s) ? 'bought' : 'made'} ${E.fmt(h.made)}, and there was room for ${E.fmt(h.can)}. The ones we could have delivered would have contributed about ${kr(lost)}.${lead && !s.coach?.production ? ' I can set the number from the orders if you let me.' : ''}`,
       figures: [['Orders missed', pairs(got.missed)], [E.buys(s) ? 'Pairs ordered from the supplier' : 'Pairs made', pairs(h.made)], ['Room for', pairs(h.can)], ['Contribution per pair', kr(u.left)], ['Lost contribution', kr(lost), true]] };
   }
-  const make = buys && t.place !== 'home' && p.place === s.place && want > 200 && (s.history.length >= 6 || goal > C.places.find(x => x.id === 'depot').room) ? own(s, { ...u, want }, goal, cap) : null, pays = make && make.gain > 0 ? Math.ceil(make.once / (make.gain + make.lines * C.line.cost / C.line.life)) : null;
+  const make = buys && t.place !== 'home' && p.place === s.place && want > 200 && (s.history.length >= 6 || goal > C.places.find(x => x.id === 'depot').room) ? own(s, { ...u, want }, goal, cap) : null, pays = make && make.gain > 0 ? Math.ceil(make.once / (make.gain + make.lines * E.lineWear(s))) : null;
   // Worth the rent and the wages with room to spare, soon paid back, and not on the back of a model that is losing its buyers. Closer calls went wrong about every other time
   if (pays && make.gain > make.month * (0.35 - 0.08 * bold) && make.once <= make.gain * (9 + 3 * bold) && (s.fresh >= 0.88 || s.model)) {
     const left = cash0 - step3(make);
@@ -209,7 +210,7 @@ export function growth(s, limit = Infinity) {
   if (short <= 0 && (ordered || changed)) return null; // what is on order or just came covers it
   if (want < most * (0.88 - 0.05 * bold) && !full) return null;
   const limits = `${buys ? `There is storage for ${pairs(most)}` : `We can make ${pairs(most)} a month`}${ordered ? ' with what is on order' : ''}`, idle = slack && h.made < before * 0.9 ? ` We also ${E.buys(s) ? 'ordered' : 'made'} only ${E.fmt(h.made)} in ${E.monthName(h.m)}.` : '';
-  const value = x => { const add = Math.min(x.add, short > 0 ? soon : 0), gives = add * ((1 - share) * Math.max(0, u.left) * (1 + LOST) + share * saves), gain = r(gives - x.month), wear = (x.lines || 0) * C.line.cost / C.line.life; return { ...x, sells: add, gives, gain, back: gain > 0 && x.once ? Math.ceil(x.once / (gain + wear)) : null }; };
+  const value = x => { const add = Math.min(x.add, short > 0 ? soon : 0), gives = add * ((1 - share) * Math.max(0, u.left) * (1 + LOST) + share * saves), gain = r(gives - x.month), wear = (x.lines || 0) * E.lineWear(s); return { ...x, sells: add, gives, gain, back: gain > 0 && x.once ? Math.ceil(x.once / (gain + wear)) : null }; };
   const all = steps(s, t, goal, most).map(value), top = l => l.reduce((a, x) => !a || x.gain > a.gain ? x : a, null);
   if (!all.length) return full ? { ...base, kind: 'top', level: large ? 0.7 : 0.4, title: 'We can\u2019t get any larger', why: `${turned}. ${limits}, and ${buys ? 'there is no larger warehouse. Our own production would hold more, but with these orders it wouldn\u2019t give enough to be worth the risk' : `there is no room for more than ${E.MOST_LINES} lines`}. When demand is higher than supply, the price can go up.`, figures: [['Orders missed a month', pairs(missed)], ['Contribution per pair', kr(u.left)]], cfo: null, links: ['price', 'channels'], next: null } : null;
   const good = all.filter(x => x.gain > 0), whole = short > 0 ? top(all) : all[0], can = good.filter(x => step3(x) <= cap), next = short <= 0 || !good.length ? all[0] : can.length ? top(can) : good.reduce((a, x) => step3(x) < step3(a) ? x : a);
@@ -243,10 +244,10 @@ export function take(s, g) {
 export function lines(s) {
   const h = s.history[s.history.length - 1]; if (!h || E.buys(s) || !E.has(s, 'cfo') || s.plan.place !== s.place) return null;
   const u = usual(s), shops = h.sold ? h.wholesale / h.sold : 0, less = (s.lines - 1) * C.line.capacity, one = E.sale(s, 1), a = s.lineAssets[one.list[0]], busy = Array.from({ length: 12 }, (_, m) => u.want * Y.seasonOf(m, shops)), over = busy.filter(x => x > less).length;
-  const month = C.line.rent + Math.min(a.left, a.monthly), fresh = s.history.slice(-6).some(x => x.lines < s.lines || Mk.all(x).missed > Mk.all(x).want * 0.05), idle = s.lines > 1 && u.want * 1.05 <= less && !fresh, asked = h.lines === s.lines && !s.plan.lines;
+  const month = E.lineRent(s) + Math.min(a.left, a.monthly), fresh = s.history.slice(-6).some(x => x.lines < s.lines || Mk.all(x).missed > Mk.all(x).want * 0.05), idle = s.lines > 1 && u.want * 1.05 <= less && !fresh, asked = h.lines === s.lines && !s.plan.lines;
   // Making against buying, at the usual number of pairs
   const q = r(Math.min(u.want, E.makes(s))), wear = s.lineAssets.reduce((x, y) => x + Math.min(y.left, y.monthly), 0), place = E.places(s).find(x => x.id !== 'home' && x.id !== 'factory' && x.room >= u.want) || E.places(s).find(x => x.id === 'depot'), t = { ...s, place: place.id };
-  const make = q * E.materialCost(s) + s.workers * Pay.worker(s) + s.lines * C.line.rent + wear + E.placeOf(s).rent + E.officeCost(s), buy = q * E.materialCost(t) + place.rent + E.officeCost({ ...t, workers: 0 });
+  const make = q * E.materialCost(s) + s.workers * Pay.worker(s) + s.lines * E.lineRent(s) + wear + E.placeOf(s).rent + E.officeCost(s), buy = q * E.materialCost(t) + place.rent + E.officeCost({ ...t, workers: 0 });
   return { idle: idle && asked && over <= 2, over, one, month, less, make, buy, q, place, want: u.want, old: s.lineAssets.filter(x => !x.left).length,
     text: s.plan.lines < 0 ? `You are selling ${-s.plan.lines > 1 ? `${-s.plan.lines} lines` : 'a line'}. The money comes in when the month closes.`
       : idle && over <= 2 ? `About ${pairs(r(u.want))} are ordered in an ordinary month, and ${s.lines - 1} ${s.lines > 2 ? 'lines make' : 'line makes'} ${E.fmt(less)}. The oldest line costs ${kr(month)} a month in rent and depreciation, and a buyer pays ${kr(one.price)}. ${over ? `In ${over} busy ${over > 1 ? 'months' : 'month'} we would have to build stock early.` : 'We would manage the busy months too.'}${(n => n > 0 ? ` ${n > 1 ? `${n} people` : 'One person'} would no longer have a place. ${kr(St.tail({ ...s, plan: { ...s.plan, workers: (s.lines - 1) * C.line.seats } }, 4, ['workers']))} goes to wages during their notice.` : '')(s.workers - (s.lines - 1) * C.line.seats)}`
@@ -307,9 +308,12 @@ function budgetFor(s) {
     figures: [['Ad spend', kr(t.spend)], ['Orders from clicks contributed', kr(first)], ['Orders because the brand is known', kr(known)], ['Customers who come back add', kr((first + known) * back)], ['Back for each krona', k(each) + '\u00a0kr', true], ['Back for the last krona', k(last) + '\u00a0kr'], ['Orders missed last month', E.fmt(l.missed)]] };
 }
 /** How many people in the sales team pay for themselves. More shops sell fewer pairs each, because the same customers walk past several of them, so the last salesperson adds less than the first. Between one fewer than today and as many as all the shops need. */
+const STAYS = 0.8; // of what more or fewer shops change, what is left when the others have answered
 export function team(s) {
   const now = s.plan.reps, need = E.repsFor(s), h = s.history.at(-1); if (!h || s.retailers < 3 || now < 1) return { n: Math.max(now, need), gain: 0, now };
-  const left = E.shelfPrice(s) * C.wholesaleShare - E.materialCost(s) - (E.buys(s) ? 0 : E.labour(s)), lift = Math.max(0.5, Y.seasonOf(s.month, 1)), worth = n => E.demand({ ...s, retailers: E.shopRoom(s, n) }).wholesale / lift * left - n * Pay.rep(s);
-  const base = worth(now); let best = { n: now, gain: 0, now }; for (let n = Math.max(1, now - 1); n <= Math.max(now, need, Math.min(now + 1, C.rep.most)); n++) { const gain = worth(n) - base; if (gain > best.gain + Pay.rep(s) * 0.25) best = { n, gain, now }; }
+  // More shops also take customers from our own online shop, need an office and a place on the lines, and what we can't make ourselves is bought dearer. The others answer as well, so not all of it stays
+  const own = !E.buys(s), pair = E.materialCost(s) + (own ? E.labour(s) + (E.lineRent(s) + E.lineWear(s)) / C.line.capacity : 0), shop = E.shelfPrice(s) * C.wholesaleShare - pair, web = E.shelfPrice(s) - pair - S.choice(s, 'delivery').cost, lift = Math.max(0.5, Y.seasonOf(s.month, 1)), far = Mk.expected(s, s.month), dear = own && E.filler(s) ? Math.max(0, E.fillPrice(s) - pair) : 0;
+  const worth = n => { const d = E.demand({ ...s, retailers: E.shopRoom(s, n) }), q = d.wholesale / lift; return (q * shop + d.online * web - Math.max(0, q + d.online + far - E.makes(s)) * dear) * STAYS - n * Pay.rep(s) - E.officeCost({ ...s, reps: n }); };
+  const base = worth(now); let best = { n: now, gain: 0, now }; for (let n = Math.max(1, now - 1); n <= Math.max(now, need, Math.min(now + 1, C.rep.most)); n++) { const gain = worth(n) - base; if (gain > best.gain + Pay.rep(s) * (n < now ? 0.6 : 0.25)) best = { n, gain, now }; }
   return best;
 }

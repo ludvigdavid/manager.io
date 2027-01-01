@@ -1386,3 +1386,17 @@ test('managers with free rein act also when the CEO only writes about what is cr
   const l = s.history; while (l.length < 8) l.push({ ...structuredClone(l.at(-1)), m: l.at(-1).m + 1 }); s.month = l.at(-1).m + 1; l.forEach(h => Object.assign(h, { price: s.plan.price, quality: s.plan.quality, online: 20, wholesale: 400, sold: 420, want: 420, missed: 0, fair: 3, bulk: 0 }));
   const x = Pr.advice(s); assert.equal(x.by, 'value'); assert(x.to > s.plan.price && x.to < s.plan.price * 1.08); l.at(-1).fair = -1; assert.notEqual(Pr.advice(s).by, 'value');
 });
+
+test('costs follow size and prices: lines, repairs, office, overdraft, and interest on a large balance', async () => {
+  const { C } = await import('../docs/company.js').then(m => ({ C: m.COMPANY })), s = firm(24);
+  assert.equal(En.lineCost({ ...s, pay: undefined }), C.line.cost); const dear = { ...s, pay: { own: 1, trade: 1, prices: 2, at: 1 } }; assert.equal(En.lineCost(dear), C.line.cost * 2); assert.equal(En.lineRent(dear), C.line.rent * 2);
+  const old = { left: 0, monthly: 7500, extra: 60 }; assert.equal(En.repair(s, { ...old, left: 1 }), 0); assert(En.repair(s, { ...old, extra: 30 }) < En.repair(s, old)); assert.equal(En.repair(s, old), Math.round(En.lineWear(s)));
+  const at = n => En.headCost({ ...s, eased: -99 }, n); assert(at(10) === 1 && at(100) > at(50) && at(500) - at(200) < at(200) - at(50) && at(5000) <= 3);
+  const rich = structuredClone(s); rich.b.cash = 5e7; assert(En.saving(rich) > 0 && En.saving({ ...s, b: { ...s.b, cash: 1000 } }) === 0);
+  for (const h of rich.history) h.pl.revenue = 2e7; rich.b.retained += 5e7; assert(En.overdraft(rich) >= 2e6); assert(En.overdraft(s) >= 0);
+});
+
+test('a country that earned more than it lost gets time to come back', async () => {
+  const Ld = await import('../docs/lands.js'), n = 18, run = (a, b) => { const s = firm(1), mk = { id: 'no', since: 0, wait: 0 }; s.markets = [mk]; s.history = Array.from({ length: 36 }, (_, m) => ({ m, abroad: [{ id: 'no', left: m < n ? a : b, rev: 100, sold: 1 }] })); return Ld.over(s, mk); };
+  assert.equal(run(500, -100), null); assert(run(0, -100)); assert(run(-50, -100));
+});

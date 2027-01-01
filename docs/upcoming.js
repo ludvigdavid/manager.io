@@ -18,7 +18,7 @@ export function company(s, i) {
   const sold = p.lines < 0 ? E.sale(s).list : [], staff = Object.fromEntries(St.TEAMS.map(k => [k, St.outlook(s, k).list.filter(x => x.out === undefined || x.out >= s.month + i)]));
   return { ...s, month: s.month + i, place: p.place, lines: s.lines + p.lines, managers: { ...p.managers }, analyst: p.analyst ? s.analyst || {} : null, mna: p.mna ? s.mna || {} : null, rd: p.rd ? s.rd || {} : null, staff, workers: staff.workers.length, reps: staff.reps.length, model, b: { ...s.b, loan: s.b.loan + p.loan },
     markets: (s.markets || []).filter(x => x.id !== p.exit), plan: { ...p, model: false, loan: 0, lines: 0, exit: null },
-    lineAssets: [...s.lineAssets.filter((_, j) => !sold.includes(j)), ...Array.from({ length: Math.max(0, p.lines) }, () => ({ left: C.line.cost, monthly: Math.round(C.line.cost / C.line.life) }))] };
+    lineAssets: [...s.lineAssets.filter((_, j) => !sold.includes(j)), ...Array.from({ length: Math.max(0, p.lines) }, () => ({ left: E.lineCost(s), monthly: Math.round(E.lineWear(s)) }))] };
 }
 /** The fixed costs of the month that is about to be closed, with what is paid once for decisions already made: a move, notice pay for managers who leave, campaigns, and countries you start in or leave. */
 export function month(s) {

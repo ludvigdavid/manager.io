@@ -45,14 +45,15 @@ export function elasticities(s) {
 }
 
 /** Costs from the last three closed months. Variable costs follow each pair: shoes and delivery. The rest is there whatever is sold. */
-export function costs(s) {
+/** all: every country counted, as in the reports. Otherwise only the home market, for advice about it. */
+export function costs(s, all = false) {
   const part = months => {
-    const list = months.map(h => ({ sold: h.sold, pl: Mk.home(h.pl) }));
-    const sold = sum(list, h => h.sold), rev = sum(list, h => h.pl.revenue), variable = -sum(list, h => h.pl.material + h.pl.shipping), ebit = sum(list, h => h.pl.ebit - h.pl.odd), left = rev - variable, n = list.length || 1;
+    const list = months.map(h => (all ? { sold: Mk.all(h).sold, pl: h.pl } : { sold: h.sold, pl: Mk.home(h.pl) }));
+    const sold = sum(list, h => h.sold), rev = sum(list, h => h.pl.revenue), variable = -sum(list, h => h.pl.material + h.pl.shipping + (all ? (h.pl.goodsAbroad || 0) + (h.pl.export || 0) : 0)), ebit = sum(list, h => h.pl.ebit - h.pl.odd), left = rev - variable, n = list.length || 1;
     return { sold, rev, variable, ebit, left, fixed: left - ebit, margin: rev ? left / rev * 100 : null, unit: sold ? left / sold : null, unitVariable: sold ? variable / sold : null, unitFixed: sold ? (left - ebit) / sold : null, average: sold ? (rev - ebit) / sold : null, perMonth: (left - ebit) / n };
   };
   const now = part(s.history.slice(-3)), sales = s.history.slice(-12).filter(h => h.sold).sort((a, b) => a.sold - b.sold), few = sales[0], many = sales[sales.length - 1];
-  const scale = few && many.sold >= few.sold * 1.2 ? [few, many].map(h => ({ m: h.m, sold: h.sold, unitFixed: part([h]).unitFixed })) : null;
+  const scale = few && many.sold >= few.sold * 1.2 ? [few, many].map(h => ({ m: h.m, sold: all ? Mk.all(h).sold : h.sold, unitFixed: part([h]).unitFixed })) : null;
   // How many percent the operating profit moves when sales move one percent
   return { ...now, lever: now.ebit > 0 ? now.left / now.ebit : null, scale: scale && scale[1].unitFixed < scale[0].unitFixed ? scale : null };
 }

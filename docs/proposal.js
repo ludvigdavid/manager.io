@@ -43,7 +43,7 @@ function rooms(s, t) {
   for (let l = t.lines; l <= Math.max(t.lines, Math.min(E.MOST_LINES, s.lines + 10)); l++) for (let w = t.workers; w <= Math.max(t.workers, l * C.line.seats); w++) {
     const x = { ...t, lines: l, workers: w }, most = Math.min(l * C.line.capacity, w * one), n = w - t.workers, m = l - t.lines; if (!n && !m) continue; const before = out.length ? out[out.length - 1].most : had; if (most <= before) { if (w * one >= l * C.line.capacity) break; continue; }
     const people = n ? `${n > 1 ? `${n} more people` : 'one more person'} in production` : '', more = m ? `${m === 1 ? 'one more production line' : `${m} more production lines`}` : '';
-    out.push({ set: { ...(m ? { lines: l } : {}), ...(n ? { workers: w } : {}) }, name: [more, people].filter(Boolean).join(' and '), most, month: r(fixed(x) - now + m * C.line.cost / C.line.life), once: E.linesCost(t, m), full: w * one >= l * C.line.capacity });
+    out.push({ set: { ...(m ? { lines: l } : {}), ...(n ? { workers: w } : {}) }, name: [more, people].filter(Boolean).join(' and '), most, month: r(fixed(x) - now + m * E.lineWear(s)), once: E.linesCost(t, m), full: w * one >= l * C.line.capacity });
     if (w * one >= l * C.line.capacity) break;
   }
   return out;
@@ -101,7 +101,7 @@ export function propose(s, notes = []) {
   const model = s.model ? r(E.modelCost(s) / C.model.months) * Math.min(n, s.model) : p.model ? E.modelCost(s) * Math.min(1, n / C.model.months) : 0, move = t.place !== s.place ? C.move[t.place] || 0 : 0;
   const join = p.buy ? De.joining(De.find(s, p.buy)) : 0, what = [model && 'the rest of the new model', move && 'the move', join && 'joining the company you are buying'].filter(Boolean).join(' and ');
   plan.other = round((model + move + join) / n); if (plan.other) put('other', `${what[0].toUpperCase()}${what.slice(1)}, spread over ${n} ${n > 1 ? 'months' : 'month'}.`);
-  plan.wear = round(p.lines < 0 ? s.lineAssets.filter((_, i) => !E.sale(s).list.includes(i)).reduce((a, x) => a + Math.min(x.left, x.monthly), 0) : get('Wear on equipment') + (t.lines - s.lines) * C.line.cost / C.line.life); if (plan.wear) put('wear', 'The production lines you own or have ordered.');
+  plan.wear = round(p.lines < 0 ? s.lineAssets.filter((_, i) => !E.sale(s).list.includes(i)).reduce((a, x) => a + Math.min(x.left, x.monthly), 0) : get('Wear on equipment') + (t.lines - s.lines) * E.lineWear(s)); if (plan.wear) put('wear', 'The production lines you own or have ordered.');
   plan.interest = round(t.b.loan * E.rate(s) / 12 + Math.max(0, -s.b.cash) * E.OVERDRAFT_RATE / 12); if (plan.interest) put('interest', `${kr(t.b.loan)} at ${(E.rate(s) * 100).toFixed(1)}%${s.b.cash < 0 ? ', and the overdraft' : ''}.`);
 
   // The countries abroad go on as they are: the average of the last months, with today's ads
@@ -141,6 +141,6 @@ export function answer(s, how, notes = []) {
 /** What the CFO says about it on Home and in the meeting. */
 export function invite(s) {
   const d = due(s); if (!d) return null; const y = E.yearOf(s.month);
-  return d.why === 'first' ? { ...d, title: 'I have a budget for you to approve', text: `It covers the rest of ${E.fy(y)}, from the months we have closed and the costs we have.` }
+  return d.why === 'first' ? { ...d, title: 'A budget for you to approve', text: `It covers the rest of ${E.fy(y)}, from the months we have closed and the costs we have.` }
     : d.why === 'year' ? { ...d, title: `The budget for ${E.fy(y)} needs your approval`, text: 'Until you decide, last year\u2019s result is the budget.' } : { ...d, title: 'The budget no longer fits', text: `${d.text}. I have a new one for the rest of the year.` };
 }

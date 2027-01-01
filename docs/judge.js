@@ -12,11 +12,11 @@ const r = Math.round, sum = (l, f) => l.reduce((a, x) => a + f(x), 0);
 const GOES = y => (/^It belongs to the (new shoe|change back)/.test(y.why || '') && y.key !== 'quality' ? 'quality' : /^Somebody has to run the new lines/.test(y.why || '') ? 'lines' : null), SILENT = /^(heir_|temps_|insure|buffer|dividend|payout|loan|watch|follow|make|enter|exit_|drop)/, LONG = /^(model|quality|lines|place|camp_|hire_)/, STAFF = /^(workers|fill|place|supplier)$/;
 /** How many months it is worked out for, and how many have to go before anyone says anything. */
 export const span = k => (k === 'workers' ? 6 : LONG.test(k) ? 24 : 12), ripe = k => (k === 'workers' ? 4 : LONG.test(k) ? 12 : 6);
-/** The months to come with nothing left to chance. staff: the people in production follow the orders, when that isn't what the decision is about. */
+/** The months to come with nothing left to chance. After the first month production follows the orders whoever decides on it, so that no old number of pairs hides what the decision did. staff: the people in production follow the orders, when that isn't what the decision is about. */
 function play(s, n, staff) {
   const out = []; let t = s;
   for (let i = 0; i < n && !t.over; i++) {
-    if (i) { t.plan.model = false; t.accepted = false; t.offer = null; if (staff && !E.buys(t)) { const l = t.history.slice(-3); t.plan.workers = crew(t, sum(l, h => h.want) / l.length * 1.05); } if (t.plan.follow) t.plan.make = E.followed(t); }
+    if (i) { t.plan.model = false; t.accepted = false; t.offer = null; if (staff && !E.buys(t)) { const l = t.history.slice(-3); t.plan.workers = crew(t, sum(l, h => h.want) / l.length * 1.05); } t.plan.make = E.followed(t); }
     E.cleanPlan(t); t = E.step(t, { noise: false, rivals: true }); out.push(t.history.at(-1).pl.pretax);
   }
   while (out.length < n) out.push(Math.min(0, out.at(-1) ?? 0)); return out;

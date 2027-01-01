@@ -185,20 +185,28 @@ export const crew = s => Math.min(seats(s), Math.ceil(seats(s) / C.line.seats * 
 export const halls = lines => Math.max(1, Math.ceil((lines || 0) / C.hall.lines));
 export const MOST_LINES = C.hall.lines * C.hall.most;
 /** What more lines cost at once: the lines, and the buildings for them. */
-export const linesCost = (s, n) => n > 0 ? n * C.line.cost + (halls(s.lines + n) - halls(s.lines)) * C.hall.once : 0;
+/** What a production line costs to buy, to have and in wear, at today's prices. Whole kronor a month in wear. */
+export const lineCost = s => r(C.line.cost * Pay.prices(s) / 6000) * 6000, lineRent = s => Pay.cost(s, C.line.rent), lineWear = s => lineCost(s) / C.line.life, hallOnce = s => Pay.cost(s, C.hall.once);
+/** Repairs of a line that is fully depreciated. They grow over five years to what a new one would cost in wear. */
+export const repair = (s, a) => a.left ? 0 : r(lineWear(s) * clamp((a.extra || 0) / C.line.life, 0, 1)), repairs = s => (s.lineAssets || []).reduce((n, a) => n + repair(s, a), 0);
+export const linesCost = (s, n) => n > 0 ? n * lineCost(s) + (halls(s.lines + n) - halls(s.lines)) * hallOnce(s) : 0;
 /** What falls due this month: suppliers, last year's tax and last year's bonuses. */
 export const due = s => s.b.payables + (s.taxDue || 0) + (s.bonus?.due || 0);
 export const topPrice = s => r(C.price.max * Pay.prices(s) / 100) * 100;
 export const buys = s => placeOf(s).id !== 'factory';
 export const channelsFor = s => C.channels.filter(c => buys(s) || !c.small);
-export const overdraft = (s, level = s.level) => r(LEVELS[level].overdraft * placeOf(s).bank);
+/** How far below zero the account may go: a fixed sum, or a part of an ordinary month's sales in a company that owns more than it owes. */
+export const overdraft = (s, level = s.level) => { const l = (s.history || []).slice(-12), low = r(LEVELS[level].overdraft * placeOf(s).bank); return l.length < 6 || solidity(s.b) < 10 ? low : Math.max(low, r(l.reduce((a, h) => a + h.pl.revenue, 0) / l.length * C.bank.room / 50000) * 50000); };
+/** What the bank pays a month on what stands on the account above the first million. */
+export const saving = (s, cash = s.b.cash) => r(Math.max(0, cash - Pay.cost(s, C.bank.keep)) * C.bank.save / 12);
 /** A new model costs less when it is picked from the supplier's collection. */
 /** A large company has more sizes, colours and shops to fill, so a new model costs a part of a year's sales. One that is under way keeps its price. */
 export const modelCost = s => { if (s.model && s.design) return s.design; const l = s.history.slice(-12), year = l.length ? l.reduce((a, h) => a + h.pl.revenue, 0) * 12 / Math.max(6, l.length) : 0, own = !buys(s); return Math.max(own ? C.model.cost : C.collection, r(year * (own ? C.model.part : C.model.picked) / 10000) * 10000); };
 /** Pairs that fit where the company is now, and how many more there is room for. A company that already has more keeps them. */
 /** What a buyer pays for a used line. It falls fastest at first, unlike the book value, and follows the economy. */
-export const age = a => a.left ? Math.max(0, C.line.cost - a.left) / a.monthly : C.line.life + (a.extra || 0);
-export const usedPrice = (s, a) => r(C.line.cost * Math.max(0.08, 0.7 * Math.exp(-age(a) / 36)) * Y.used(s) / 1000) * 1000;
+export const paidFor = a => r(a.monthly * C.line.life);
+export const age = a => a.left ? Math.max(0, paidFor(a) - a.left) / a.monthly : C.line.life + (a.extra || 0);
+export const usedPrice = (s, a) => r(lineCost(s) * Math.max(0.08, 0.7 * Math.exp(-age(a) / 36)) * Y.used(s) / 1000) * 1000;
 /** Selling n lines, the oldest first. The book value is after this month's depreciation, since the line works until the month closes. */
 export function sale(s, n = -s.plan.lines) {
   const list = s.lineAssets.map((a, i) => i).sort((a, b) => s.lineAssets[a].left - s.lineAssets[b].left).slice(0, n), all = f => list.reduce((x, i) => x + f(s.lineAssets[i]), 0), price = all(a => usedPrice(s, a)), book = all(a => a.left - Math.min(a.left, a.monthly));
@@ -315,7 +323,7 @@ export const againPrice = s => r(s.plan.price * (1 - promo(s).cut));
 /** Office and bookkeeping. Managers come on top. */
 export const officeCost = s => placeOf(s).admin + r(Math.max(0, s.workers + s.reps + St.serving(s).people - C.overhead.freeHeads) * Pay.cost(s, C.overhead.perHead) * headCost(s));
 /** The more people, the more meetings, systems and managers of managers each of them takes. 1 in a small company. */
-export const headCost = (s, n = s.workers + s.reps + St.serving(s).people) => 1 + Math.max(0, n - C.overhead.crowd[0]) / C.overhead.crowd[1] * clamp((s.month - (s.eased ?? -12)) / 12, 0, 1);
+export const headCost = (s, n = s.workers + s.reps + St.serving(s).people) => 1 + C.overhead.crowd[2] * (1 - Math.exp(-Math.max(0, n - C.overhead.crowd[0]) / C.overhead.crowd[1] / C.overhead.crowd[2])) * clamp((s.month - (s.eased ?? -12)) / 12, 0, 1);
 /** Retailers a sales team can look after. The easy ones are won first, so each new person adds a little less. */
 /** The shops a team of this size has time for, with the manager's help and those that come through companies you control. And how many people a number of shops takes. */
 export const shopRoom = (s, reps = s.reps) => retailerRoom(reps, has(s, 'sales'), P.skill(s, 'sales')) + r(Mn.shops(s));
@@ -336,12 +344,12 @@ export function loanCaps(s) {
   return { bank: bankLimit(s), own: t ? Math.max(0, Math.floor((equity(s) / t - assets + s.b.loan) / 10000) * 10000) : Infinity };
 }
 /** In the month the bank gives you, it lends more than usual. */
-export const rescue = s => s.grace === s.month && s.b.cash < 0 ? LEVELS[s.level].overdraft * C.bank.rescue : 0;
+export const rescue = s => s.grace === s.month && s.b.cash < 0 ? Math.max(LEVELS[s.level].overdraft, overdraft(s)) * C.bank.rescue : 0;
 export const loanLimit = s => Math.max(s.b.loan, bankLimit(s)) + rescue(s);
 function bankLimit(s) {
   const last = s.history.slice(-6);
   const avg = last.length ? last.reduce((a, h) => a + h.pl.ebitda, 0) / last.length : buys(s) ? 0 : 20000;
-  return Math.max(placeOf(s).loan, r(clamp((equity(s) - (s.b.goodwill || 0)) * 0.6 + avg * 8, 0, 20e6) / 50000) * 50000);
+  return Math.max(placeOf(s).loan, r(clamp((equity(s) - (s.b.goodwill || 0)) * 0.6 + avg * 8, 0, Math.max(C.bank.lend[0], s.history.slice(-12).reduce((a, h) => a + h.pl.revenue, 0) * C.bank.lend[1])) / 50000) * 50000);
 }
 
 /** Rough company value: a multiple of the last year's EBIT plus net cash, never below book value of cash and debts. */
@@ -407,8 +415,8 @@ const OFFERS = {
   },
   machine: {
     title: 'Used production line for sale', yes: 'Buy the line', no: 'Pass',
-    ok: s => s.month > 3 && !buys(s) && s.lines < 4, make: s => ({ cost: r(C.line.cost * between(s, 0.4, 0.95) / 5000) * 5000 }),
-    text: o => `Our factory is closing, and we sell a line for ${fmt(o.cost)} kr instead of ${fmt(C.line.cost)} kr. You pay now and can use it from next month. It needs staff to run.`,
+    ok: s => s.month > 3 && !buys(s) && s.lines < 4, make: s => ({ cost: r(lineCost(s) * between(s, 0.4, 0.95) / 5000) * 5000, full: lineCost(s) }),
+    text: o => `Our factory is closing, and we sell a line for ${fmt(o.cost)} kr instead of ${fmt(o.full || C.line.cost)} kr. You pay now and can use it from next month. It needs staff to run.`,
   },
   prepay: {
     title: 'Discount from your supplier', yes: 'Take the deal', no: 'Keep normal terms',
@@ -598,7 +606,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   spend('service', 'staff', St.serving(s).cost);
   { const n = Rs.budget(s) + Rs.ordered(s); if (n) spend('admin', 'running', n); }
   spend('rent', 'running', placeOf(s).rent);
-  spend('lineRent', 'running', s.lines * C.line.rent);
+  spend('lineRent', 'running', s.lines * lineRent(s) + repairs(s));
   spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s) + analystCost(s) + mnaCost(s) + Lab.wage(s) + Lab.crew(s) + ownerCost(s));
   notes.push(...Lab.begin(s)); if (Lab.fees(s)) spend('design', 'running', Lab.fees(s));
   if (plan.model && !s.model) { s.design = modelCost(s); s.model = C.model.months; notes.push('Started work on a new model'); }
@@ -615,10 +623,10 @@ export function step(old, { noise = true, rivals = noise } = {}) {
     notes.push(`Sold ${selling.n > 1 ? `${selling.n} production lines` : 'a production line'} for ${fmt(selling.price)} kr`);
   }
   if (plan.lines > 0) {
-    const n = plan.lines * C.line.cost; cash('equipment', -n); s.b.equipment += n;
-    for (let i = 0; i < plan.lines; i++) s.lineAssets.push({ left: C.line.cost, monthly: C.line.cost / C.line.life });
+    const n = plan.lines * lineCost(s); cash('equipment', -n); s.b.equipment += n;
+    for (let i = 0; i < plan.lines; i++) s.lineAssets.push({ left: lineCost(s), monthly: lineWear(s) });
     s.newLines = (s.newLines || 0) + plan.lines;
-    const more = halls(s.lines + plan.lines) - halls(s.lines); if (more) { spend('other', 'running', more * C.hall.once, 'Another factory building'); notes.push(`Another factory building is ready next month, for ${C.hall.lines} more lines`); }
+    const more = halls(s.lines + plan.lines) - halls(s.lines); if (more) { spend('other', 'running', more * hallOnce(s), 'Another factory building'); notes.push(`Another factory building is ready next month, for ${C.hall.lines} more lines`); }
   }
   if (plan.place !== s.place) { if (C.move[plan.place]) spend('other', 'running', C.move[plan.place], 'Moving to other premises'); notes.push({ home: 'You are moving everything home', store: 'The small warehouse is ready next month', depot: 'The large warehouse is ready next month', factory: 'Your own production is ready next month' }[plan.place]); }
   if (plan.enter) { const x = Mk.info(plan.enter), n = Mk.entry(s, plan.enter); spend('officeAbroad', 'running', n, `Starting in ${x.name}`); const mk = { ...Mk.enter(s, plan.enter), total: -n, fresh: true }; s.markets.push(mk); Ld.start(s, mk, plan.chief?.id === plan.enter ? plan.chief : Ld.pick(s, plan.enter), s.month + 1 + x.wait); notes.push(`Started preparing for ${x.in}. The shop opens in ${monthName(s.month + x.wait + 1)}`); }
@@ -645,7 +653,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   }
 
   // 8. Interest and tax
-  const interest = r(open.loan * rate({ ...s, b: open }) / 12) + (s.b.cash < 0 ? r(-s.b.cash * OVERDRAFT_RATE / 12) : 0);
+  const interest = r(open.loan * rate({ ...s, b: open }) / 12) + (s.b.cash < 0 ? r(-s.b.cash * OVERDRAFT_RATE / 12) : 0) - saving(s);
   if (interest) spend('interest', 'interest', interest);
   // Bonuses are a cost as the year goes, and a debt until January
   { const so = { ...pl }; totals(so); const n = Bon.settle(s, { m: s.month, pl: so, sold, want: sold + missed, units: s.units, b: { ...s.b }, shelf: paidWeb, ads: Ads.share(d.paid, d.fresh, online - again) }); if (n) { result('bonus', -n); s.b.bonusDebt += n; } }

@@ -38,7 +38,7 @@ const I = {
 };
 export const ic = (n, c = '') => `<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 export const ck = (c = '') => `<svg class="ck ${c}" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11.500"/><path d="m7.800 13.400 3.600 3.600 7-7.600"/></svg>`;
-export const short = n => { const a = Math.abs(n), m = n < 0 ? '\u2212' : ''; return m + (a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M' : a >= 1000 ? Math.round(a / 1000) + 'k' : Math.round(a)); };
+export const short = n => { const a = Math.abs(n), m = n < 0 ? '\u2212' : ''; return m + (a >= 9.95e8 ? (a / 1e9).toFixed(a >= 1e10 ? 0 : 1).replace(/\.0$/, '') + 'B' : a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'M' : a >= 1000 ? Math.round(a / 1000) + 'k' : Math.round(a)); };
 export const seg = (id, opts, now, label) => `<div class="seg" role="group" aria-label="${label}" style="--n:${opts.length};--i:${Math.max(0, opts.findIndex(o => o[0] === now))}">${opts.map(o => `<button data-a="seg" data-id="${id}" data-v="${o[0]}" aria-pressed="${o[0] === now}">${o[1]}</button>`).join('')}</div>`;
 
 /** Draws one series into el. Bars for amounts per month, a line for levels. onPick gets an index, or null when the finger leaves. */
@@ -77,7 +77,7 @@ function drag(el, pick, step) {
 }
 /** Profit against price, as a band, since demand is only an estimate. of(price) gives [lowest, highest]. area: the prices where it is likely to be best, or null when that isn't pointed out. at: null when the price is outside. Returns a function that moves the marker. */
 export function profits(el, { of, from, to, at, area, step, unit, label, onPick }) {
-  const W = el.clientWidth || 320, H = 230, base = H - 22, right = 44, X = W - right, n = 60, ps = [...Array(n + 1)].map((_, i) => from + (to - from) * i / n), vs = ps.map(of), most = Math.max(...vs.map(v => v[1]), 1), least = Math.max(Math.min(0, ...vs.map(v => v[0])), -most * 1.2), room = (most - least) * 0.08, f = v => v.toFixed(1);
+  const W = el.clientWidth || 320, H = 230, base = H - 22, right = 44, X = W - right, n = 60, ps = [...Array(n + 1)].map((_, i) => from + (to - from) * i / n), vs = ps.map(of), top = Math.max(...vs.map(v => v[1])), most = Math.max(top, 1), low = Math.min(0, ...vs.map(v => v[0])), least = Math.max(low, -Math.max(top * 1.2, -top * 3, -low * 0.15)), room = (most - least) * 0.08, f = v => v.toFixed(1);
   const x = p => (p - from) / (to - from) * X, y = v => 10 + (1 - (Math.max(least - room, v) - least + room) / (most - least + room * 2)) * (base - 10), edge = j => vs.map((v, i) => `${f(x(ps[i]))} ${f(y(v[j]))}`), rough = (most - least) / 3, mag = 10 ** Math.floor(Math.log10(rough)), tick = [1, 2, 5, 10].map(k => k * mag).find(k => k >= rough), ticks = []; for (let v = Math.ceil(least / tick) * tick; v <= most; v += tick) ticks.push(v);
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${area ? `<rect x="${f(x(Math.max(from, area[0])))}" y="10" width="${f(Math.max(3, x(Math.min(to, area[1])) - x(Math.max(from, area[0]))))}" height="${base - 10}" rx="6" fill="var(--fill)"/>` : ''}${ticks.map(v => `<path d="M0 ${f(y(v))}H${X}" stroke="var(--${v ? 'line' : 'mute'})"/><text x="${X + 6}" y="${f(y(v) + 4)}">${short(v)}</text>`).join('')}
     <path d="M${edge(0).join('L')}L${edge(1).reverse().join('L')}Z" fill="var(--accent)" fill-opacity=".2"/>${[0, 1].map(j => `<path d="M${edge(j).join('L')}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/>`).join('')}

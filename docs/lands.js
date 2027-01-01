@@ -14,7 +14,7 @@ export const policy = s => ({ ...C.lands.policy, ...s.strategy?.policy });
 export const here = mk => mk?.boss || null;
 /** Three people who know the country, one of each style. The same three until somebody is hired. */
 export function candidates(s, id) {
-  const i = C.markets.findIndex(x => x.id === id), names = C.lands.names[id], n = s.people?.lands?.[id] || 0, l = P.candidates({ people: { seed: (s.seed ^ (i + 3) * 7919) | 0, round: { cfo: n } } }, 'cfo'), at = (n * 3 + Math.abs(s.seed % 7)) % names.length;
+  const i = C.markets.findIndex(x => x.id === id), names = C.lands.names[id], n = s.people?.lands?.[id] || 0, l = P.candidates({ people: { seed: ((s.people?.seed ?? s.seed) ^ (i + 3) * 7919) | 0, round: { cfo: n } } }, 'cfo'), at = (n * 3 + Math.abs((s.people?.seed ?? s.seed) % 7)) % names.length;
   return l.map((x, j) => ({ ...x, name: names[(at + j) % names.length] }));
 }
 /** Who the CEO would choose: somebody with experience and years left. */
@@ -34,8 +34,8 @@ export const help = s => ({ marketing: E.has(s, 'marketing'), sales: E.has(s, 's
 /** The lowest price the policy allows there, and the most that may go to ads. */
 export function floor(s, id) { const [lo, hi, step] = Mk.priceRange(s, id); return clamp(Math.ceil(s.plan.price * policy(s).low / 100 / Mk.rate(s, id) / step) * step, lo, hi); }
 export function most(s, mk) { const l = Mk.past(s, mk.id).slice(-3), sales = l.length ? sum(l, y => y.rev) / l.length : 0, young = s.month - mk.since - mk.wait < 15; return Math.max(young ? Mk.firstAds(mk.id) * 2 : 0, r(sales * policy(s).ads / 100 / 5000) * 5000); }
-/** The country has lost money for as long as the policy allows, and is still losing. */
-export function over(s, mk) { const n = policy(s).loss, l = Mk.past(s, mk.id), a = l.slice(-n), lost = -sum(a, y => y.left); return l.length >= n && lost > 0 && sum(a.slice(-3), y => y.left) < 0 ? { lost, months: n } : null; }
+/** The country has lost money for as long as the policy allows, and is still losing. One that earned more than that in the months before gets time to come back. */
+export function over(s, mk) { const n = policy(s).loss, l = Mk.past(s, mk.id), a = l.slice(-n), lost = -sum(a, y => y.left), before = sum(l.slice(-2 * n, -n), y => y.left); return l.length >= n && lost > Math.max(0, before) && sum(a.slice(-3), y => y.left) < 0 ? { lost, months: n } : null; }
 
 /** What each of them decides as a month begins. Everything is kept in their own record. */
 export function act(s) {
