@@ -57,7 +57,7 @@ import * as Ch from './change.js';
 import * as Fp from './fpa.js';
 import * as Fa from './analyst.js';
 
-export const VERSION = '0.77.0';
+export const VERSION = '0.77.1';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -1799,11 +1799,11 @@ const trend = (name, of, note, type = 'bar', more) => {
   const at = i => { const x = h[i ?? h.length - 1]; slot('ts-n', fmt(of(x))); slot('ts-t', `${E.monthName(x.m)} ${E.calendar(x.m)}${lastYear(x, of)}`); };
   if (h.length > 1) chart($('ts-c'), { type, data: h.map(x => ({ x: mlabel(x.m), y: of(x) })), label: name, onPick: at }); else if (h.length) at();
 };
-/* One line of the income statement: twelve months, what it was made of, and somebody to ask. */
+/* One line of the income statement: twelve months, what it was made of, and somebody to ask: the CFO, or FP&A when there is none. They read the same books. */
 function lineSheet(k) {
-  const H = ledger(), at = ui.at ?? H.length - 1, h = H.slice(Math.max(0, at - 11), at + 1), of = x => R.valueOf(x, k), ask = [['cfo', 'Ask your CFO', E.has(s, 'cfo')], ['fpa', 'Ask FP&A', !!s.analyst]].filter(x => x[2]); let i = h.length - 1;
+  const H = ledger(), at = ui.at ?? H.length - 1, h = H.slice(Math.max(0, at - 11), at + 1), of = x => R.valueOf(x, k), ask = E.has(s, 'cfo') ? [['cfo', 'Ask your CFO', 'What it is, and what we can do']] : s.analyst ? [['fpa', 'Ask FP&A', 'What it is, against the budget']] : []; let i = h.length - 1;
   open(`${title(R.nameOf(k))}<section class="pan"><p class="val" id="ts-n" style="text-align:left"></p><p class="mut sm" id="ts-t"></p><div class="chart" id="ts-c"></div></section><div id="ln-p" class="lnx"></div>
-    ${ask.length ? `<section class="pan list icons">${ask.map(([id, t]) => row({ a: 'lineask', id, icon: 'chat', t, sub: id === 'cfo' ? 'What it is, and what we can do' : 'What it is, against the budget' })).join('')}</section><div id="ln-a" class="lnx" role="status"></div>` : ''}${say(R.textOf(k) + (ask.length ? '' : ' A CFO or an FP&A manager can explain what moved it.'))}`);
+    ${ask.length ? `<section class="pan list icons">${ask.map(([id, t, sub]) => row({ a: 'lineask', id, icon: 'chat', t, sub })).join('')}</section><div id="ln-a" class="lnx" role="status"></div>` : ''}${say(R.textOf(k) + (ask.length ? '' : ' A CFO or an FP&A manager can explain what moved it.'))}`);
   const at_ = j => { i = j ?? h.length - 1; const x = h[i], m = ['gross', 'contribution', 'ebitda', 'ebit', 'pretax', 'net'].includes(k) && x.pl.revenue ? `. ${pctf(share(x.pl[k], x.pl.revenue))} of sales` : '', p = x.what?.[k] || []; sheet.line = { k, i: at - h.length + 1 + i }; slot('ts-n', fmt(of(x))); slot('ts-t', `${E.monthName(x.m)} ${E.calendar(x.m)}${m || lastYear(x, of)}`); slot('ln-a', '');
     slot('ln-p', p.length ? `<h3>${E.dated(x.m)}</h3><section class="pan list">${p.map(([t, v]) => `<div class="row"><span class="t">${esc(t)}</span><span class="a">${way(v)}${NB}kr</span></div>`).join('')}</section>` : ''); };
   if (h.length > 1) chart($('ts-c'), { type: 'bar', data: h.map(x => ({ x: mlabel(x.m), y: of(x) })), label: R.nameOf(k), onPick: at_ }); at_();
