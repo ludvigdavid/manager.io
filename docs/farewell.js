@@ -4,6 +4,7 @@ import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as P from './people.js';
 import * as Ord from './orders.js';
+import * as J from './judge.js';
 import * as Ld from './lands.js';
 
 const sum = (l, f) => l.reduce((a, x) => a + f(x), 0), kr = n => E.fmt(n) + '\u00a0kr';
@@ -16,14 +17,14 @@ const span = n => { const y = Math.floor(n / 12); return y < 1 ? `${n} ${n === 1
 /** What the books and the record say. Anything that isn't known is null. */
 export function facts(s, g) {
   const from = g.from ?? null, n = from === null ? null : g.m - from, far = Ld.of(g.id), all = s.history.filter(x => x.m < g.m && (from === null || x.m >= from)), h = far ? all.flatMap(x => { const y = x.abroad?.find(z => z.id === far); return y ? [{ m: x.m, pl: { revenue: y.rev, net: y.left } }] : []; }) : all, year = l => l.length === 12 ? { sales: sum(l, x => x.pl.revenue), net: sum(l, x => x.pl.net) } : null;
-  const was = n >= 24 ? year(h.slice(0, 12)) : null, now = n >= 24 ? year(h.slice(-12)) : null, rows = (g.log || []).map(x => ({ x, o: Ord.outcome(s, g.id, x) })), known = rows.filter(y => y.o && y.o.better !== null), good = known.filter(y => y.o.better), best = good.sort((a, b) => b.o.size - a.o.size)[0] || null, worst = known.filter(y => !y.o.better).sort((a, b) => b.o.size - a.o.size)[0] || null;
+  const was = n >= 24 ? year(h.slice(0, 12)) : null, now = n >= 24 ? year(h.slice(-12)) : null, rows = g.log || [], all_ = J.tally(s, rows), best = all_.best && { x: all_.best }, worst = all_.worst && { x: all_.worst };
   const loss = h.length ? h.reduce((a, x) => (x.pl.net < a.pl.net ? x : a)) : null, top = h.length ? h.reduce((a, x) => (x.pl.net > a.pl.net ? x : a)) : null;
-  return { n, was: was && now ? was : null, now: was && now ? now : null, made: Math.max(g.made || 0, rows.length), known: known.length, good: good.length, best, worst, loss: loss?.pl.net < 0 ? loss : null, top: top?.pl.net > 0 ? top : null };
+  return { n, was: was && now ? was : null, now: was && now ? now : null, made: Math.max(g.made || 0, rows.length), known: all_.known, good: all_.good, best, worst, loss: loss?.pl.net < 0 ? loss : null, top: top?.pl.net > 0 ? top : null };
 }
 
 /** The years in numbers, as they put them in the email themselves. */
 export function numbers(s, g, f = facts(s, g)) {
-  return [f.was && ['Profit a year', `${about(f.was.net)} \u2192 ${about(f.now.net)}`], f.top && f.n && ['Best month', `${E.dated(f.top.m)}, ${about(f.top.pl.net)}`], f.made && ['Decisions on record', E.fmt(f.made)], f.known && ['Went the right way', `${f.good} of ${f.known}`]].filter(Boolean);
+  return [f.was && ['Profit a year', `${about(f.was.net)} \u2192 ${about(f.now.net)}`], f.top && f.n && ['Best month', `${E.dated(f.top.m)}, ${about(f.top.pl.net)}`], f.made && ['Decisions on record', E.fmt(f.made)], f.known && ['Decisions that paid off', `${f.good} of ${f.known}`]].filter(Boolean);
 }
 /* ---------- Voices. Each has ways to begin and to end, a line for their style, one for having been shouted at, and what they say about the years ---------- */
 const V = {

@@ -47,11 +47,13 @@ export function points(c) {
 export function elasticity(s) {
   const l = Eco.elasticities(s).filter(x => x.m > s.month - 25); if (!l.length) return null;
   const x = l.map(y => { const mid = (y.from + y.to) / 2, d = (y.to - y.from) / mid, ads = Math.abs(y.ads[1] - y.ads[0]) > Math.max(5000, y.ads[0] * 0.2); return { d, slope: y.e / mid, w: d * d * (ads ? 0.4 : 1) * y.months / 3, ads }; });
-  const h = s.history[s.history.length - 1], slope = (sum(x, y => y.slope * y.w) + TRADE / h.price * KNOWN) / (sum(x, y => y.w) + KNOWN), e = slope * h.price;
+  const h = s.history[s.history.length - 1], slope = (sum(x, y => y.slope * y.w) + trade(s) / h.price * KNOWN) / (sum(x, y => y.w) + KNOWN), e = slope * h.price;
   return { e, clear: e > 0.3, n: l.length, ads: x[x.length - 1].ads, last: l[l.length - 1] };
 }
-// What anyone in the trade knows about shoes: demand usually falls a bit more than twice as much as the price rises. It weighs about as much as one price change of 9%, so one odd month doesn't decide.
-const TRADE = 2.3, KNOWN = 0.008;
+// What anyone in the trade knows about shoes: people who buy online compare prices, and shops care more about having the shoes their customers ask for. It weighs about as much as one price change of 9%, so one odd month doesn't decide.
+const TRADE = { web: 1.8, shops: 0.7 }, KNOWN = 0.008;
+/** How much orders usually move with the price in a company that sells the way this one does. */
+export const trade = s => { const l = s.history.slice(-6), sold = sum(l, h => h.sold), shops = sum(l, h => h.wholesale); return sold ? TRADE.web + (TRADE.shops - TRADE.web) * shops / sold : TRADE.web; };
 const CUT = 0.75, COPIED = 1.2, FAIR = -2, BAND = 0.06; // how much of the measured elasticity counts for a cut, how much more when there is a copy, the price feel where customers have had enough, and a difference too small to act on
 const near = s => { const l = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality); return l.length ? sum(l, v => M.shelf(v)) / l.length : null; };
 

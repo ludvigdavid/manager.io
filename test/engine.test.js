@@ -341,7 +341,7 @@ test('mad managers act within their own area, can be undone, and report the mont
     for (let i = 0; i < 26 && !s.over; i++) {
       if (i === 1) s.plan.managers = k % 5 === 4 ? { sales: true, production: true } : { cfo: true, production: true, sales: true, marketing: true };
       if (i > 2) {
-        const rep = Ord.report(s); if (i > 3 && s.orders?.m === s.month - 1 && s.orders.done.length) assert(rep.by.length); for (const w of rep?.by || []) { if (w.proof) w.proof.better ? better++ : worse++; } assert(!/NaN|undefined|Infinity/.test(JSON.stringify(rep) || '')); Ord.told(s);
+        const rep = Ord.report(s); if (i > 3 && s.orders?.m === s.month - 1 && s.orders.done.length) assert(rep.by.length); for (const w of rep?.by || []) { if (w.proof) { assert(w.proof.from !== undefined); w.proof.better ? better++ : worse++; } } assert(!/NaN|undefined|Infinity/.test(JSON.stringify(rep) || '')); Ord.told(s);
         const before = JSON.stringify([s.plan, s.strategy]), copy = structuredClone(s); Ord.mad(copy); for (const x of copy.orders.done) assert.notEqual(x.from, x.to); Ord.undo(copy); assert.equal(JSON.stringify([copy.plan, copy.strategy]), before, copy.orders.keep);
         const o = Ord.mad(s); assert.equal(Ord.mad(s), o); for (const x of o.done) { used.add(x.key); assert(s.managers[x.who] && area[x.who].includes(x.key), x.key + ' ' + x.who + ' ' + !!s.managers[x.who]); assert(x.why && !/NaN|undefined/.test(x.why + Ord.KEYS[x.key].show(x.to))); } held += o.held.length; assert.deepEqual(En.cleanPlan(structuredClone(s)).plan, s.plan);
         if (i === 9) s.plan.reps = 5; Ord.settle(s);
@@ -436,7 +436,7 @@ test('free rein stays within the limit and the area, can be taken back, and is o
     for (let i = 0; i < 30 && !s.over; i++) { if (i === 1) s.plan.managers = { ...team }; if (i === 2) s.people.rein = { marketing: 90000, production: k % 2 ? 100000 : 1e6, sales: 300000, cfo: 500000 };
       const lines = s.lines; Ord.settle(s); s = step(s); const o = Ord.rein(s); if (!o) continue; assert.equal(Ord.rein(s), null); assert(Ads.total(s.plan.ads) <= 90000 || !o.done.some(x => x.key === 'ads')); if (k % 2) assert(!o.done.some(x => x.key === 'lines' && x.to > x.from)); for (const x of o.done) { seen.add(x.key); assert.notEqual(x.from, x.to); }
       if (i === 12 && o.done.length) { const x = o.done[0], f = x.from; Ord.back(s, 0); if (x.key !== 'ads') assert.equal(Ord.KEYS[x.key].get(s), f); assert(P.get(s, x.who).rest[x.key] > s.month); }
-      for (const { id } of Co.managers) for (const x of P.get(s, id)?.log || []) { logs++; const y = Ord.outcome(s, id, x); assert(!y || !/NaN|undefined|null/.test(y.from + y.to)); } }
+      for (const { id } of Co.managers) for (const x of P.get(s, id)?.log || []) { logs++; const y = Judge.outcome(s, x); assert(!y || !y.v || Number.isInteger(y.v)); } }
     assert(balances(s.b)); }
   assert(seen.size >= 4, [...seen].join()); assert(logs > 20);
 });
@@ -1160,7 +1160,7 @@ test('a country has somebody who runs it within the company policy, and loses or
   let s = newGame({ seed: 21, level: 'easy', setup: { place: 'depot', position: 'value', sales: 'both' } }); s.b.cash += 3e7; s.b.capital += 3e7; s.plan.make = 900; s.plan.managers = { sales: true, marketing: true }; for (let i = 0; i < 4; i++) { s.plan.make = 900; s = step(s); }
   s.plan.enter = 'no'; s.plan.chief = { ...Ld.candidates(s, 'no')[2], id: 'no' }; const who = s.plan.chief.name; s = step(s); let mk = Mk.get(s, 'no'); assert.equal(mk.boss.name, who); assert.equal(mk.boss.start, s.month + mk.wait);
   for (let i = 0; i < 16; i++) { s.plan.make = 900; s = step(s); Ord.rein(s); mk = Mk.get(s, 'no'); if (mk.boss.start <= s.month) { assert(mk.price >= Ld.floor(s, 'no')); assert(mk.ads <= Ld.most(s, mk)); } assert.equal((s.auto?.done || []).filter(x => /_no$/.test(x.key)).length, 0); }
-  assert(mk.boss.log.length > 2); const h = s.history.at(-1), far = h.abroad[0]; assert(far.boss > 0 && far.office > far.boss); assert(Number.isInteger(h.pl.officeAbroad)); assert(Ord.outcome(s, 'land_no', mk.boss.log.at(-1)) !== undefined);
+  assert(mk.boss.log.length > 2); const h = s.history.at(-1), far = h.abroad[0]; assert(far.boss > 0 && far.office > far.boss); assert(Number.isInteger(h.pl.officeAbroad)); { const t = structuredClone(s), x = { m: t.month, key: 'price_no', from: Math.round(mk.price * 0.8), to: mk.price, why: '' }; t.markets.find(y => y.id === 'no').boss.log.unshift(x); const j = Judge.jobs(t); assert(j.length && Number.isInteger(Judge.work(t, j[0]))); }
   // The owner's own choice is left alone, and the policy can be tightened
   s.strategy.policy = { ...Ld.policy(s), low: 100 }; Ld.act({ ...s, month: s.month }); mk.boss.acted = 0; mk.price = 100; Ld.act(s); assert(mk.price >= Ld.floor(s, 'no')); mk.boss.acted = 0; mk.boss.rest = { price: s.month + 3 }; mk.price = 700; Ld.act(s); assert.equal(mk.price, 700);
   // Letting them go costs the notice, and after a while the orders fall
@@ -1195,7 +1195,7 @@ test('managers grow old, say so a year ahead, and a successor learns the job bes
 });
 test('a sales team can be as large as the shops need, and a number the owner sets is left alone', () => {
   let s = grown(4, 10); s.plan.managers = { cfo: true, sales: true }; s = step(s); s.retailers = 344; s.reps = s.plan.reps = 12; s.staff = null; s = En.upgrade(s); const need = En.repsFor(s); assert(need > 12 && need < 25, String(need)); assert(En.shopRoom(s, need) >= 344 && En.shopRoom(s, need - 1) < 344);
-  s.b.cash += 1e8; s.b.capital += 1e8; const o = structuredClone(s); Ord.mad(o); assert.equal(o.plan.reps, need, JSON.stringify(o.orders.held)); s.plan.reps = need; En.cleanPlan(s); assert.equal(s.plan.reps, need); const t = step(s); assert.equal(t.reps, need); const w = structuredClone(s); w.plan.reps = w.reps = 12; w.staff = null; assert(step(t).retailers > step(step(En.upgrade(w))).retailers); assert(balances(t.b));
+  s.b.cash += 1e8; s.b.capital += 1e8; const o = structuredClone(s); Ord.mad(o); assert(o.plan.reps >= 11 && o.plan.reps <= need, String(o.plan.reps)); /* only as many as pay for themselves */ s.plan.reps = need; En.cleanPlan(s); assert.equal(s.plan.reps, need); const t = step(s); assert.equal(t.reps, need); const w = structuredClone(s); w.plan.reps = w.reps = 12; w.staff = null; assert(step(t).retailers > step(step(En.upgrade(w))).retailers); assert(balances(t.b));
   const z = structuredClone(t); z.plan.reps = 10; En.cleanPlan(z); assert.equal(z.plan.reps, 10); z.people.rein = { sales: 1e7 }; P.get(z, 'sales').rest = { reps: z.month + 3 }; z.auto = null; Ord.rein(z); assert.equal(z.plan.reps, 10); z.plan.reps = 900; En.cleanPlan(z); assert.equal(z.plan.reps, Co.rep.most);
 });
 import * as Mz from '../docs/mail.js';
@@ -1283,4 +1283,17 @@ test('every line in the balance sheet and the cash flow can be explained, and wh
     for (const k of keys) { const x = Fa.explainHeld(s, i, k, Rep.nameOf, of); assert(x.text.length > 10 && !/NaN|undefined|null|Infinity/.test(JSON.stringify([x.text, x.rows])), `${k}: ${JSON.stringify(x)}`); assert(x.rows.every(y => y[0] && y[1] !== undefined)); }
     assert.equal(Math.round(['change', 'open'].reduce((a, k) => a + of(h, k), 0)), Math.round(of(h, 'close')));
   }
+});
+import * as Judge from '../docs/judge.js';
+test('a decision is judged against the same months without it: a bad one is told from a good one, early and old ones are left out, and the company is untouched', () => {
+  let s = grown(5, 14); s.plan.managers = { ...s.plan.managers, sales: true }; s = step(s); const p = P.get(s, 'sales'); assert(p);
+  const was = s.plan.price, judge = (key, from, to) => { const t = structuredClone(s); P.get(t, 'sales').log = [{ m: t.month, key, from, to, why: '' }]; t.plan[key] = to; const before = JSON.stringify(t), next = step(t); Judge.all(t, next); assert.equal(JSON.stringify(t), before); return next; };
+  const bad = judge('price', was, Math.round(was * 0.5 / 10) * 10), good = judge('price', Math.round(was * 0.5 / 10) * 10, was), x = bad && P.get(bad, 'sales').log[0], y = P.get(good, 'sales').log[0]; assert(x.v < 0 && y.v > 0 && Math.abs(x.v + y.v) < Math.abs(x.v) * 0.5, [x.v, y.v].join());
+  assert.equal(Judge.outcome(bad, x).state, 'early'); bad.month += 6; assert.equal(Judge.outcome(bad, x).state, 'bad'); assert.equal(Judge.outcome(bad, { m: 3, key: 'price', from: 1, to: 2 }), null);
+  const t = Judge.tally(bad, [x, { ...y, m: x.m }, { m: 3, key: 'price' }, { ...x, m: bad.month }]); assert.deepEqual([t.good, t.bad, t.known, t.early], [1, 1, 2, 1]); assert.equal(t.worst.v, x.v);
+  const k = structuredClone(s); P.get(k, 'sales').log = [{ m: k.month, key: 'insure', from: false, to: true, why: '' }]; assert.equal(Judge.jobs(k).length, 0);
+});
+test('the sales manager knows that shops care less about the price than people who buy online, and never starts a new model straight after the last', () => {
+  const s = grown(5, 14), web = structuredClone(s), shop = structuredClone(s); for (const h of web.history) h.wholesale = 0; for (const h of shop.history) { h.wholesale = h.sold; h.online = 0; } assert(Pr.trade(shop) < 1 && Pr.trade(web) > 1.5);
+  const t = structuredClone(s); t.life = { age: 0, flop: false, peak: 1.1, m: t.month }; t.fresh = 1.02; t.history.at(-1).fresh = 0.7; assert(!I.findings(t).some(x => x.id === 'model')); const n = Adv.team(s); assert(Number.isInteger(n.n) && n.n >= 1);
 });

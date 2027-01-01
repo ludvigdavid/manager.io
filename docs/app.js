@@ -33,6 +33,7 @@ import * as P from './people.js';
 import * as Cash from './cash.js';
 import * as Cr from './credit.js';
 import * as Gr from './growth.js';
+import * as J from './judge.js';
 import * as Run from './running.js';
 import * as Dl from './delta.js';
 import * as Adv from './advice.js';
@@ -60,7 +61,7 @@ import * as Ch from './change.js';
 import * as Fp from './fpa.js';
 import * as Fa from './analyst.js';
 
-export const VERSION = '0.83.0';
+export const VERSION = '0.84.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -147,7 +148,7 @@ function madSheet(who = null) {
 function sinceView() {
   const x = Ord.report(s); if (!x || !x.by.length) return '';
   const now = E.monthName(x.month), was = E.monthName(x.month + 11);
-  const one = w => `<section class="pan list point"><div class="row"><span class="tile">${ic(w.icon)}</span><span class="t"><b class="fb">${w.name}</b><small>${w.proof ? w.proof.better === null ? 'It made no difference yet.' : w.proof.better ? 'It went the right way.' : 'It didn\u2019t go as I hoped.' : w.wait ? 'It takes effect from this month, so it doesn\u2019t show yet.' : w.list.length ? 'You changed it yourself, so I have nothing to report.' : 'I wasn\u2019t allowed to do what I suggested.'}</small></span></div>${w.list.map(y => { const k = Ord.KEYS[y.key]; return `<div class="row"><span class="t">${k.name}<b class="fb chg">${change(y)}</b><small>${y.now === undefined ? y.why : `You set it to ${k.show(y.now)} afterwards`}</small></span></div>`; }).join('')}${w.notes.map(y => `<div class="row"><span class="t mut">${Ord.KEYS[y.key].name}: not changed<small>${y.why}</small></span></div>`).join('')}${w.proof ? `<div class="row"><span class="t">${w.proof.name}<b class="fb chg">${w.proof.from} \u2192 ${w.proof.to}</b><small>${was} and ${now}</small></span></div>` : ''}</section>`;
+  const one = w => `<section class="pan list point"><div class="row"><span class="tile">${ic(w.icon)}</span><span class="t"><b class="fb">${w.name}</b><small>${w.proof ? 'This is what happened the first month. It is too early to say if it was right.' : w.wait ? 'It takes effect from this month, so it doesn\u2019t show yet.' : w.list.length ? 'You changed it yourself, so I have nothing to report.' : 'I wasn\u2019t allowed to do what I suggested.'}</small></span></div>${w.list.map(y => { const k = Ord.KEYS[y.key]; return `<div class="row"><span class="t">${k.name}<b class="fb chg">${change(y)}</b><small>${y.now === undefined ? y.why : `You set it to ${k.show(y.now)} afterwards`}</small></span></div>`; }).join('')}${w.notes.map(y => `<div class="row"><span class="t mut">${Ord.KEYS[y.key].name}: not changed<small>${y.why}</small></span></div>`).join('')}${w.proof ? `<div class="row"><span class="t">${w.proof.name}<b class="fb chg">${w.proof.from} \u2192 ${w.proof.to}</b><small>${was} and ${now}</small></span></div>` : ''}</section>`;
   return `${x.by.map(one).join('').replaceAll('<section class="pan list point">', '').replaceAll('</section>', '')}<div class="row"><span class="t">EBT, profit before tax<b class="fb chg">${fmt(x.ebt[0])} \u2192 ${kr(x.ebt[1])}</b><small>${was} and ${now}. The season and the economy also play a part</small></span></div>`;
 }
 const chef = () => E.has(s, 'ceo'), person1 = id => esc(who(id)?.name || E.role(s, id).name);
@@ -381,7 +382,7 @@ function mailSheet(id) {
   open(`<div class="top"><button class="round" ${from ? `data-a="mail" data-id="${from.id}" aria-label="Back to the summary"` : `data-a="${x.a ? 'archive' : 'inbox'}" aria-label="Back to the ${x.a ? 'archive' : 'inbox'}"`}>${ic('back')}</button><button class="round" data-a="shut" aria-label="Close">${ic('x')}</button></div>
     <h2 id="sheet-title" class="subj" tabindex="-1">${esc(x.s)}</h2>
     <div class="row from"><span class="tile">${ic(x.f.i)}</span><span class="t"><b class="fb">${mailFrom(x)}</b><small>${x.f.as && x.f.as !== x.f.n ? `${esc(x.f.as)}, to` : 'To'} ${esc(s.owner || s.name)}</small></span><span class="when">${E.dated(x.m)}</span></div>
-    ${x.k === 'an' && x.list.length ? `<p class="mut" style="padding-inline:4px;margin:4px 0 14px">${esc(x.b[0])}</p>${x.list.map((y, i) => insight(x, y, i)).join('')}` : `<section class="pan letter"><p>Hi${s.owner ? ` ${esc(s.owner)}` : ''},</p>${x.b.map((p, i) => `${x.nums?.length && i === x.b.length - 1 ? `<div class="nums">${x.nums.map(y => `<div><span>${esc(y[0])}</span><b>${esc(y[1])}</b></div>`).join('')}</div>` : ''}<p>${esc(p)}</p>`).join('')}<p>Best regards<br>${mailFrom(x)}</p></section>`}
+    ${x.k === 'an' && x.list.length ? `<p class="mut" style="padding-inline:4px;margin:4px 0 14px">${esc(x.b[0])}</p>${x.list.map((y, i) => insight(x, y, i)).join('')}` : `<section class="pan letter"><p>Hi${s.owner ? ` ${esc(s.owner)}` : ''},</p>${x.b.map((p, i) => `${x.nums?.length && i === x.b.length - 1 ? `<div class="nums">${x.nums.filter(y => y[0] !== 'Went the right way').map(y => `<div><span>${esc(y[0])}</span><b>${esc(y[1])}</b></div>`).join('')}${x.nums.some(y => y[0] === 'Decisions that paid off') ? '<p class="mut sm">Paid off: more profit than in the same months worked out without the decision.</p>' : ''}</div>` : ''}<p>${esc(p)}</p>`).join('')}<p>Best regards<br>${mailFrom(x)}</p></section>`}
     ${live && offerAdvice() ? `<section class="pan" style="padding-block:4px">${offerAdvice()}</section>` : ''}${asks.length ? `<section class="pan list">${asks.map(y => askRow(x, y, x.id)).join('')}</section>${raiseBtn(x)}` : ''}${live ? '' : x.k === 'offer' ? say(x.yes ? 'You said yes.' : 'You didn\u2019t take the offer.') : ''}
     ${x.l.length > (asks.length ? 1 : 0) && x.m === s.month ? `<section class="pan list">${x.l.map((y, i) => !i && asks.length ? '' : `<button class="row" data-a="mailgo" data-id="${x.id}" data-v="${i}"><span class="t">${esc(y[0])}</span>${ic('go', 'go')}</button>`).join('')}</section>` : ''}${callIn(x)}
     ${x.a ? `<button class="sec" data-a="mailput" data-id="${x.id}">Move to the inbox</button>` : from || Mail.waits(s, x) ? '' : `<button class="sec" data-a="mailput" data-id="${x.id}" data-v="1">Archive</button>`}`);
@@ -1252,10 +1253,13 @@ const ruled = id => id !== 'ceo' && E.has(s, 'ceo') && s.plan.managers.ceo && s.
 const partText = (n, month) => `About ${Math.round(n / month * 100)}% of an ordinary month\u2019s sales.`;
 const reinText = id => id === 'ceo' ? 'The most their decisions may cost together in a month' : id === 'marketing' ? 'The most they may spend on ads a month' : 'The most a single decision may cost';
 const FREE = { cfo: 'Loans, and selling lines that aren\u2019t needed. Your dividend stays yours to decide.', production: 'The number of pairs, the safety stock, the supplier, staff, lines and larger premises.', sales: 'The price, the sales team, terms for shops, delivery, customer service and new models.', marketing: 'The whole ad budget and how it is divided, promotions and following competitors.', ceo: 'Staff, lines, premises, prices, ads, the shoe, hiring, the budget, stores and offers, by the targets you have set. Buying companies stays with you.' };
+/* How one decision turned out, in words. */
+const judged = (o, part) => !o ? '' : o.part ? `Part of the decision on ${part ? inText(Ord.KEYS[part.key].name) : 'something larger'}` : !o.state ? '' : o.state === 'early' ? `Too early to say, ${o.left} ${o.left > 1 ? 'months' : 'month'} left` : o.state === 'same' ? 'Made little difference' : `${o.v > 0 ? 'Gave' : 'Cost'} about ${kr(near2(Math.abs(o.v)))} a month`;
+const near2 = v => (k => Math.round(v / k) * k)(v >= 1e6 ? 1e5 : v >= 1e5 ? 1e4 : 1e3);
 function record(id) {
-  const l = who(id)?.log || [], one = x => { const k = Ord.KEYS[x.key], o = Ord.outcome(s, id, x); return `<div class="row"><span class="t">${k.name}<b class="fb chg">${change(x)}</b><small>${E.monthName(x.m)} ${E.calendar(x.m)}. ${x.why}</small><small>${o ? `${o.name}: ${o.from} \u2192 ${o.to}, ${o.better === null ? 'no difference' : o.better ? 'the right way' : 'the wrong way'}` : 'It doesn\u2019t show yet'}</small></span></div>`; };
-  const seen = l.map(x => Ord.outcome(s, id, x)).filter(o => o && o.better !== null), good = seen.filter(o => o.better).length;
-  return `<h3>What they have decided</h3>${l.length ? `<section class="pan list">${seen.length ? `<div class="row"><span class="t">Went the right way<small>The season and the economy also play a part</small></span><span class="a">${good} of ${seen.length}</span></div>` : ''}${l.slice(0, 6).map(one).join('')}${fold('Earlier', l.slice(6).map(one).join(''), `${l.length - 6} decisions`)}</section>` : say('Nothing yet. They decide by themselves when they have free rein, or when you get mad at a meeting.')}`;
+  const l = who(id)?.log || [], one = x => { const k = Ord.KEYS[x.key], o = J.outcome(s, x), part = o?.part && l.find(y => y.m === x.m && y.key === o.part); return `<div class="row"><span class="t">${k.name}<b class="fb chg">${change(x)}</b><small>${E.monthName(x.m)} ${E.calendar(x.m)}. ${x.why}</small>${(y => y && `<small>${y}</small>`)(judged(o, part))}</span></div>`; };
+  const t = J.tally(s, l), old = l.filter(x => !J.silent(x.key) && !J.outcome(s, x)).length, rest = [[t.early, 'too early to say'], [t.same, 'made little difference'], [old, 'from before this was measured']].filter(y => y[0]);
+  return `<h3>What they have decided</h3>${l.length ? `<section class="pan list">${t.known ? `<div class="row"><span class="t">Paid off<small>Compared with the same months without the decision</small></span><span class="a">${t.good} of ${t.known}</span></div>` : ''}${rest.length ? `<div class="row"><span class="t">Not counted<small>${rest.map(y => y.join(' ')).join(', ')}</small></span><span class="a">${rest.reduce((a, y) => a + y[0], 0)}</span></div>` : ''}${l.slice(0, 6).map(one).join('')}${fold('Earlier', l.slice(6).map(one).join(''), `${l.length - 6} decisions`)}</section>` : say('Nothing yet. They decide by themselves when they have free rein, or when you get mad at a meeting.')}`;
 }
 const part = (id, p) => (h => h < 1 ? `<small>Works ${Math.round(h * 100)}% while the company is small</small>` : '')(P.share({ ...s, people: { ...s.people, list: { [id]: p } } }, id));
 const persona = (id, p, wage) => `<section class="pan list"><div class="row"><span class="t"><b class="fb">${p.name}</b><small>${P.STYLES[P.kind(p.t)][id]}</small></span>${styleChip(p.t)}</div><div class="row"><span class="t">Age</span><span class="a">${P.age(s, p)}</span></div><div class="row"><span class="t">${P.levelOf(p).name}<small>${P.levelOf(p).note}</small></span></div><div class="row"><span class="t">Wage${part(id, p)}</span><span class="a">${kr(wage)} a month</span></div>`;
@@ -2061,11 +2065,17 @@ async function closeMonth() {
   busy = $('view').inert = true; $('closed')?.remove(); const b = $('close'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   for (const id of ui.areas) Voice.hear(s, id);
   Ord.settle(s); Mail.answer(s); const before = s;
-  s = E.step(s); Ord.rein(s); save(); ui.at = null; delete ui.pairs; delete ui.tp;
+  const todo = J.jobs(before); s = E.step(s); Ord.rein(s); save(); ui.at = null; delete ui.pairs; delete ui.tp;
   b.firstChild.innerHTML = `<span style="display:flex;gap:8px;align-items:center">${ck()}<span>${E.monthName(before.month)} closed</span></span>`;
   requestAnimationFrame(() => requestAnimationFrame(() => b.querySelector('.ck')?.classList.add('on')));
-  await new Promise(r => setTimeout(r, calm ? 100 : 720));
+  const wait = new Promise(r => setTimeout(r, calm ? 100 : 720)); weigh(before, todo); await wait;
   busy = $('view').inert = false; if (ordinary()) { draw(true); toTop(); closed(); goodbye(); } else result();
+}
+/* What each decision was worth is worked out a little at a time, so that the page doesn't stop. A new game or a later month in between makes no difference to what is written down. */
+async function weigh(was, todo) {
+  const base = {}, mark = () => JSON.stringify(s.history.find(h => h.m === was.month)?.cf), id = mark(); await new Promise(r => setTimeout(r, 120));
+  for (const j of todo) { try { const v = j.part ? 0 : J.work(was, j, base); if (mark() !== id) return; J.keep(s, j, v); } catch { /* then it isn't known */ } await new Promise(r => setTimeout(r, 30)); }
+  if (todo.length) save();
 }
 /* The one kind of email that opens by itself: a manager who retires says goodbye. after: what comes when it is closed. */
 function goodbye(after) { if (s.over) return after?.(); if (Mail.collect(s, mailMore)) save(); const x = (s.mail || []).filter(y => y.k === 'bye' && y.m === s.month && !y.seen).reverse()[0]; if (!x) return after?.(); x.seen = 1; mailSheet(x.id); sheet.after = () => goodbye(after); }

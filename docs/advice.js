@@ -302,3 +302,10 @@ function budgetFor(s) {
       full: `${gave}, so more ads would pay. But ${E.fmt(l.missed)} orders were missed in ${E.monthName(l.m)}, and more pairs have to come first.`, cash: `${gave}, so more ads would pay. But the account is too low to spend more now.` }[act],
     figures: [['Ad spend', kr(t.spend)], ['Orders from clicks contributed', kr(first)], ['Orders because the brand is known', kr(known)], ['Customers who come back add', kr((first + known) * back)], ['Back for each krona', k(each) + '\u00a0kr', true], ['Back for the last krona', k(last) + '\u00a0kr'], ['Orders missed last month', E.fmt(l.missed)]] };
 }
+/** How many people in the sales team pay for themselves. More shops sell fewer pairs each, because the same customers walk past several of them, so the last salesperson adds less than the first. Between one fewer than today and as many as all the shops need. */
+export function team(s) {
+  const now = s.plan.reps, need = E.repsFor(s), h = s.history.at(-1); if (!h || s.retailers < 3 || now < 1) return { n: Math.max(now, need), gain: 0, now };
+  const left = E.shelfPrice(s) * C.wholesaleShare - E.materialCost(s) - (E.buys(s) ? 0 : E.labour(s)), lift = Math.max(0.5, Y.seasonOf(s.month, 1)), worth = n => E.demand({ ...s, retailers: E.shopRoom(s, n) }).wholesale / lift * left - n * Pay.rep(s);
+  const base = worth(now); let best = { n: now, gain: 0, now }; for (let n = Math.max(1, now - 1); n <= Math.max(now, need, Math.min(now + 1, C.rep.most)); n++) { const gain = worth(n) - base; if (gain > best.gain + Pay.rep(s) * 0.25) best = { n, gain, now }; }
+  return best;
+}

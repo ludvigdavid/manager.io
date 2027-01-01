@@ -20,6 +20,7 @@ import * as Ch from './change.js';
 import * as After from './after.js';
 import * as Meet from './meeting.js';
 import * as St from './staff.js';
+import * as Life from './model.js';
 import * as Run from './running.js';
 import * as Ld from './lands.js';
 import * as Cr from './credit.js';
@@ -115,12 +116,14 @@ export function yes(s, i) {
 }
 /** The owner lets a manager decide for more, enough for what they just asked for and a bit beyond. Returns the new limit. */
 export const wider = x => { const n = x.need * 1.25, k = n >= 1e7 ? 1e6 : n >= 1e6 ? 1e5 : 1e4; return Math.ceil(n / k) * k; };
+// A number of people goes back without touching how many of them are on contract
+const restore = (s, x) => { const c = s.plan.temps?.[x.key]; KEYS[x.key].put(s, x.from); if (c) s.plan.temps[x.key] = c; };
 /** One decision goes back to what it was, and the manager leaves it alone for three months. */
 export function back(s, i) {
   const x = s.auto?.m === s.month && s.auto.done[i]; if (!x) return;
   for (const y of s.auto.done) if (y.with === x.key && y.who === x.who) y.back = true;
   const t = s.auto.done.find(y => y.with === x.key && y.key.startsWith('temps_'));
-  if (KEYS[x.key].get(s) === x.to) { if (x.key === 'ads') { s.plan.ads = s.auto.keep.ads; s.plan.adTotal = s.auto.keep.total; } else KEYS[x.key].put(s, x.from); if (x.key === 'follow') s.plan.make = s.auto.keep.make; if (t) KEYS[t.key].put(s, t.from); }
+  if (KEYS[x.key].get(s) === x.to) { if (x.key === 'ads') { s.plan.ads = s.auto.keep.ads; s.plan.adTotal = s.auto.keep.total; } else restore(s, x); if (x.key === 'follow') s.plan.make = s.auto.keep.make; if (t) KEYS[t.key].put(s, t.from); }
   const p = P.get(s, x.who); if (p) p.rest[x.key] = s.month + 3; x.back = true; E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s);
 }
 const CEO = s => ({ id: 'ceo', name: E.role(s, 'ceo').name, icon: E.role(s, 'ceo').icon });
@@ -143,7 +146,7 @@ export function brief(s) {
 /** The player follows the CEO on one decision, or takes it back. */
 export function follow(s, i) {
   const b = s.brief?.m === s.month && s.brief.list[i]; if (!b) return;
-  if (b.done) { for (const x of b.items.slice().reverse()) if (KEYS[x.key].get(s) === x.to) { if (x.key === 'ads') { s.plan.ads = copy(s.brief.keep.ads); s.plan.adTotal = s.brief.keep.total; } else KEYS[x.key].put(s, x.from); if (x.key === 'follow') s.plan.make = s.brief.keep.make; } if (b.lent) { s.plan.loan -= b.lent; b.lent = 0; } b.done = false; }
+  if (b.done) { for (const x of b.items.slice().reverse()) if (KEYS[x.key].get(s) === x.to) { if (x.key === 'ads') { s.plan.ads = copy(s.brief.keep.ads); s.plan.adTotal = s.brief.keep.total; } else restore(s, x); if (x.key === 'follow') s.plan.make = s.brief.keep.make; } if (b.lent) { s.plan.loan -= b.lent; b.lent = 0; } b.done = false; }
   else {
     for (const x of b.items) { KEYS[x.key].put(s, x.to); E.cleanPlan(s); }
     const lack = s.brief.list.reduce((n, y) => n + (y.done || y === b ? y.cost : 0), 0) - Adv.afford(s) - s.plan.loan, was = s.plan.loan; if (b.cost && lack > 0 && E.has(s, 'cfo')) { s.plan.loan += Math.ceil(lack / 10000) * 10000; E.cleanPlan(s); b.lent = s.plan.loan - was; }
@@ -235,8 +238,8 @@ function act(s, only, under = null, no = {}) {
     else if (pile && s.strategy.buffer > 0) set('production', 'buffer', Math.max(0, s.strategy.buffer - { cautious: 15, balanced: 10, bold: 5 }[P.kindOf(s, 'production')]), 'We have more than enough on the shelves.');
   }
   if (has('sales')) {
-    if (said('sales', 'room') || said('sales', 'lost') && s.retailers > E.shopRoom(s)) { const n = Math.max(s.plan.reps, E.repsFor(s)); set('sales', 'reps', n, `So somebody visits the ${r(s.retailers)} shops we have.`, wage((n - s.plan.reps) * Pay.rep(s))); }
-    else if (said('sales', 'team') && s.plan.reps > 1) set('sales', 'reps', s.plan.reps - 1, 'The team costs more than the shops bring in.');
+    if (said('sales', 'room') || said('sales', 'lost') && s.retailers > E.shopRoom(s)) { const n = Math.max(s.plan.reps, Adv.team(s).n); if (n > s.plan.reps) set('sales', 'reps', n, `So somebody visits the ${r(s.retailers)} shops we have.`, wage((n - s.plan.reps) * Pay.rep(s))); }
+    else if (said('sales', 'team') && s.plan.reps > 1) set('sales', 'reps', s.plan.reps - 1, 'The last one of us costs more than the shops they look after bring in.');
     if (said('sales', 'late')) { if (s.strategy.terms === '60') set('sales', 'terms', '30', 'We lose less if a shop closes.'); else notes.push(['sales', 'I worry about the shops, but without credit they would buy a lot less. I keep the terms.']); }
     const near = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality), avg = near.length ? near.reduce((a, v) => a + M.shelf(v), 0) / near.length : 0, step = v => r(v / C.price.step) * C.price.step, view = Price.advice(s), own = Price.wants(s, view), rest = own || view?.el?.clear || view?.by === 'usual', dear = !rest && said('sales', 'price', 'dear'), cheap = !rest && said('sales', 'cheap');
     const after = Ch.follow(s); if (after?.price && after.who === 'sales' && !after.undo) set('sales', 'price', after.price.price, `${E.fmt(after.want)} pairs a month are ordered since the shoe changed.`);
@@ -246,7 +249,7 @@ function act(s, only, under = null, no = {}) {
       set('sales', 'price', step(dear ? Math.max(s.plan.price * 0.85, Math.min(s.plan.price * (0.93 - 0.04 * bold), avg ? avg * 1.08 : Infinity)) : Math.min(s.plan.price * (1.12 + 0.07 * bold), avg * 0.95)), dear ? 'We are too dear for the reputation we have.' : 'We are cheaper than the others and still sell out.');
     }
     for (const mk of Mk.open(s)) if (!mk.boss) { const p = Mk.priceView(s, mk); if (p) set('sales', 'price_' + mk.id, p.to, p.why); }
-    if (said('sales', 'model', 'old') && !s.model) set('sales', 'model', true, `Ready in ${C.model.months} months.`, E.modelCost(s));
+    if (said('sales', 'model', 'old') && !s.model && Life.ripe(s)) set('sales', 'model', true, `Ready in ${C.model.months} months.`, E.modelCost(s));
     if (said('sales', 'sat')) {
       if (s.strategy.service === 'self' && s.plan.place !== 'home' && S.options(s, 'service').find(x => x.id === 'desk').cost > h.pl.revenue * 0.02) notes.push(['sales', 'Somebody should answer the customers, but a customer service costs too much for the sales we have.']);
       else if (s.strategy.service === 'self' && s.plan.place !== 'home') set('sales', 'service', 'desk', 'Somebody has to answer the customers.', wage(S.options(s, 'service').find(x => x.id === 'desk').cost));
@@ -304,7 +307,7 @@ export const refuse = (s, who, x) => { const p = P.get(s, who); if (p) for (cons
 /** Takes everything back that still is as the managers left it. */
 export function undo(s, who = null) {
   const o = s.orders; if (o?.m !== s.month) return; const some = who && o.only?.some(id => id !== who), mine = x => !some || x.who === who;
-  for (const x of o.done.filter(mine).reverse()) { if (KEYS[x.key].get(s) !== x.to) continue; if (x.key === 'ads') { s.plan.ads = o.keep.ads; s.plan.adTotal = o.keep.total; } else KEYS[x.key].put(s, x.from); if (x.key === 'follow') s.plan.make = o.keep.make; }
+  for (const x of o.done.filter(mine).reverse()) { if (KEYS[x.key].get(s) !== x.to) continue; if (x.key === 'ads') { s.plan.ads = o.keep.ads; s.plan.adTotal = o.keep.total; } else restore(s, x); if (x.key === 'follow') s.plan.make = o.keep.make; }
   if (some) { o.only = o.only.filter(id => id !== who); o.by = o.by.filter(w => w.id !== who); for (const k of ['done', 'held']) o[k] = o[k].filter(x => x.who !== who); o.notes = o.notes.filter(x => x[0] !== who); } else { o.undone = true; o.done = []; }
   E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s);
 }
@@ -326,12 +329,6 @@ const PROOF = {
   ceo: () => ({ name: 'Orders delivered', of: share, show: pct, up: true }),
   cfo: () => ({ name: 'In the bank', of: h => h.b.cash, show: kr, up: true }),
 };
-/** What a decision on the record was followed by: the figure it should have moved, the month before and the first month it counted. Null when it doesn't show yet. */
-export function outcome(s, who, x) {
-  const at = x.m + (KEYS[x.key].later || x.key === 'loan' && x.to < x.from ? 1 : 0), a = s.history.find(h => h.m === x.m - 1), b = s.history.find(h => h.m === at); if (!a || !b) return null;
-  const far = Ld.of(who), p = far ? { name: `Left in ${Mk.info(far).in}`, up: true, show: v => kr(r(v)), of: h => h.abroad?.find(y => y.id === far)?.left ?? null } : PROOF[x.by || who]([x]), v = p.of(a), w = p.of(b); if (v === null || w === null) return null;
-  const same = p.show(v) === p.show(w); return { name: p.name, from: p.show(v), to: p.show(w), better: same ? null : w > v === p.up, size: Math.abs(w - v) / Math.max(1, Math.abs(v)) };
-}
 /** What the managers report about the last time you got mad, or null. One meeting month long. */
 export function report(s) {
   const o = [s.orders, s.reported].find(x => x && x.m < s.month && !x.undone && (x.told === undefined || x.told === s.month)); if (!o) return null;

@@ -31,7 +31,7 @@ export function worth(s, id) {
   const t = Ads.tally(s), c = of(id); if (!t) return 0; const h = s.history.slice(-3), you = sum(h, x => x.market?.you || 0) / h.length / 100;
   const luck = c.luck ? sum(c.luck, ([to, v], i) => (to - (c.luck[i - 1]?.[0] || 0)) * v) : 1, big = k => (c.events ? c.events[1] * { aware: 18, brand: 2.5 }[k] - c.events[0] * (k === 'brand' ? c.hurt : 0) : 0);
   let gain = 0, more = 0; for (let i = 0; i < c.n; i++) { const a = (c.aware * Math.pow(c.fade, i) + big('aware')) * luck; more = more * 0.85 + a; gain += a * t.point / (1 + more / 90) + (c.brand * Math.pow(c.fade, i) * luck + big('brand')) * t.name; }
-  return gain * (1 - 0.4 * you) * (c.luck ? 0.55 : 0.8); // what it reaches is partly those the ads reach as well
+  return gain * (1 - 0.4 * you) * (c.luck ? 0.55 : 0.6); // what it reaches is partly those the ads reach as well
 }
 /** The one large campaign the marketing manager would start now, or null. */
 export function idea(s) {
