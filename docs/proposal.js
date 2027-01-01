@@ -53,7 +53,7 @@ function rooms(s, t) {
 export function propose(s, notes = []) {
   const all = s.history.slice(-3), h = all[all.length - 1]; if (!h) return null;
   const p = s.plan, year = E.yearOf(s.month), old = s.budgets[year], from = s.month, end = year * 12 - 1, n = end - from + 1, at = Array.from({ length: n }, (_, i) => from + i);
-  const t = { ...s, workers: p.workers, reps: p.reps, lines: s.lines + p.lines, place: p.place, managers: p.managers, analyst: p.analyst ? s.analyst || {} : null, mna: p.mna ? s.mna || {} : null, staff: null, b: { ...s.b, loan: s.b.loan + p.loan } }, lines = [], asks = [], changes = [];
+  const t = { ...s, workers: p.workers, reps: p.reps, lines: s.lines + p.lines, place: p.place, managers: p.managers, analyst: p.analyst ? s.analyst || {} : null, mna: p.mna ? s.mna || {} : null, rd: p.rd ? s.rd || {} : null, staff: null, b: { ...s.b, loan: s.b.loan + p.loan } }, lines = [], asks = [], changes = [];
   const put = (k, text) => lines.push({ k, text });
 
   // Sales: orders in an ordinary month, half of the growth, the season, and no more than can be made or stored
@@ -97,7 +97,7 @@ export function propose(s, notes = []) {
   plan.lines = round(get('Production lines, rent')); if (plan.lines) put('lines', `Space for ${t.lines} ${t.lines > 1 ? 'lines' : 'line'}${grow?.set.lines ? `, up from ${s.lines + p.lines}` : ''}.`);
   plan.ads = round(ads); put('ads', adCut < 1 ? `Down from ${kr(Ads.total(p.ads))} today.` : plan.ads ? 'The same as today, every month.' : 'No ads, as today.');
   plan.team = round(get('Sales team', 'Customer service') * more + last(['reps', 'service'])); if (plan.team) put('team', `${p.reps ? `${staff(p.reps)} in sales` : 'No sales team'}${get('Customer service') ? ' and customer service' : ''}.${bye(['reps', 'service'])}${rises}`);
-  plan.office = round(get('Office and bookkeeping', 'Premises', 'Market research', 'FP&A', 'M&A manager', 'Your own pay') + get('Managers') * more + pot * 0.6); put('office', `Premises and office${get('Managers') ? `, and ${kr(get('Managers'))} for managers. That includes me` : ''}.${get('Managers') ? rises : ''}${pot ? ` I count on 60% of the highest bonuses, ${kr(r(pot * 0.6 * n / 1000) * 1000)}.` : ''}`);
+  plan.office = round(get('Office and bookkeeping', 'Premises', 'R&D', 'FP&A', 'M&A manager', 'Your own pay') + get('Managers') * more + pot * 0.6); put('office', `Premises and office${get('Managers') ? `, and ${kr(get('Managers'))} for managers. That includes me` : ''}.${get('Managers') ? rises : ''}${pot ? ` I count on 60% of the highest bonuses, ${kr(r(pot * 0.6 * n / 1000) * 1000)}.` : ''}`);
   const model = s.model ? r(E.modelCost(s) / C.model.months) * Math.min(n, s.model) : p.model ? E.modelCost(s) * Math.min(1, n / C.model.months) : 0, move = t.place !== s.place ? C.move[t.place] || 0 : 0;
   const join = p.buy ? De.joining(De.find(s, p.buy)) : 0, what = [model && 'the rest of the new model', move && 'the move', join && 'joining the company you are buying'].filter(Boolean).join(' and ');
   plan.other = round((model + move + join) / n); if (plan.other) put('other', `${what[0].toUpperCase()}${what.slice(1)}, spread over ${n} ${n > 1 ? 'months' : 'month'}.`);

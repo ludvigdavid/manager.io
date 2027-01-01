@@ -53,7 +53,7 @@ const needText = (s, unit) => { const n = needed(s.plan.price, unit, 0.1); retur
 /** What the manager says on Home and in the meeting, or null. */
 export function voice(s) {
   const x = view(s); if (!x?.big) return null;
-  if (!x.top || x.top.money < x.money * 0.25) return x.dark && !Rs.budget(s) ? { id: 'dark', level: Math.min(1, 0.3 + x.money / Math.max(1, x.rev) * 2), answer: null, link: ['edit', 'research'], title: 'We don\u2019t know who takes our customers',
+  if (!x.top || x.top.money < x.money * 0.25) return x.dark && !Rs.budget(s) ? { id: 'dark', level: Math.min(1, 0.3 + x.money / Math.max(1, x.rev) * 2), answer: null, link: ['edit', 'rivalwatch'], title: 'We don\u2019t know who takes our customers',
     text: `About ${E.fmt(few(x.orders))} orders a month go to competitors, around ${kr(about(x.money))} we would have had left after costs. I can\u2019t see to whom. ${kr(C.research.watch[1])} a month for following them would show what they sell and who takes most from us.` } : null;
   const copy = x.v.copy && x.top.copy > 0, many = x.copies.length, lost = `About ${E.fmt(few(x.top.orders))} orders a month go to them, which is around ${kr(about(x.top.money))} we would have had left after costs.`;
   return { id: copy ? `copy-${x.v.id}-${x.v.copy.quality}` : `rival-${x.v.id}`, level: Math.min(1.2, 0.35 + x.money / Math.max(1, x.rev) * 2), answer: x.best?.id || null,

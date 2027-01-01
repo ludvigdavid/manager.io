@@ -34,7 +34,7 @@ export const level = (s, id) => { const p = points(s, id); return R.levels.filte
 export const followed = s => [s.rivals, ...(s.markets || []).map(mk => mk.rivals)].flatMap(m => m.list).filter(v => !v.closed);
 export const budget = s => s.plan.watch || 0;
 /** Where the knowledge ends up if the budget stays. More money helps less and less, and a marketing manager gets more out of it. */
-export const reached = (s, kr = budget(s), n = followed(s).length) => clamp(Math.sqrt(kr / Pay.prices(s) / Math.max(1, n)) * R.reach * (E.has(s, 'marketing') ? 1.3 : 1) / (1 - R.keep), 0, 100);
+export const reached = (s, kr = budget(s), n = followed(s).length) => clamp(Math.sqrt(kr / Pay.prices(s) / Math.max(1, n)) * R.reach * (s.rd ? C.rd.better : 1) * (E.has(s, 'marketing') ? 1.3 : 1) / (1 - R.keep), 0, 100);
 
 /* ---------- What is known ---------- */
 /** One figure as you know it: {lo, hi, mid, off, m}, or null when it isn't known. m is set when it comes from a study and says from which month. */

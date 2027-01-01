@@ -26,6 +26,7 @@ import * as Run from './running.js';
 import * as Mk from './markets.js';
 import * as Ld from './lands.js';
 import * as Cam from './campaigns.js';
+import * as Lab from './lab.js';
 import * as Life from './model.js';
 import * as De from './deals.js';
 import * as Sa from './shares.js';
@@ -249,7 +250,7 @@ export const has = (s, id) => !!s?.managers?.[id];
 /** Pairs each person makes in a month. */
 /** How far each krona of ads goes. A marketing manager gets more out of it. */
 export const adPower = s => (has(s, 'marketing') ? 1 + (manager('marketing').power - 1) * P.skill(s, 'marketing') : 1) / Pay.prices(s) / (s.wide || 1);
-export const output = s => r((C.worker.output + (has(s, 'production') ? manager('production').output * P.skill(s, 'production') : 0)) * (s ? quality(s).speed : 1) * Pay.effort(s));
+export const output = s => r((C.worker.output + (has(s, 'production') ? manager('production').output * P.skill(s, 'production') : 0)) * (s ? quality(s).speed : 1) * Pay.effort(s) * (s ? 1 + Lab.effect(s, 'making') : 1));
 /** The orders a manager counts on this month: last month's, moved to this month's usual season and to what the indicators say. In a company's first year it is the season of the trade. */
 export const expected = (s, m = s.month) => {
   const h = s.history[s.history.length - 1]; return h ? atHome(s, h, m) + Sh.promised(s, m) + Mk.expected(s, m) : 0;
@@ -287,7 +288,7 @@ export const joint = s => volume(s) + (s.shares ? Mn.volume(s) : 0);
 export const bulkCut = (s, q = quality(s), v = joint(s)) => q.bulk * (1 - Math.exp(-Math.max(0, v - C.volume.from) / C.volume.wide));
 /** Profit before tax as a share of sales over the last year, as in the yearly accounts everyone can read. */
 const earned = s => { const l = s.history.slice(-12), rev = l.reduce((a, h) => a + h.pl.revenue, 0); return rev ? l.reduce((a, h) => a + h.pl.pretax, 0) / rev * 100 : 0; };
-export const pairPrice = (s, q) => { const m = has(s, 'production') ? role(s, 'production') : {}; return r((buys(s) ? q.buy * supplier(s).price * (1 - (m.saving || 0) * P.skill(s, 'production')) : q.material * (1 - (m.waste || 0) * P.skill(s, 'production'))) * s.materials.factor * Y.goods(s) * Pay.prices(s) * (1 - bulkCut(s, q))); };
+export const pairPrice = (s, q) => { const m = has(s, 'production') ? role(s, 'production') : {}; return r((buys(s) ? q.buy * supplier(s).price * (1 - (m.saving || 0) * P.skill(s, 'production')) : q.material * (1 - (m.waste || 0) * P.skill(s, 'production'))) * s.materials.factor * Y.goods(s) * Pay.prices(s) * (1 - bulkCut(s, q)) * (1 - Lab.effect(s, 'material'))); };
 /** How online orders get to the customers. Only a supplier can send them, so not with own production. */
 export const drop = s => (buys(s) && C.drops.some(x => x.id === s.plan.drop) ? s.plan.drop : 'none');
 /** What the supplier takes for a pair sent straight to a customer, postage apart. Single pairs get no volume discount. */
@@ -444,7 +445,7 @@ export function cleanPlan(s) {
   const p = s.plan;
   if (!C.places.some(x => x.id === p.place) ) p.place = s.place;
   if (p.place === 'factory') { p.lines = Math.max(1 - s.lines, p.lines); } else { p.workers = 0; p.lines = -s.lines; } // the last line only goes with the whole production
-  if (p.place === 'home') { p.reps = 0; p.managers = {}; p.analyst = p.mna = false; s.strategy.service = 'self'; }
+  if (p.place === 'home') { p.reps = 0; p.managers = {}; p.analyst = p.mna = p.rd = false; s.strategy.service = 'self'; }
   p.ads = Object.fromEntries(channelsFor(s).map(c => [c.id, c.cost ? clamp(r(p.ads[c.id] || 0), 0, Ads.top(c, s)) : p.ads[c.id] ? 1 : 0]).filter(x => x[1] > 0));
   p.price = clamp(p.price, C.price.min, topPrice(s));
   p.watch = C.research.watch.includes(p.watch) ? p.watch : 0;
@@ -467,7 +468,7 @@ export function cleanPlan(s) {
   if (p.temps && !St.TEAMS.some(k => p.temps[k])) delete p.temps;
   p.loan = clamp(p.loan, -s.b.loan, Math.max(0, loanLimit(s) - s.b.loan));
   if (s.model) p.model = false;
-  if (p.buy) De.clean(s); if (p.stake) Sa.clean(s); if (p.team) Mn.clean(s); Mk.clean(s); Cam.clean(s); if (p.enter && s.b.cash + p.loan < Mk.entry(s, p.enter)) p.enter = null;
+  if (p.buy) De.clean(s); if (p.stake) Sa.clean(s); if (p.team) Mn.clean(s); Mk.clean(s); Cam.clean(s); Lab.clean(s); if (p.enter && s.b.cash + p.loan < Mk.entry(s, p.enter)) p.enter = null;
   p.payout = clamp(p.payout || 0, 0, Math.max(0, Math.floor(Math.min(S.free(s), s.b.cash) / 10000) * 10000));
   return s;
 }
@@ -593,7 +594,8 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   { const n = Rs.budget(s) + Rs.ordered(s); if (n) spend('admin', 'running', n); }
   spend('rent', 'running', placeOf(s).rent);
   spend('lineRent', 'running', s.lines * C.line.rent);
-  spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s) + analystCost(s) + mnaCost(s) + ownerCost(s));
+  spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s) + analystCost(s) + mnaCost(s) + Lab.wage(s) + Lab.crew(s) + ownerCost(s));
+  notes.push(...Lab.begin(s)); if (Lab.fees(s)) spend('design', 'running', Lab.fees(s));
   if (plan.model && !s.model) { s.design = modelCost(s); s.model = C.model.months; notes.push('Started work on a new model'); }
   if (s.model) spend('design', 'running', r(modelCost(s) / C.model.months));
 
@@ -624,6 +626,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
 
   // A competitor changes hands
   if (s.mna && !plan.mna && P.notice(s, 'mna')) { const n = mnaCost(s) * P.notice(s, 'mna'); spend('other', 'staff', n, 'Notice pay to the M&A manager'); notes.push(`Paid ${fmt(n)} kr to the M&A manager, for the notice`); }
+  if (s.rd && !plan.rd && P.notice(s, 'rd')) { const n = Lab.wage(s) * P.notice(s, 'rd'); spend('other', 'staff', n, 'Notice pay to the head of R&D'); notes.push(`Paid ${fmt(n)} kr to the head of R&D, for the notice`); }
   notes.push(...Sa.earn(s, { cash, result })); if (plan.stake) { notes.push(Sa.trade(s, { cash, result })); delete plan.stake; }
   if (plan.team) { notes.push(Mn.start(s, { spend })); delete plan.team; }
   let taken = null, joined = {}; if (plan.buy) { const x = De.close(s, { cash, result, spend }); notes.push(x.note); taken = x.taken; joined = x.joined; }
@@ -654,9 +657,9 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   const q = quality(s), p = promo(s);
   const fair = fairness(s, d);
   const fine = more ? fill.target * more / (made + more) : 0; // pairs from a better workshop lift the name by their share
-  s.brand = clamp(s.brand + (q.target + fine + fair - s.brand) * learns(s) + (Ads.lift(plan.ads, 'brand', adPower(s), s) + Cam.lift(s, 'brand')) * (1 - s.brand / 110) + p.brand * (old_ ? C.crowd.calm : 1) - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 0, 100);
+  s.brand = clamp(s.brand + (q.target + Lab.effect(s, 'comfort') + fine + fair - s.brand) * learns(s) + (Ads.lift(plan.ads, 'brand', adPower(s), s) + Cam.lift(s, 'brand')) * (1 - s.brand / 110) + p.brand * (old_ ? C.crowd.calm : 1) - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 0, 100);
   const parts = S.satisfactionParts(s, fair, missed / Math.max(1, sold + missed));
-  s.sat = clamp(s.sat + (S.satisfactionPull(s, fair, missed / Math.max(1, sold + missed)) - s.sat) * 0.25, 0, 100);
+  s.sat = clamp(s.sat + (S.satisfactionPull(s, fair, missed / Math.max(1, sold + missed)) + Lab.effect(s, 'comfort') - s.sat) * 0.25, 0, 100);
   if (bulk) { const short = 1 - bulkSold / bulk.units; if (short > 0) { if (bulk.whole) s.brand = clamp(s.brand - 4 * short, 0, 100); notes.push(`The department store got ${fmt(bulkSold)} of the ${fmt(bulk.units)} pairs it ordered`); } }
   { const x = Ads.tired(plan.ads, old); if (x >= 0.5) { s.sat = clamp(s.sat - x * 0.25, 0, 100); parts.push(['Too many emails', -Math.max(1, r(x))]); } }
   { const x = Pc.mood(s); s.sat = clamp(s.sat + x.sat * 0.25, 0, 100); s.brand = clamp(s.brand + x.brand, 0, 100); if (x.sat <= -1) parts.push(['A price they aren\u2019t used to', Math.round(x.sat)]); }
@@ -676,7 +679,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (s.materials.months && --s.materials.months === 0) s.materials = { factor: 1, months: 0 };
   if (s.market.months && --s.market.months === 0) s.market = { factor: 1, months: 0 };
 
-  if (s.month && s.month % 12 === 0) { const x = Pay.review(s), pc = v => v.toFixed(1) + '%'; if (managerCost(s) || s.workers || s.reps) notes.push(`Salaries rise by ${pc(x.own)} from February. The trade raised them by ${pc(x.trade)}`); else notes.push(`Prices in the trade rose by ${pc(x.prices)}`); const h = P.rehour(s); if (s.analyst) s.analyst.h = P.hours(s); if (s.mna) s.mna.h = P.hours(s); if (h) notes.push(h < 1 ? `The managers work ${r(h * 100)}% of full time from now on` : 'The managers work full time from now on'); }
+  if (s.month && s.month % 12 === 0) { const x = Pay.review(s), pc = v => v.toFixed(1) + '%'; if (managerCost(s) || s.workers || s.reps) notes.push(`Salaries rise by ${pc(x.own)} from February. The trade raised them by ${pc(x.trade)}`); else notes.push(`Prices in the trade rose by ${pc(x.prices)}`); const h = P.rehour(s); if (s.analyst) s.analyst.h = P.hours(s); if (s.mna) s.mna.h = P.hours(s); if (s.rd) s.rd.h = P.hours(s); if (h) notes.push(h < 1 ? `The managers work ${r(h * 100)}% of full time from now on` : 'The managers work full time from now on'); }
 
   const share = made / Math.max(1, fill ? Math.min(can, r(wages / Math.max(1, labour(old)))) : can);
   s.history.push({ ...(Object.keys(what).length ? { what } : {}), ...(count ? { count } : {}), ...(taken ? { taken } : {}),
@@ -728,6 +731,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   const wasMake = plan.make, chosen = plan.wish; cleanPlan(s);
   if (!plan.follow && plan.wish && plan.make !== wasMake) notes.push(plan.make ? `Only ${fmt(plan.make)} of the ${fmt(plan.wish)} pairs you chose fit now. The rest is back when there is room` : `Nothing more fits until you have sold some. Then it is back to ${fmt(plan.wish)} pairs`);
   else if (!plan.follow && chosen && !plan.wish && plan.make === chosen) notes.push(`There is room again, so it is back to ${fmt(chosen)} pairs`);
+  if (noise && !s.over) { notes.push(...Lab.month(s, rnd)); Lab.choose(s); } else if (s.lab) s.lab.run = s.lab.run.filter(x => x.end > s.month);
   return s;
 }
 

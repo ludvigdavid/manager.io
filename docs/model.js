@@ -2,6 +2,7 @@
 // Some never catch on. A new one straight after the last gives little, because nobody was tired of the old one yet.
 // s.fresh is the interest that everything else reads, 1 in an ordinary month. s.life is only there after the first launch. Pure functions, except pass() and clear().
 import { COMPANY as C } from './company.js';
+import * as Lab from './lab.js';
 
 const L = C.model, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), r = Math.round;
 export const LOW = 0.15;
@@ -24,8 +25,8 @@ const rested = (s, more = 0) => (!s.life || s.life.flop ? 1 : clamp((s.life.age 
 /** The month's end. luck gives a number from 0 to 1, or null when nothing is left to chance. Returns 'new' when one was launched. */
 export function pass(s, luck) {
   if (s.model && --s.model === 0) {
-    const a = luck ? luck() : 0.5, b = luck ? luck() : 0.5, flop = a < L.flop, rest = rested(s, 1);
-    s.life = { age: 0, flop, peak: flop ? L.miss : 1 + (L.usual - 1 + (b - 0.5) * L.spread) * rest, m: s.month + 1 };
+    const help = s.lab ? Lab.launch(s) || 0 : 0, a = luck ? luck() : 0.5, b = luck ? luck() : 0.5, flop = a < L.flop * (help ? 0.5 : 1), rest = rested(s, 1);
+    s.life = { age: 0, flop, peak: flop ? L.miss : 1 + (L.usual - 1 + help + (b - 0.5) * L.spread) * rest, m: s.month + 1 };
     s.fresh = curve(s.life.peak, 0); return 'new';
   }
   if (s.life) { s.life.age++; s.fresh = curve(s.life.peak, s.life.age); } else s.fresh = less(s.fresh);

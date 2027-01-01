@@ -10,6 +10,7 @@ import * as Ads from './ads.js';
 import * as S from './strategy.js';
 import * as Pay from './pay.js';
 import * as Ld from './lands.js';
+import * as Lab from './lab.js';
 
 const r = Math.round, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sum = (l, f) => l.reduce((a, x) => a + f(x), 0);
 export const info = id => C.markets.find(x => x.id === id);
@@ -45,7 +46,7 @@ export const priceRange = (s, id) => { const x = info(id), step = x.step, at = v
 export function enter(s, id) {
   const x = info(id), [lo, hi, step] = priceRange(s, id);
   return { id, seed: (s.seed ^ (s.month * 2654435 + x.name.length * 977)) | 0, since: s.month, wait: x.wait, price: clamp(r(s.plan.price * x.dear / x.rate / step) * step, lo, hi), held: null, until: 0, ads: 0, agent: false, shops: 0,
-    crowd: null, aware: 3 + s.awareness * 0.04, brand: 26 + s.brand * 0.3, sat: 60, customers: K.none(), rivals: M.newMarket((s.seed ^ s.month * 31) | 0, x.rivals), total: 0 };
+    crowd: null, aware: 3 + s.awareness * 0.04 + (Lab.studied(s, id) ? 7 : 0), brand: 26 + s.brand * 0.3 + (Lab.studied(s, id) ? 5 : 0), sat: 60, customers: K.none(), rivals: M.newMarket((s.seed ^ s.month * 31) | 0, x.rivals), total: 0 };
 }
 /** The country as if it were a company of its own. size: how many buyers there are compared with Sweden, dear: what people are used to paying. A company from abroad sells less than one of their own, and has to pay more to be noticed. */
 export function view(s, mk) {
@@ -155,6 +156,6 @@ export function outlook(s, spare) {
   if (list(s).length >= C.markets.length || list(s).some(x => x.wait || past(s, x.id).length < 9)) return null;
   const h = s.history.slice(-6).filter(x => x.market), mean = f => sum(h, f) / h.length; if (h.length < 6) return null;
   const part = mean(x => (x.pl.online + x.pl.wholesale) / Math.max(1, x.market.all) * 100), a = all(h[h.length - 1]); if (part < 30 || a.missed > a.want * 0.1) return null;
-  const fit = C.markets.filter(x => !get(s, x.id) && !(s.left || []).some(y => y.id === x.id)).map(x => ({ x, need: entry(s, x.id) + 8 * (office(s, x.id) + Ld.wage(s, x.id, Ld.pick(s, x.id)) + firstAds(x.id)) })).filter(y => y.need <= spare), best = fit.sort((p, q) => q.x.size * q.x.taste[s.plan.quality] / (1 + q.x.duty * 3 + q.x.returns) - p.x.size * p.x.taste[s.plan.quality] / (1 + p.x.duty * 3 + p.x.returns))[0];
+  const fit = C.markets.filter(x => !get(s, x.id) && !(s.left || []).some(y => y.id === x.id) && Lab.studied(s, x.id)?.ok !== false).map(x => ({ x, need: entry(s, x.id) + 8 * (office(s, x.id) + Ld.wage(s, x.id, Ld.pick(s, x.id)) + firstAds(x.id)) })).filter(y => y.need <= spare), best = fit.sort((p, q) => (Lab.studied(s, q.x.id)?.ok === true) - (Lab.studied(s, p.x.id)?.ok === true) || q.x.size * q.x.taste[s.plan.quality] / (1 + q.x.duty * 3 + q.x.returns) - p.x.size * p.x.taste[s.plan.quality] / (1 + p.x.duty * 3 + p.x.returns))[0];
   return best ? { id: best.x.id, need: best.need, part, title: `We could try ${best.x.in}`, why: `We already have ${r(part)}% of the sales at home, so it gets harder to grow here. ${best.x.note} It costs ${kr(entry(s, best.x.id))} to start and ${kr(office(s, best.x.id) + Ld.wage(s, best.x.id, Ld.pick(s, best.x.id)))} a month, with a country manager, before anything is sold. I would set aside ${kr(best.need)} for the first months, and nobody can say how it goes.` } : null;
 }

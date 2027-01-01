@@ -27,6 +27,7 @@ export function prices(s, quality) {
 /** Three months with this price and shoe, with today's ads and sales team, no luck and enough pairs in stock. A real month also closes the year, and that needs all of the history. seen: looks at the other companies too, which only move in a real month. known: as if many already knew the brand and thought what the shoe deserves. */
 function play(s, price, quality, known = false, seen = null, months = 3) {
   let t = copy({ ...s, history: seen ? s.history : s.history.slice(-12), reviews: [], budgets: {} }), out = []; Object.assign(t.plan, { price, quality, promo: 'none', follow: false, adsBy: false, make: 0, loan: 0, payout: 0, lines: 0, model: false, buy: null, enter: null, exit: null }); delete t.plan.study;
+  if (t.lab) { t.lab.run = []; t.lab.auto = false; delete t.plan.lab; } // no projects, which could ask for a report of their own
   t.offer = t.news = null; t.accepted = false; t.grace = 0;
   for (let i = 0; i < months; i++) {
     const add = (k, n) => { t.b[k] += n; t.b.capital += n; }; add('inventory', (MANY - t.units) * E.materialCost(t)); t.units = MANY; add('cash', 1e8 - t.b.cash); t.under = 0; t.over = false;

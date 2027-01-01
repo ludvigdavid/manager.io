@@ -38,7 +38,7 @@ export const KEYS = {
   follow: { name: 'Number of pairs', get: s => !!s.plan.follow, put: (s, v) => { s.plan.follow = v; if (v) s.plan.make = E.followed(s); }, show: v => v ? 'Set by the manager' : 'Set by you', edit: 'make' },
   buffer: { name: 'Safety stock', get: s => s.strategy.buffer, put: (s, v) => { s.strategy.buffer = v; }, show: v => v + '%', edit: 'buffer' },
   fill: plan('fill', 'Pairs you can\u2019t make', v => v ? `From a ${of('suppliers', v).name.toLowerCase()}` : 'Not bought'),
-  watch: plan('watch', 'Following competitors', v => v ? `${kr(v)} a month` : 'No', { edit: 'research' }),
+  watch: plan('watch', 'Following competitors', v => v ? `${kr(v)} a month` : 'No', { edit: 'rivalwatch' }),
   price: plan('price', 'Price', kr), promo: plan('promo', 'Promotion', v => ({ none: 'None', members: '\u221210%', sale: '\u221225%' })[v]), model: plan('model', 'New model', v => v ? 'Starting' : 'None', { later: true }),
   insure: { name: 'Credit insurance', get: s => !!s.strategy.insure, put: (s, v) => { s.strategy.insure = v; }, show: v => (v ? 'Insured' : 'None'), edit: 'insure' },
   terms: way('terms', 'Payment terms for shops'), service: way('service', 'Customer service'), delivery: way('delivery', 'Delivery time'),

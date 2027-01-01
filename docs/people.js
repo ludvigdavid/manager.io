@@ -13,7 +13,7 @@ export const STYLES = {
 };
 export const LEVELS = [{ k: 0.85, w: 0.9, name: 'New in the role', note: 'Gets less out of the job, for a lower wage' }, { k: 1, w: 1, name: 'Experienced', note: 'Does the job as described' }, { k: 1.15, w: 1.1, name: 'Very experienced', note: 'Gets more out of the job, for a higher wage' }];
 export const kind = t => t < -0.33 ? 'cautious' : t > 0.33 ? 'bold' : 'balanced';
-export const get = (s, id) => (id?.startsWith?.('land_') ? s?.markets?.find(x => x.id === id.slice(5))?.boss : id === 'analyst' || id === 'mna' ? s?.[id] : s?.people?.list?.[id]) || null;
+export const get = (s, id) => (id?.startsWith?.('land_') ? s?.markets?.find(x => x.id === id.slice(5))?.boss : ['analyst', 'mna', 'rd'].includes(id) ? s?.[id] : s?.people?.list?.[id]) || null;
 /** The part of full time a manager works: in a small company there is less to look after. */
 export const hours = s => { const l = s?.history?.slice(-12) || [], year = l.length ? l.reduce((a, h) => a + h.pl.revenue, 0) / l.length * 12 : 0; return C.hours.find(x => year < x.under)?.h ?? 1; };
 export const share = (s, id) => { const p = get(s, id); return p ? p.h ?? ('start' in p ? 1 : hours(s)) : hours(s); };
@@ -53,7 +53,7 @@ export function candidates(s, id) {
 /** Who the CEO would choose: somebody with experience and years left, of the CEO's own kind if there is one. */
 export const pick = (s, id) => { const l = candidates(s, id); return l.filter(y => y.k >= 1 && y.age < 60).sort((a, b) => (kind(b.t) === kindOf(s, 'ceo')) - (kind(a.t) === kindOf(s, 'ceo')))[0] || l[1]; };
 /* ---------- Ages: everyone retires some day ---------- */
-const A = C.age, ALL = [...C.managers.map(x => x.id), 'analyst', 'mna'];
+const A = C.age, ALL = [...C.managers.map(x => x.id), 'analyst', 'mna', 'rd'];
 /** birth and till: the month of their birth, and the month they have left. */
 export const aged = (p, m, age, n) => { p.birth = m - age * 12 - n % 12; p.till = p.birth + (A.out[0] + (n >>> 4) % (A.out[1] - A.out[0] + 1)) * 12 + n % 7; delete p.age; return p; };
 export const age = (s, p) => p.age ?? Math.floor((s.month - p.birth) / 12);
@@ -103,9 +103,9 @@ export function change(s) {
 /** From contract to an ordinary job, when the month closes. */
 const employ = p => { delete p.c; delete p.emp; p.n = C.hire.boss; };
 /** The analyst starts and leaves by the same rules. */
-export function report(s) { const notes = []; for (const k of ['analyst', 'mna']) { if (s.plan[k] && s[k]?.till <= s.month) { left(s, k, 'retired'); notes.push(`${s[k].name}, your ${title(k)}, has retired. Somebody new starts now`); delete s[k]; } if (s[k]?.emp) employ(s[k]); if (!s.plan[k]) delete s[k]; else if (!s[k]) { const taken = [...Object.values(s.people?.list || {}), s.analyst, s.mna].filter(Boolean).map(x => x.name), n = hash(s.seed | 0, s.month, k === 'mna' ? 17 : 9) % NAMES.length; s[k] = { ...(s.plan[k] === 'temp' ? { c: 1 } : { n: C.hire.boss }), start: s.month, name: [...NAMES.slice(n), ...NAMES.slice(0, n)].find(x => !taken.includes(x)), h: hours(s), said: {} }; const g = s.gone?.find(x => x.id === k && x.m === s.month); if (g) g.next = s[k].name; } }
+export function report(s) { const notes = []; for (const k of ['analyst', 'mna', 'rd']) { if (s.plan[k] && s[k]?.till <= s.month) { left(s, k, 'retired'); notes.push(`${s[k].name}, your ${title(k)}, has retired. Somebody new starts now`); delete s[k]; } if (s[k]?.emp) employ(s[k]); if (!s.plan[k]) delete s[k]; else if (!s[k]) { const taken = [...Object.values(s.people?.list || {}), s.analyst, s.mna, s.rd].filter(Boolean).map(x => x.name), n = hash(s.seed | 0, s.month, { mna: 17, rd: 23 }[k] || 9) % NAMES.length; s[k] = { ...(s.plan[k] === 'temp' ? { c: 1 } : { n: C.hire.boss }), start: s.month, name: [...NAMES.slice(n), ...NAMES.slice(0, n)].find(x => !taken.includes(x)), h: hours(s), said: {} }; const g = s.gone?.find(x => x.id === k && x.m === s.month); if (g) g.next = s[k].name; } }
   ages(s); return notes; }
-const title = id => (x => /^(CFO|CEO|FP&A|M&A)/.test(x) ? x : x.toLowerCase())({ analyst: C.analyst, mna: C.mna }[id]?.name || C.managers.find(x => x.id === id).name);
+const title = id => (x => /^(CFO|CEO|FP&A|M&A)/.test(x) ? x : x.toLowerCase())({ analyst: C.analyst, mna: C.mna, rd: C.rd }[id]?.name || C.managers.find(x => x.id === id).name);
 /** What a month does to them: a loss makes them more careful, good months bring back who they are. */
 export function drift(s, h, mood) {
   const good = s.history.slice(-3);

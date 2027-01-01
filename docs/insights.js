@@ -1,5 +1,6 @@
 // What isn't working, and why. Reads only months that are closed: nothing here looks ahead or tells the player what to choose.
 // Each finding has the business logic in words, the figures behind it, and the decisions it hangs on. Pure functions, no page code.
+import * as Lab from './lab.js';
 import * as Cam from './campaigns.js';
 import { split } from './stores.js';
 import * as S from './strategy.js';
@@ -22,7 +23,7 @@ export function fixedCosts(s) {
   const ads = Ads.total(s.plan.ads) + Cam.fees(s), service = St.serving(s).cost;
   return [
     ['Production staff', St.wages(s, 'workers')], ['Production lines, rent', s.lines * C.line.rent], ['Sales team', St.wages(s, 'reps')], ['Customer service', service], ['Marketing', ads],
-    ['Managers', E.managerCost(s)], ['FP&A', E.analystCost(s)], ['M&A manager', E.mnaCost(s)], ['Your own pay', E.ownerCost(s)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', E.placeOf(s).rent], ['Market research', Rs.budget(s)], ['New model', s.model || s.plan.model ? r(E.modelCost(s) / C.model.months) : 0],
+    ['Managers', E.managerCost(s)], ['FP&A', E.analystCost(s)], ['M&A manager', E.mnaCost(s)], ['Your own pay', E.ownerCost(s)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', E.placeOf(s).rent], ['R&D', Lab.monthly(s)], ['New model', s.model || s.plan.model ? r(E.modelCost(s) / C.model.months) : 0],
     ['Offices and ads abroad', Mk.fixed(s)], ['Interest', r(s.b.loan * E.rate(s) / 12)], ['Wear on equipment', s.lineAssets.reduce((a, x) => a + Math.min(x.left, x.monthly), 0)],
   ].filter(x => x[1]);
 }

@@ -16,6 +16,7 @@ test('managers with free rein act instead of listing problems, and only ask for 
 test('orders and missed orders are kept apart for online and shops, also in months from older versions', () => {
   for (const seed of [4, 11]) { let s = grown(seed, 6); s.plan.reps = 3; let both = 0; for (let i = 0; i < 10; i++) { s.plan.make = Math.round(En.expected(s) * (i % 2 ? 0.6 : 1.2)); En.cleanPlan(s); s = step(s); const h = s.history.at(-1), x = Shp.split(h); assert.equal(x.web.want + x.shops.want, h.want - (h.bulk || 0)); assert.equal(x.web.missed + x.shops.missed, h.missed); assert(x.web.want - x.web.missed === h.online && x.shops.missed <= x.shops.want); if (x.shops.missed && x.web.missed) both++; const { web, ...old } = h, y = Shp.split(old); if (y.known) assert.deepEqual([y.web, y.shops], [x.web, x.shops]); assert(web >= 0); } }
 });
+import * as Lab from "../docs/lab.js";
 import * as Cam from '../docs/campaigns.js';
 import * as Post from '../docs/mail.js';
 import * as Sa from '../docs/shares.js';import * as Af from '../docs/after.js';import * as Mn from '../docs/mna.js';
@@ -670,7 +671,7 @@ test('the price for a required margin or contribution covers all costs and leave
 import * as Ending from '../docs/ending.js';
 import * as An from '../docs/annual.js';
 import * as Pcs from '../docs/prices.js';
-import * as Th from '../docs/theory.js';
+import * as Th from '../docs/theory.js';import * as Thesis from '../docs/thesis.js';
 test('every theory can be written about every kind of company, from the first day to a poor one, without holes in the text', () => {
   assert.equal(new Set(Th.THEORIES.map(x => x.id)).size, Th.THEORIES.length); for (const x of Th.THEORIES) { assert(Th.GROUPS.some(g => g[0] === x.of), x.id); assert(x.idea.length && x.use && x.but, x.id); }
   const app = readFileSync(new URL('../docs/app.js', import.meta.url), 'utf8'), go = app.slice(app.indexOf('const GO = {'), app.indexOf('const theoryView')), link = app.slice(app.indexOf('const LINK = {'), app.indexOf('const links = '));
@@ -1258,4 +1259,20 @@ test('the marketing manager mixes better than an equal split, and the best metho
   const shops = run({ place: 'store', position: 'premium', sales: 'shops' }, 60000), web = run({ place: 'store', position: 'value', sales: 'online' }, 60000), top = s => Object.entries(Ads.worth(s)).map(([k, v]) => [k, v / Ads.usual(Ads.find(k), s)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
   assert(top(web).indexOf('display') > top(shops).indexOf('display'), 'displays are for shops'); assert.notDeepEqual(top(web), top(shops));
   for (const s of [shops, web]) { const a = Ads.divide(s, 200000), w = Ads.worth(s), val = x => Co.channels.filter(c => c.cost).reduce((n, c) => n + w[c.id] * Ads.reach({ cost: Ads.usual(c, s) }, x[c.id] || 0), 0), same = Object.fromEntries(Co.channels.filter(c => c.cost).map(c => [c.id, 200000 / 9])); assert(val(a) > val(same)); assert(Ads.total(a) <= 200000 && Object.keys(a).length > 3, JSON.stringify(a)); }
+});
+test('R&D: projects are paid by the month, give something or nothing, and what was learned stays when it closes', () => {
+  let s = newGame({ seed: 11, setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 3e7; s.b.capital += 3e7; const keys = new Set(), oks = new Set();
+  s.plan.lab = ['material']; En.cleanPlan(s); assert(!s.plan.lab, 'nobody to do it'); s.plan.rd = true; s = step(s); assert(s.rd?.name && Lab.wage(s) > 0);
+  for (let i = 0; i < 70; i++) {
+    s.b.cash += 5e5; s.b.capital += 5e5; if (i === 5) s.plan.rdteam = 2; if (i > 6) for (const g of Lab.list(s)) for (const k of g.items) if (Lab.room(s) > 0 && !Lab.stop(s, k) && !keys.has(k)) Lab.pick(s, k);
+    const due = Lab.fees(s) + Lab.planned(s).reduce((a, k) => a + Lab.cost(s, k) / Lab.parse(k).c.n, 0), t = step(s); assert(balances(t.b)); assert(Math.abs(-t.history.at(-1).pl.design - due) < 2 || s.model || s.plan.model, [i, t.history.at(-1).pl.design, due, JSON.stringify(s.plan.lab), JSON.stringify(Lab.running(s)), JSON.stringify(Lab.running(t))].join(' ')); assert(Lab.running(t).length <= Lab.slots(t)); assert(!/NaN|undefined|Infinity/.test(JSON.stringify(t)));
+    for (const x of Lab.results(t)) { keys.add(x.key); if ('ok' in x) oks.add(x.ok); const y = Lab.tell(t, x); assert(y.title && y.text && !/NaN|undefined|null/.test(JSON.stringify(y)), JSON.stringify(y)); } if (t.over) break; s = t;
+  }
+  assert(keys.size >= 7, [...keys].join()); assert(oks.has(true)); const n = Lab.results(s).length, unit = En.materialCost(s), was = structuredClone(s); was.lab.gains = []; if (s.lab.gains.some(g => g.k === 'material')) assert(unit < En.materialCost(was));
+  s.plan.rd = false; s = step(s); assert(!s.rd && !Lab.running(s).length && Lab.results(s).length >= n && Lab.monthly(s) === Lab.monthly({ ...s, lab: { ...s.lab } })); assert.equal(Lab.wage(s), 0);
+});
+test('a theory report uses two or three theories with figures and ends in one conclusion, and a small company can do without R&D', () => {
+  let s = newGame({ seed: 4, setup: { place: 'store', position: 'value', sales: 'both' } }); s.b.cash += 2e6; s.b.capital += 2e6; s.plan.make = 300; for (let i = 0; i < 14 && !s.over; i++) { s = step(s); s.plan.make = 300; }
+  const x = Lab.parse('theory') && Thesis.report(s); assert(x.parts.length >= 2 && x.parts.length <= 3 && x.title && x.end && x.not.length === 3); for (const p of x.parts) assert(Th.find(p.id) && /\d|cover/.test(p.shows) && p.then && p.sure, p.id);
+  assert(!s.rd && Lab.fees(s) === 0 && Lab.results(s).length === 0); s.demand = []; assert(s.rivals.list.length);
 });

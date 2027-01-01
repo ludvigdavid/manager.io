@@ -35,7 +35,7 @@ export const TEXT = {
   rent: ['Premises', 'Office and shop floor.'],
   admin: ['Office and managers', 'Bookkeeping, systems and the managers you have hired. The office grows when the team gets bigger than four.'],
   bonus: ['Bonuses', 'For this year, by how it is going so far. A cost as the year goes, and paid in January.'],
-  design: ['Product design', 'Work on a new model.'],
+  design: ['Product design and R&D', 'Work on a new model, and projects in R&D.'],
   losses: ['Customer losses', 'Invoices that were never paid because a shop closed, and the insurance against it.'],
   other: ['Other', 'Costs that come now and then: notice pay, moving, fees and fines.'],
   ebitda: ['EBITDA', 'Earnings before interest, taxes, depreciation and amortisation. What the business earns from running, before the cost of its equipment and its loans. Close to the cash it brings in, but stock and unpaid invoices are not counted.'],

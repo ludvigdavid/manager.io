@@ -9,6 +9,7 @@ import * as I from './insights.js';
 import * as Coach from './coach.js';
 import * as An from './analyst.js';
 import * as Mn from './mna.js';
+import * as Lab from './lab.js';
 import * as Run from './running.js';
 import * as Ld from './lands.js';
 import * as Mk from './markets.js';
@@ -24,7 +25,7 @@ export const list = s => (s.mail || []).filter(x => !x.a && !x.c), archive = s =
 /** The employed manager who wrote it, if they are still here. 'all' for the analysts, who only take part in the meeting with everybody. */
 export function sender(s, x) {
   const m = s.history.length && !s.over && C.managers.find(m => E.has(s, m.id) && (f => f.as === x.f.as && f.n === x.f.n)(boss(s, m.id)));
-  return m ? m.id : s.history.length && !s.over && ['analyst', 'mna'].some(k => s[k] && s[k].name === x.f.n) ? 'all' : null;
+  return m ? m.id : s.history.length && !s.over && ['analyst', 'mna', 'rd'].some(k => s[k] && s[k].name === x.f.n) ? 'all' : null;
 }
 export const unread = s => list(s).filter(x => !x.r).length;
 export const find = (s, id) => (s.mail || []).find(x => x.id === id);
@@ -55,6 +56,7 @@ function written(s, extra) {
     add('land', who ? boss(s, who) : FROM.advisor, `${all} ${n.length > 1 ? 'need' : 'needs'} a country manager`, [`Nobody is in charge there. Whoever it is sets the price and the ads and looks for shops, and follows the rules you set for all countries.`, late ? 'Orders are already being lost, and there will be fewer every month.' : `It goes on as before until ${name(l.reduce((a, mk) => Math.min(a, mk.by), 1e9))}. After that we begin to lose orders.`], [['Other countries', 'markets', '']], { k: 'land', lv: 0.9, crit: 1, ask: 1, lands: l.map(mk => mk.id) }); } }
   { const x = h && An.letter(s); if (x) add('an', { n: s.analyst.name, as: C.analyst.name, i: C.analyst.icon }, x.title, x.text, [], { k: 'an', list: x.list, ...(x.quiet ? { log: 1 } : {}) }); }
   { const x = h && Mn.letter(s); if (x) add('mna', { n: s.mna.name, as: C.mna.name, i: C.mna.icon }, x.title, x.text, x.links); }
+  { const x = h && Lab.letter(s); if (x) add('rd', { n: s.rd.name, as: C.rd.name, i: C.rd.icon }, x.title, x.text, x.links); }
   for (const x of extra) add(x.id, x.from || (x.f ? FROM[x.f] || boss(s, x.f) : FROM.trade), x.s, x.b, x.l, { ...(x.ask ? { ask: 1 } : {}), ...(x.log ? { log: 1 } : {}) });
   // Several decisions over the limit come in one email. With a CEO everything does
   { const l = out.filter(x => /-ask-/.test(x.v || '')); if (l.length > 1 && !E.has(s, 'ceo')) { for (const x of l) { x.c = 1; out.splice(out.indexOf(x), 1); } add('limits', l.at(-1).f, `${l.length} decisions need your yes`, 'They cost more than you let us decide on our own.', [], { k: 'limits', ask: 1, parts: l.map(x => x.id).reverse() }); out.at(-1).kids = l; } }
