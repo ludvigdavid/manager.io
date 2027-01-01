@@ -1366,3 +1366,7 @@ test('a closed month is a profit exactly when more was sold than its break-even,
   assert(!step(structuredClone(t), { noise: false }).history.at(-1).what?.other?.some(x => /no room/.test(x[0])));
   const over = structuredClone(t), free = Pr.even({ ...over, offer: { ...t.offer, min: room } }).fixed; over.offer.min = room + 50; const x = step(over, { noise: false }).history.at(-1), paid = -x.what.other.find(y => /no room/.test(y[0]))[1]; assert(paid > 0); assert(Math.abs(Pr.even(over).fixed - free - paid) < paid * 0.15 + 5);
 });
+test('fixed and variable cost are made of their parts, and the changes add up', async () => {
+  const Va = await import('../docs/vary.js'); let s = newGame({ seed: 6, level: 'normal' });
+  for (let i = 0; i < 20 && !s.over; i++) { s = step(s, { noise: true }); const h = s.history.at(-1), e = Va.even(h); for (const k of ['fixed', 'vary']) { const x = Va.compare(s, k); assert(Math.abs(x.now - e[k]) < 10, `${h.m} ${k} ${x.now} ${e[k]}`); if (x.was !== null && x.split) assert(Math.abs(x.split.more + x.split.each - (x.now - x.was)) <= 1); } }
+});

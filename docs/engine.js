@@ -26,6 +26,7 @@ import * as Run from './running.js';
 import * as Mk from './markets.js';
 import * as Ld from './lands.js';
 import * as Cam from './campaigns.js';
+import * as Dm from './demand.js';
 import * as Lab from './lab.js';
 import * as Life from './model.js';
 import * as De from './deals.js';
@@ -257,7 +258,9 @@ export const expected = (s, m = s.month) => {
 };
 // Another shoe from this month: last month's orders were for the old one, so the managers go by what their plan for the change says
 export const turning = (s, h = s.history.at(-1)) => !!h?.quality && h.quality !== s.plan.quality && s.plan.turn?.q === s.plan.quality, turned = (s, h) => (turning(s, h) ? s.plan.turn.k : 1);
+export const homeOf = s => atHome(s, s.history.at(-1), s.month);
 const atHome = (s, h, m) => {
+  const t = Dm.told(s); if (t) return t.now * Pn.shifts(s).all / t.x.f * Y.seasonOf(m, t.shops); // a demand report for this month says more than last month's orders
   const shops = Sh.part(h); return turned(s, h) * Math.max(0, h.want - Sh.single(h)) / Y.seasonOf(h.m, shops) * Y.seasonOf(m, shops) * Y.lean(s) * (turning(s, h) ? 1 : Pn.shifts(s).all); // the plan for another shoe has the new price in it
 };
 /** The number of pairs the production manager asks for: the expected orders and a safety stock, less what is in stock. Before a month with more orders than can be made or stored, a part is made early. */

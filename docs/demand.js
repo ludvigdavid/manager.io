@@ -9,11 +9,41 @@ import * as Pc from './prices.js';
 import { chance as luck, slip, COSTS } from './research.js';
 import { help } from './coach.js';
 import { copy } from './copy.js';
+import * as Y from './economy.js';
+import * as Pn from './planning.js';
+import { single, part as shopPart } from './stores.js';
 
 // The same people answer the same way for half a year, so a second report of the same kind doesn't give the first one away
 const chance = (s, kind, key) => luck(s, kind, key, 6), R = C.demand, r = Math.round, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), MANY = 20000;
 export const KINDS = Object.keys(R.kinds), PERIODS = [['first', 'Next 3 months'], ['known', 'If well known']], WHO = [...Object.entries(C.crowd.groups).map(([k, x]) => [k, x.name, x.note]), ['shops', 'Shops', 'Order for their own customers, at the price to shops']];
 export const cost = (s, kind) => COSTS.demand(s, kind);
+/* ---------- A report every month ----------
+   The same people are asked again, so it costs less, and what has changed since last time is surer than the level. That is what the managers use: how far off it was before tells them how to read it. */
+export const monthly = (s, kind) => r(cost(s, kind) * R.again / 100) * 100;
+export const standing = s => s.plan.panel || null;
+const pulses = s => s.pulse || [];
+/** Asks at the start of a month, before the managers plan it: the orders in an ordinary month with the plan as it is, as far as a study of this kind can tell. Paid when the month closes. */
+export function pulse(s) {
+  const kind = standing(s), h = s.history.at(-1); if (!kind || !h || s.over || pulses(s).at(-1)?.m === s.month) return null;
+  const X = R.kinds[kind], d = E.demand(s), web = d.online, all = web + d.wholesale, part = all ? d.wholesale / all : 0, miss = help(s) === 'real' ? R.real : R.miss;
+  const f = (1 + (luck(s, kind, 'pulse', 1) * 2 - 1) * X.wide * R.blur) / (1 + X.wide * slip(chance(s, kind, 'level' + s.plan.quality)) * miss * 0.6), x = { m: s.month, kind, price: s.plan.price, quality: s.plan.quality, now: r(all * f / Y.seasonOf(s.month, part)), shops: r(part * 1000) / 1000, f: Pn.shifts(s).all };
+  s.pulse = [...pulses(s), x].slice(-R.kept); ((s.plan.study ||= {}).demand ||= []).push(monthly(s, kind)); return x;
+}
+/** What the report of this month tells the managers: orders in an ordinary month, read by how the last ones turned out. Null without one. k: how many orders there were for each that was said. */
+export function told(s) {
+  const l = pulses(s), x = l.at(-1); if (!x || x.m !== s.month || x.quality !== s.plan.quality) return null;
+  const was = l.slice(0, -1).filter(y => y.kind === x.kind).map(y => { const h = s.history.find(z => z.m === y.m); return h && h.price === y.price && h.quality === y.quality && y.now > 0 ? Math.max(0, h.want - single(h)) / Y.seasonOf(h.m, shopPart(h)) / y.now : null; }).filter(Boolean).slice(-3).sort((a, b) => a - b);
+  const last = s.history.at(-1), own = last && last.quality === x.quality ? Math.max(0, last.want - single(last)) / Y.seasonOf(last.m, shopPart(last)) * x.f : 0;
+  if (!was.length) return own ? { now: r((x.now + own) / 2), k: null, n: 0, shops: x.shops, x } : { now: x.now, k: null, n: 0, shops: x.shops, x };
+  const k = was.length === 2 ? (was[0] + was[1]) / 2 : was[Math.floor(was.length / 2)]; return { now: x.now * k, k, n: was.length, shops: x.shops, x };
+}
+/** How the orders have moved since the last report with the season left out, in parts of the last. */
+export const moved = s => { const l = pulses(s), x = l.at(-1), y = l.at(-2); return x?.m === s.month && y?.m === s.month - 1 && y.kind === x.kind && y.quality === x.quality && y.now > 0 ? x.now / y.now - 1 : null; };
+/** The last reports against what was ordered: [month, said, ordered], newest first. */
+export const kept = (s, n = 6) => pulses(s).filter(x => x.m < s.month).slice(-n).reverse().map(x => { const h = s.history.find(z => z.m === x.m); return h && { m: x.m, said: range(x.now * Y.seasonOf(x.m, x.shops), R.kinds[x.kind].wide), want: r(Math.max(0, h.want - single(h))) }; }).filter(Boolean);
+/** The full report of this month, for the page. Takes a while to work out, so it is made beside the page or when it is opened. */
+export const due = s => { const x = pulses(s).at(-1); return x?.m === s.month && !reports(s).some(y => y.m === s.month) ? x.kind : null; };
+export function file(s, x) { if (!x || x.m !== s.month || reports(s).some(y => y.m === x.m)) return; s.demand = [...reports(s), { ...x, each: 1 }].slice(-R.kept); }
 export const reports = s => s.demand || [];
 export const latest = s => reports(s).at(-1);
 /** One of each kind a month: asking the same people again gives the same answer. */
@@ -56,8 +86,8 @@ function market(s, kind) {
 export const part = (all, own) => { const n = (all[0] + all[1]) / 2, l = own.map(q => q / n * 100), f = l[1] < 10 ? 1 : 0, k = 10 ** f; return [Math.floor(l[0] * k) / k, Math.max(Math.floor(l[0] * k) + 1, Math.min(100 * k, Math.ceil(l[1] * k))) / k]; };
 
 /** What a report of this kind says today. */
-export function make(s, kind) {
-  const year = {}, X = R.kinds[kind], q3 = X.all ? C.qualities.map(q => q.id) : [s.plan.quality], miss = help(s) === 'real' ? R.real : R.miss, by = {};
+export function make(s, kind, own = false) {
+  const year = {}, X = R.kinds[kind], q3 = X.all && !own ? C.qualities.map(q => q.id) : [s.plan.quality], miss = help(s) === 'real' ? R.real : R.miss, by = {};
   const season = (s.seasons || C.season).map((x, i) => x * (1 + (chance(s, kind, 'm' + i) * 2 - 1) * X.wide * 0.25)), top = season.reduce((a, b) => a + b, 0) / 12;
   for (const q of q3) {
     // Where the truth lies in the range: -1 at the bottom, 1 at the top, and past that it is outside. Anywhere is about as likely, so the middle is no safe guess

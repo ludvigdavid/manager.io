@@ -15,6 +15,23 @@ export function even(h) {
   const once = [...Object.values(h.what || {}).flat().map(([t, k]) => [t, -k]), ...(h.pl.odd < 0 ? [['Equipment sold below its value', -h.pl.odd]] : [])].filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), extra = sum(once, x => x[1]);
   return { m: h.m, n, rev, all, vary, fixed, left, need, cover: need === null ? null : r(need * rev / n), once, extra, calm: left > 0 ? Math.max(0, Math.ceil((fixed - extra) / left)) : null };
 }
+// What each part is called, and the line in the income statement it comes from
+const VARY = { goods: ['Material and goods', 'material'], work: ['Work in the pairs sold', 'making'], ship: ['Delivery at home', 'shipping'], sent: ['Freight abroad', 'export'], duty: ['Customs', 'export'], back: ['Returns abroad', 'export'], agent: ['Sellers abroad', 'export'] };
+const FIXED = { idle: 'Idle production staff', lineRent: 'Rent for the lines', marketing: 'Ads and marketing', adsAbroad: 'Ads abroad', salesStaff: 'Sales team', service: 'Customer service', rent: 'Premises', admin: 'Managers and office', officeAbroad: 'Offices abroad', bonus: 'Bonuses', design: 'New models and R&D', losses: 'Customer losses', other: 'Other', depreciation: 'Wear on equipment', odd: 'Sold equipment and shares', interest: 'Interest' };
+/** Every part of a month's costs: {id: kronor}. Fixed and variable together are all of it. */
+export function parts(h) {
+  const p = k => -(h.pl[k] || 0), far = k => sum(h.abroad || [], a => a[k] || 0), vary = { goods: p('material') + p('goodsAbroad'), work: p('making'), ship: p('shipping'), sent: far('sent'), duty: far('duty'), back: far('back'), agent: far('agent') }, fixed = Object.fromEntries(Object.keys(FIXED).map(k => [k, p(k)]));
+  const all = r(h.pl.revenue - h.pl.pretax), v = month(h) ? sum(Object.values(vary), x => x) : 0; if (!v) for (const k in vary) { fixed.other += vary[k]; vary[k] = 0; } fixed.other += all - v - sum(Object.values(fixed), x => x); return { fixed, vary };
+}
+/** One kind of cost in a month against the month before: [id, name, line, now, was, why], the largest change first. */
+export function compare(s, kind, i = s.history.length - 1) {
+  const h = s.history[i], g = s.history[i - 1], a = parts(h)[kind], b = g && parts(g)[kind], f = E.fmt, once = (x, k) => (x?.what?.[k] || []).slice().sort((y, z) => Math.abs(z[1]) - Math.abs(y[1]))[0], m = g && E.monthName(g.m), n = Mk.all(h).sold, n0 = g ? Mk.all(g).sold : 0;
+  const why = k => { const d = g ? a[k] - b[k] : 0, now = once(h, k), was = once(g, k), raise = (h.notes || []).concat(g?.notes || []).some(x => /^Salaries rise/.test(x)); if (!d && !now) return '';
+    if (k === 'idle') return d ? `${f(h.made - (h.bought || 0))} pairs made, ${f(g.made - (g.bought || 0))} in ${m}` : ''; if (now && (d > 0 || !g)) return now[0]; if (was && d < 0) return `${m} had: ${was[0]}`; if (['salesStaff', 'admin', 'officeAbroad', 'service'].includes(k) && d > 0 && raise) return 'Salaries went up'; return ''; };
+  const pairs = (k, l) => { const each = (x, q) => q ? x / q : 0, home = x => Mk.all(x).sold - sum(x.abroad || [], y => y.sold), q = ['sent', 'duty', 'back', 'agent'].includes(k) ? Mk.all(h).sold - home(h) : k === 'ship' ? h.online || 0 : n; return q && a[k] ? `${f(r(each(a[k], q)))} kr a pair, ${f(q)} pairs${k === 'ship' ? ' online' : l ? '' : ' abroad'}` : ''; };
+  const rows = Object.keys(a).filter(k => r(a[k]) || g && r(b[k])).map(k => ({ id: k, name: kind === 'vary' ? VARY[k][0] : FIXED[k], line: kind === 'vary' ? VARY[k][1] : k, now: r(a[k]), was: g ? r(b[k]) : null, why: kind === 'vary' ? pairs(k, !['sent', 'duty', 'back', 'agent'].includes(k)) : why(k) })).sort((x, y) => Math.abs(y.now - (y.was ?? 0)) - Math.abs(x.now - (x.was ?? 0)));
+  const now = sum(rows, x => x.now), was = g ? sum(rows, x => x.was) : null, x = kind === 'vary' && g && n && n0 ? { more: r((n - n0) * was / n0), each: r(now - was - r((n - n0) * was / n0)), n, n0, per: [now / n, was / n0] } : null; return { m: h.m, before: g?.m, now, was, rows, split: x };
+}
 /** What was said before a month closed, h.said, against what it took: each thing that made the difference, [what, kronor, why], where a plus made the result better. Null when it was about right. */
 export function missed(h) {
   const q = h.said, e = even(h); if (!q || !e.n || q.need === null || e.need !== null && Math.abs(e.need - q.need) < 0.08 * q.need && (e.n >= q.need) === (e.n >= e.need)) return null;

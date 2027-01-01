@@ -191,7 +191,7 @@ export const COMPANY = {
     tear: { cost: 4000, gain: 8, name: 'Take their shoe apart', note: 'What a pair costs them to make' }, ask: { cost: 35000, gain: 12, name: 'Customer survey', note: 'How customers see each company, and why they choose it' }, report: { cost: 60000, gain: 10, old: 4, name: 'Industry report', note: 'What every company sold, about four months ago' } },
   // The demand report. wide: how far each way the range goes, all: every material, model: also what a new model would do. steps: the prices, against what the shoe is worth.
   // miss and real: how far off the middle can be, against the width, in the real world more. known: how many of 100 know the brand in the second view, and later: how much less certain that is. kept: how many reports are saved
-  demand: { steps: [0.7, 0.85, 1, 1.2, 1.4], miss: 1.15, real: 1.25, market: 0.7, known: 50, later: 1.3, kept: 8, kinds: {
+  demand: { steps: [0.7, 0.85, 1, 1.2, 1.4], miss: 1.15, real: 1.25, market: 0.7, known: 50, later: 1.3, kept: 14, again: 0.5, blur: 0.15, kinds: {
     quick: { name: 'Quick study', cost: 2500, wide: 0.4, note: 'The shoe you have planned. Wide ranges' }, survey: { name: 'Buyer survey', cost: 9000, wide: 0.22, all: true, note: 'All three materials. Narrower ranges' }, test: { name: 'Sales test', cost: 30000, wide: 0.1, all: true, model: true, note: 'Real orders in a test shop. The narrowest ranges' } } },
   // grow: months until a new model is known, below: how far under its top it starts, top: months it stays there, fade: what it loses a month after that
   // usual and spread: how high it gets, flop: the chance that people don't like it, miss: what it reaches then, rest: months before people are ready for another
