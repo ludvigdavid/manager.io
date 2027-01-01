@@ -65,7 +65,7 @@ for (const x of C.markets) {
   KEYS['agent_' + x.id] = { name: `Shops in ${x.in}`, get: s => !!at(s)?.agent, put: (s, v) => { if (at(s)) at(s).agent = v; }, show: v => (v ? 'Through an agent' : 'None'), edit: x.id, go: 'country' };
 }
 for (const x of C.managers) KEYS['heir_' + x.id] = { name: `Who follows the ${/^C/.test(x.name) ? x.name : x.name.toLowerCase()}`, get: s => P.heir(s, x.id)?.name ?? null, put: (s, v) => P.succeed(s, x.id, v && (P.candidates(s, x.id).find(y => y.name === v) || null)), show: v => v || 'Nobody yet', edit: x.id, go: 'boss', later: true };
-const WHY = { under: 'The price didn\u2019t even cover goods and delivery.', short: 'More people want the shoes than we can serve.', up: 'To find out how sensitive customers are to the price.', down: 'To find out how sensitive customers are to the price.', inelastic: 'We gain more on the price than we lose in orders.', margin: 'The last pairs cost more than they brought in.', volume: 'More pairs at a lower price add more than they cost.' };
+const WHY = { value: 'Customers find the shoes cheap for a name like ours.', under: 'The price didn\u2019t even cover goods and delivery.', short: 'More people want the shoes than we can serve.', up: 'To find out how sensitive customers are to the price.', down: 'To find out how sensitive customers are to the price.', inelastic: 'We gain more on the price than we lose in orders.', margin: 'The last pairs cost more than they brought in.', volume: 'More pairs at a lower price add more than they cost.' };
 const bills = s => I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0);
 
 /** Lets every manager act, or one of them. Returns what was done; s.orders keeps it for the next meeting. only: the ones who have heard it, when it wasn’t everybody. */
@@ -91,8 +91,8 @@ function begin(s) {
     const all = Run.on(s); s.auto = lead(s, C.managers.map(x => x.id).filter(id => id !== 'ceo' && E.has(s, id) && s.plan.managers[id]), all ? { limit: Infinity, focus: Infinity, keep: s.people.run.keep } : { limit: free.ceo, focus: Ceo.FOCUS });
     if (Run.handles(s)) beyond(s, s.auto); return s.auto;
   }
-  if (Run.calm(s)) { const x = act(copy(s), []); s.auto = { ...x, by: [CEO(s)], done: [], held: [], notes: [], ceo: { used: 0, limit: null, yes: 0, no: 0 } }; beyond(s, s.auto); return s.auto; }
   const ids = C.managers.map(x => x.id).filter(id => id !== 'ceo' && E.has(s, id) && s.plan.managers[id] && free[id] !== undefined);
+  if (Run.calm(s)) { if (ids.length) { s.auto = act(s, ids); beyond(s, s.auto); return s.auto; } const x = act(copy(s), []); s.auto = { ...x, by: [CEO(s)], done: [], held: [], notes: [], ceo: { used: 0, limit: null, yes: 0, no: 0 } }; beyond(s, s.auto); return s.auto; }
   if (!ids.length) return null;
   return s.auto = act(s, ids);
 }

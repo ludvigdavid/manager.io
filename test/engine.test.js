@@ -1377,3 +1377,12 @@ test('a demand report every month brings the managers closer to the orders, cost
   const s = b.s, x = Dm.thisMonth(s); assert(x && x.range[0] < x.range[1]); assert(Dm.kept(s).length > 3); assert.equal(Dm.pulse(s), null); assert(Dm.monthly(s, 'test') <= Dm.cost(s, 'test') * 0.51);
   assert.equal(Dm.due(s), 'test'); const full = Dm.make(s, 'test', true); assert.deepEqual(Object.keys(full.by), [s.plan.quality]); Dm.file(s, full); assert.equal(Dm.due(s), null); Dm.file(s, full); assert.equal(Dm.reports(s).filter(y => y.m === s.month).length, 1);
 });
+test('managers with free rein act also when the CEO only writes about what is critical', async () => {
+  const O = await import('../docs/orders.js'), E = await import('../docs/engine.js'), Pr = await import('../docs/pricing.js');
+  let s = newGame({ seed: 5, level: 'normal' }); s.b.cash += 2e7; s.b.capital += 2e7; for (const id of ['ceo', 'sales', 'production']) { s.managers[id] = true; s.plan.managers[id] = true; } for (let i = 0; i < 4; i++) s = step(s, { noise: true }); assert(!s.over);
+  const by = calm => { const t = structuredClone(s); delete t.auto; t.people.calm = calm; t.people.rein = { sales: 1e6, production: 1e6 }; O.rein(t); return t.auto.by.map(x => x.id); };
+  assert.deepEqual(by(true), by(false)); assert(by(true).includes('sales'));
+  // Sold mostly to shops and felt to be cheap: the price goes up a little
+  const l = s.history; while (l.length < 8) l.push({ ...structuredClone(l.at(-1)), m: l.at(-1).m + 1 }); s.month = l.at(-1).m + 1; l.forEach(h => Object.assign(h, { price: s.plan.price, quality: s.plan.quality, online: 20, wholesale: 400, sold: 420, want: 420, missed: 0, fair: 3, bulk: 0 }));
+  const x = Pr.advice(s); assert.equal(x.by, 'value'); assert(x.to > s.plan.price && x.to < s.plan.price * 1.08); l.at(-1).fair = -1; assert.notEqual(Pr.advice(s).by, 'value');
+});

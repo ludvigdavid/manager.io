@@ -59,7 +59,7 @@ export function elasticity(s) {
 const TRADE = { web: 1.8, shops: 0.7 }, KNOWN = 0.008;
 /** How much orders usually move with the price in a company that sells the way this one does. */
 export const trade = s => { const l = s.history.slice(-6), sold = sum(l, h => h.sold), shops = sum(l, h => h.wholesale); return sold ? TRADE.web + (TRADE.shops - TRADE.web) * shops / sold : TRADE.web; };
-const CUT = 0.75, COPIED = 1.2, FAIR = -2, BAND = 0.06; // how much of the measured elasticity counts for a cut, how much more when there is a copy, the price feel where customers have had enough, and a difference too small to act on
+const CUT = 0.75, COPIED = 1.2, FAIR = -2, BAND = 0.06, SHOPS = 1.1; // how much of the measured elasticity counts for a cut, how much more when there is a copy, the price feel where customers have had enough, and a difference too small to act on
 const near = s => { const l = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality); return l.length ? sum(l, v => M.shelf(v)) / l.length : null; };
 
 /** What the sales manager thinks about the price. act: none, few, wait, unclear, try, keep, raise, lower. to is the price they would set. Null until something is sold. */
@@ -83,7 +83,9 @@ export function advice(s) {
   if (calm && short && full && !tired && off < 0.1 && !(gap < -2 * BAND)) return out('raise', 'short', Math.min(most, Math.max(0.04, c.missed / 2)));
   if (c.months < 3 || !calm) return { ...out('wait', 'months'), rest };
   if (c.q < 15) return out('few', 'few');
-  if (el && el.last.months < 3) return out('wait', 'months');
+  if (el && el.last.months < 3 && rest < C.price.rest) return out('wait', 'months');
+  // Most of the pairs go to shops, which order what their customers ask for. A single price change says little about that, so the price follows what customers feel: as long as they find the shoes cheap for the name there is room, and a cut mostly gives money away
+  const trade0 = trade(s) < SHOPS; if (trade0 && h.fair > 0 && !short) return out('raise', 'value', 0.06);
   if (!el && (off > 0.25 || h.fair < 2 * FAIR && off > 0)) { // competitors follow a lower price, so trying downwards seldom pays for itself
     const cut = 0.06 + 0.02 * bold, left = (c.price - c.avc - wage) / c.price; return { ...out('keep', 'usual'), need: left > cut ? cut / (left - cut) : null, cut };
   }
@@ -91,6 +93,7 @@ export function advice(s) {
   if (!el.clear) return out('unclear', 'unclear');
   if (gap > BAND && tired) return out('keep', 'fair');
   if (gap > BAND) return out('raise', el.e < 1 ? 'inelastic' : 'margin', Math.min(most, gap * 0.6));
+  if (gap < -BAND && trade0 && !cheaper(s, x)) return out('keep', 'best');
   if (gap < -BAND) return full || short ? out('keep', 'full') : out('lower', 'volume', -Math.min(most, -gap * 0.6));
   return out('keep', 'best');
 }
@@ -112,6 +115,7 @@ export function words(s, x) {
     up: [`Try ${kr(x.to)} for three months`, `${never}, so I don\u2019t know how sensitive customers are.${x.avg ? ` Similar shoes cost ${kr(x.avg)} on average.` : ''} A small change gives us a price elasticity to go by.`],
     unclear: ['The last price change says too little', 'Orders didn\u2019t follow the price, so something else mattered more. I would leave the price until it is time for a clear change.'],
     inelastic: [`Raise the price to about ${kr(x.to)}`, `Demand is inelastic, about ${e1(x.el?.e || 0)}. We lose a smaller share of the orders than we gain on the price, and we have fewer pairs to pay for.${one}`],
+    value: [`Raise the price to about ${kr(x.to)}`, 'Customers find the shoes cheap for a name like ours, and most of our pairs go to shops, which order what their customers ask for. We should lose few orders on a higher price.'],
     margin: [`Raise the price to about ${kr(x.to)}`, `${num} The last pairs cost more than they bring, so we earn more by selling somewhat fewer at a higher price.${one}`],
     volume: [`Lower the price to about ${kr(x.to)}`, `${num} So more pairs at a lower price add to the profit, and we have room for them: we use ${pc(Math.min(1, c.use))} of what we can handle.${one}`],
     full: ['Keep the price until there is room', `${num} A lower price would pay off, but we can\u2019t handle more pairs now.`],

@@ -64,7 +64,7 @@ import * as Fp from './fpa.js';
 import * as Ah from './ahead.js';
 import * as Fa from './analyst.js';
 
-export const VERSION = '0.88.0';
+export const VERSION = '0.88.1';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
