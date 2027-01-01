@@ -41,24 +41,52 @@ const hash = (...n) => { let h = 2166136261; for (const x of n) { h = Math.imul(
 export function candidates(s, id) {
   const p = s.people, i = C.managers.findIndex(x => x.id === id), n = p.round[id] || 0, h = hash(p.seed, i + 1, n + 1), levels = [[0, 1, 2], [1, 2, 0], [2, 0, 1], [1, 0, 2], [0, 2, 1], [2, 1, 0]][h % 6];
   const at = (hash(p.seed, 77) % NAMES.length + i * 3 + n * 5) % NAMES.length; // four managers never share a name
-  return ['cautious', 'balanced', 'bold'].map((k, j) => { const l = LEVELS[levels[j]], born = { cautious: -0.7, balanced: 0, bold: 0.7 }[k] + (hash(h, j) % 21 - 10) / 100; return { name: NAMES[(at + j) % NAMES.length], t: born, born, k: l.k, w: l.w }; });
+  return ['cautious', 'balanced', 'bold'].map((k, j) => { const l = LEVELS[levels[j]], born = { cautious: -0.7, balanced: 0, bold: 0.7 }[k] + (hash(h, j) % 21 - 10) / 100; const [lo, hi] = A.from[levels[j]]; return { name: NAMES[(at + j) % NAMES.length], t: born, born, k: l.k, w: l.w, age: lo + hash(h, j, 5) % (hi - lo + 1) }; });
 }
+/* ---------- Ages: everyone retires some day ---------- */
+const A = C.age, ALL = [...C.managers.map(x => x.id), 'analyst', 'mna'];
+/** birth and till: the month of their birth, and the month they have left. */
+const aged = (p, m, age, n) => { p.birth = m - age * 12 - n % 12; p.till = p.birth + (A.out[0] + (n >>> 4) % (A.out[1] - A.out[0] + 1)) * 12 + n % 7; delete p.age; return p; };
+export const age = (s, p) => p.age ?? Math.floor((s.month - p.birth) / 12);
+/** Everyone who has no age yet gets one. Those who were employed before 0.77 stay for some years still. */
+export function ages(s, old) {
+  ALL.forEach((id, i) => { const p = get(s, id); if (!p || p.birth !== undefined) return; const n = hash(s.seed | 0, i + 1, p.start ?? 0, 3), [lo, hi] = i < C.managers.length ? A.from[LEVELS.findIndex(x => x.k === p.k)] || A.from[1] : A.helper;
+    aged(p, s.month, p.age ?? lo + n % (hi - lo + 1) + (old ? Math.floor((s.month - (p.start ?? 0)) / 12) : 0), n); if (old) { const out = s.month + A.calm + i * A.apart + n % 9; if (p.till < out) { p.birth += out - p.till; p.till = out; } } });
+}
+/** Months until somebody retires, once they have said so. Null before that. */
+export const retires = (s, id) => { const p = get(s, id), n = p?.till === undefined ? Infinity : p.till - s.month; return n <= A.tell ? Math.max(1, n) : null; };
+export const heir = (s, id) => s.people?.heirs?.[id] || null;
+/** The month a successor starts: in time to work alongside the one who leaves. */
+export const joins = (s, id) => heir(s, id)?.start ?? Math.max(s.month + 1, (get(s, id)?.till ?? 0) - A.side);
+export function succeed(s, id, who) { const l = s.people.heirs ||= {}; if (who) l[id] = { ...who }; else delete l[id]; }
+/** Successors who are here already, and are paid next to the one they follow. */
+export const beside = s => Object.entries(s.people?.heirs || {}).filter(([id, x]) => x.start !== undefined && s.managers?.[id]);
 /** One month's wage as notice, and one more for each full year, at most three. The same rule as for everyone else, but a manager leaves at once and gets the wages for it. */
 export const notice = (s, id) => { const p = get(s, id); return p && p.start !== null ? months(p.start, s.month) : 1; };
 /** True when the one who is there now leaves when the month closes, also when somebody else takes over. */
 export const leaves = (s, id) => !!s.managers[id] && (!s.plan.managers[id] || !!s.people?.picks[id]);
 /** Those who leave, and those who start next month. Works on the state it is given, before the managers are changed. */
 export function change(s) {
-  const p = s.people; if (!p) return;
+  const p = s.people, notes = []; if (!p) return notes;
   for (const { id } of C.managers) {
+    const now = p.list[id], h = p.heirs?.[id]; if (h && (!s.plan.managers[id] || p.picks[id] || !s.managers[id])) delete p.heirs[id];
+    else if (h && h.start === undefined && s.month >= now.till - A.side) h.start = s.month;
+    if (s.managers[id] && s.plan.managers[id] && !p.picks[id] && now?.till <= s.month) {
+      notes.push(`${now.name} has retired${h ? `, and ${h.name} takes over as ${title(id)}` : `. Nobody has taken over as ${title(id)}`}`);
+      if (h) { p.list[id] = aged({ ...h, h: hours(s), start: h.start ?? s.month, log: [], rest: {} }, s.month, h.age, hash(s.seed | 0, s.month, 7)); delete p.heirs[id]; p.round[id] = (p.round[id] || 0) + 1; continue; }
+      s.plan.managers[id] = false;
+    }
     const next = !!s.plan.managers[id], had = !!s.managers[id];
     if (had && (!next || p.picks[id])) { delete p.list[id]; delete p.rein[id]; if (id === 'ceo' && !next) { delete p.run; delete p.calm; } if (!next) p.round[id] = (p.round[id] || 0) + 1; }
-    if (next && (!had || p.picks[id])) { const x = p.picks[id] || { ...candidates(s, id)[1], k: 1, w: 1 }; p.list[id] = { ...x, h: hours(s), start: s.month, log: [], rest: {} }; p.round[id] = (p.round[id] || 0) + 1; }
+    if (next && (!had || p.picks[id])) { const x = p.picks[id] || { ...candidates(s, id)[1], k: 1, w: 1, age: A.from[1][0] + hash(s.seed | 0, s.month, 11) % 9 }; // whoever is hired without a choice is in the middle of their working life
+      p.list[id] = { ...x, h: hours(s), start: s.month, log: [], rest: {} }; if (x.age !== undefined) aged(p.list[id], s.month, x.age, hash(s.seed | 0, s.month, 7)); p.round[id] = (p.round[id] || 0) + 1; }
   }
-  p.picks = {};
+  p.picks = {}; return notes;
 }
 /** The analyst starts and leaves by the same rules. */
-export function report(s) { for (const k of ['analyst', 'mna']) if (!s.plan[k]) delete s[k]; else if (!s[k]) { const taken = [...Object.values(s.people?.list || {}), s.analyst, s.mna].filter(Boolean).map(x => x.name), n = hash(s.seed | 0, s.month, k === 'mna' ? 17 : 9) % NAMES.length; s[k] = { start: s.month, name: [...NAMES.slice(n), ...NAMES.slice(0, n)].find(x => !taken.includes(x)), h: hours(s), said: {} }; } }
+export function report(s) { const notes = []; for (const k of ['analyst', 'mna']) { if (s.plan[k] && s[k]?.till <= s.month) { notes.push(`${s[k].name}, your ${title(k)}, has retired. Somebody new starts now`); delete s[k]; } if (!s.plan[k]) delete s[k]; else if (!s[k]) { const taken = [...Object.values(s.people?.list || {}), s.analyst, s.mna].filter(Boolean).map(x => x.name), n = hash(s.seed | 0, s.month, k === 'mna' ? 17 : 9) % NAMES.length; s[k] = { start: s.month, name: [...NAMES.slice(n), ...NAMES.slice(0, n)].find(x => !taken.includes(x)), h: hours(s), said: {} }; } }
+  ages(s); return notes; }
+const title = id => (x => /^(CFO|CEO|FP&A|M&A)/.test(x) ? x : x.toLowerCase())({ analyst: C.analyst, mna: C.mna }[id]?.name || C.managers.find(x => x.id === id).name);
 /** What a month does to them: a loss makes them more careful, good months bring back who they are. */
 export function drift(s, h, mood) {
   const good = s.history.slice(-3);

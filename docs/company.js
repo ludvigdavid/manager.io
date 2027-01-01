@@ -103,6 +103,9 @@ export const COMPANY = {
   // Nobody is hired at the start. wage is a month's cost for the company.
   // Explains the books once a month and decides nothing. bar: what something has to be worth a month to stand out, in kronor and as a part of sales. most: insights in the first months and after that
   analyst: { name: 'FP&A manager', icon: 'bars', wage: 32000, bar: [1500, 0.015], most: [1, 2, 3, 4], note: 'Financial planning and analysis. Shows what moved the result, compares it with the budget and looks twelve months ahead. Leaves the decisions to you' },
+  // How old the managers are when they start, by experience, and when they retire (years). tell: months ahead they say so, last: a reminder when nobody has been chosen, side: months a successor works alongside them
+  // In a game from before they had ages nobody leaves for the first 'calm' months, and then they go one at a time, 'apart' months between them
+  age: { from: [[29, 41], [38, 54], [50, 62]], helper: [30, 58], out: [64, 67], tell: 12, last: 3, side: 3, calm: 30, apart: 14 },
   // Shops that close without paying. large: how many ordinary shops a large customer equals, least and most: the part of the unpaid invoices it can stand for
   // The insurance: base and few: its price, as a part of the sales on credit (few is divided by the number of shops), top: the dearest, fee: at least this a month, cover: how much of a loss it pays. small: invoices under this aren't worth it
   credit: { large: 3, least: 0.03, most: 0.25, base: 0.0025, few: 0.06, top: 0.012, fee: 2500, cover: 0.9, small: 100000 },

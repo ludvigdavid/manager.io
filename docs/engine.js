@@ -149,6 +149,7 @@ export function upgrade(s) {
   if (s?.v === SAVE_VERSION) M.fit(s); // 0.64: customers didn't choose between the companies
   if (s?.people?.rein?.ceo !== undefined && !s.people.run) Run.start(s); // until 0.74 a CEO with free rein had a limit a month, and left the rest to the owner
   if (s?.v === SAVE_VERSION) { Fix.repair(s); Fix.letters(s); } // 0.70 to 0.72.0: shares with a price under zero lost the books
+  if (s?.v === SAVE_VERSION) P.ages(s, true); // 0.77: nobody grew older
   if (s?.v === SAVE_VERSION) Cr.named(s); // 0.76: what shops never paid was hidden among the other costs
   return s?.v === SAVE_VERSION ? s : null;
 }
@@ -264,7 +265,7 @@ export const followed = s => {
 const taken = s => !s.accepted || !s.offer ? 0 : s.offer.id === 'bulk' ? s.offer.units : s.offer.id === 'surplus' ? -s.offer.units : 0;
 /** What the owner takes out to live on. */
 export const ownerCost = s => s.month < C.owner.after ? 0 : Pay.cost(s, C.owner.wage);
-export const managerCost = (s, on = s.managers) => C.managers.reduce((a, x) => a + (on?.[x.id] && !s.coach?.[x.id] ? role(s, x.id).wage : 0), 0);
+export const managerCost = (s, on = s.managers) => C.managers.reduce((a, x) => a + (on?.[x.id] && !s.coach?.[x.id] ? role(s, x.id).wage : 0), 0) + (on === s.managers ? P.beside(s).reduce((a, [id, x]) => a + wageOf(s, id, x), 0) : 0);
 /** The analyst has a wage like the managers' and works part time in a small company, but leads nobody and decides nothing. s.analyst: { start, name, h, said }. */
 export const analystCost = (s, on = s.analyst) => on ? Pay.wage(s, Math.round(C.analyst.wage * (on.h ?? P.hours(s)))) : 0;
 /** The M&A manager, by the same rules. s.mna: { start, name, h, said }. */
@@ -690,7 +691,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   for (const mk of s.markets) if (mk.fresh) delete mk.fresh; else if (mk.wait && !--mk.wait) notes.push(`${Mk.info(mk.id).name} opens now. Nobody knows the brand there yet`);
   if (plan.managers.production && !has(s, 'production')) plan.follow = true; // a new production manager takes over the number of pairs
   if (plan.managers.marketing && !has(s, 'marketing')) { plan.adsBy = true; plan.adTotal = Ads.total(plan.ads); } // and a marketing manager the division of the ad budget
-  s.place = plan.place; notes.push(...staffNotes(St.close(s, quits, s.month - 1, joined))); P.change(s); P.report(s); s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
+  s.place = plan.place; notes.push(...staffNotes(St.close(s, quits, s.month - 1, joined))); notes.push(...P.change(s), ...P.report(s)); s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
   delete plan.cut; plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0; plan.enter = plan.exit = plan.buy = null; plan.ads = ads;
   if (back !== undefined) plan.make = back;
   s.offer = null; s.accepted = false; s.news = null; delete s.notice;

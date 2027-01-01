@@ -1131,3 +1131,19 @@ test('nobody is hired for a peak shorter than the notice', () => {
   for (let m = 0; m < 12; m++) { const t = { ...s, month: s.month + m }, one = En.output(t), at = [1, 2, 3].map(i => En.expected(t, t.month + i)), n = Adv.crewWorth(t, 40); assert(n >= t.plan.workers && n <= Math.max(t.plan.workers, Math.ceil(Math.max(...at) / one))); if (n > t.plan.workers) assert(at.filter(x => x > (n - 1) * one).length >= 1); }
   const t = structuredClone(s); t.plan.workers = Math.max(0, t.workers - 1); assert(/leaves after/.test(Adv.leaving(t)));
 });
+
+test('managers grow old, say so a year ahead, and a successor learns the job beside them', () => {
+  const made = (q = 9) => { let s = newGame({ seed: q, level: 'easy' }); s.b.cash += 9e6; s.b.capital += 9e6; s.plan.managers = { ...team, ceo: true }; s.plan.analyst = true; s.plan.make = 400; s = step(s); return s; }, ahead = (s, n) => { for (let i = 0; i < n; i++) { s.plan.make = 400; s = step(s); assert(balances(s.b)); } return s; };
+  for (const { id } of Co.managers) for (const c of P.candidates(made(), id)) assert(c.age >= 29 && c.age <= 62);
+  let s = made(); for (const p of [...Object.values(s.people.list), s.analyst]) { const a = P.age(s, p); assert(a >= 29 && a < 63); assert((p.till - p.birth) / 12 >= 64 && (p.till - p.birth) / 12 < 68); }
+  s = made(); const p = P.get(s, 'cfo'); p.birth += s.month + 7 - p.till; p.till = s.month + 7; assert.equal(P.retires(s, 'cfo'), 7); assert.equal(P.retires(s, 'sales'), null); assert(Voice.voices(s).some(v => /^cfo-retire-/.test(v.id)));
+  // Nobody is chosen: the job is empty, and there is no notice to pay. With a successor there are two for a while, and then one who knows the job
+  const none = ahead(structuredClone(s), 7); assert(!En.has(none, 'cfo') && !none.plan.managers.cfo); assert(!(none.history.at(-1).what?.other || []).some(x => /Notice/.test(x[0])));
+  const c = P.candidates(s, 'cfo')[1]; P.succeed(s, 'cfo', c); assert(!Voice.voices(s).some(v => /^cfo-retire-/.test(v.id))); const one = En.managerCost(s); let t = ahead(s, 4); assert.equal(P.beside(t).length, 1); assert(En.managerCost(t) > one); t = ahead(t, 3);
+  assert.equal(P.get(t, 'cfo').name, c.name); assert(En.has(t, 'cfo') && !P.heir(t, 'cfo')); const own = P.get(t, 'cfo'); assert.equal(t.month - own.start, 3); assert(t.history.at(-1).notes.some(n => /retired/.test(n)));
+  // The CEO who runs the company finds the others' successors, and the owner finds the CEO's
+  const r = structuredClone(s); delete r.people.heirs; Run.start(r); r.people.list.ceo.till = r.month + 5; Ord.rein(r); assert(P.heir(r, 'cfo') && !P.heir(r, 'ceo')); assert(Voice.voices(r).some(v => /^ceo-retire-/.test(v.id))); assert(!Voice.voices(r).some(v => /^cfo-retire-/.test(v.id)));
+  // A company from before: nobody leaves for two years, and never two in the same month
+  const old = JSON.parse(JSON.stringify(made(4))); for (const q of [...Object.values(old.people.list), old.analyst]) { delete q.birth; delete q.till; } const up = En.upgrade(old), l = [...Object.values(up.people.list), up.analyst].map(q => q.till - up.month); assert(l.every(n => n >= 30)); assert.equal(new Set(l).size, l.length);
+  const f = ahead(made(), 1); f.analyst.till = f.month + 1; const g = step(f); assert(g.analyst && g.analyst.start === g.month && g.analyst.name !== undefined);
+});

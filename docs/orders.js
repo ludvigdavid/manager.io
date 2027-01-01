@@ -56,6 +56,7 @@ for (const x of C.markets) {
   KEYS['price_' + x.id] = { name: `Price in ${x.in}`, get: s => at(s)?.price, put: (s, v) => { if (at(s)) at(s).price = v; }, show: v => v === undefined ? '\u2013' : Mk.money(x.id, v), edit: x.id, go: 'country' };
   KEYS['exit_' + x.id] = { name: x.name, get: s => s.plan.exit === x.id, put: (s, v) => { s.plan.exit = v ? x.id : null; }, show: v => v ? 'Leaving' : 'Open', edit: x.id, go: 'country', later: true };
 }
+for (const x of C.managers) KEYS['heir_' + x.id] = { name: `Who follows the ${/^C/.test(x.name) ? x.name : x.name.toLowerCase()}`, get: s => P.heir(s, x.id)?.name ?? null, put: (s, v) => P.succeed(s, x.id, v && (P.candidates(s, x.id).find(y => y.name === v) || null)), show: v => v || 'Nobody yet', edit: x.id, go: 'boss', later: true };
 const WHY = { under: 'The price didn\u2019t even cover goods and delivery.', short: 'More people want the shoes than we can serve.', up: 'To find out how sensitive customers are to the price.', down: 'To find out how sensitive customers are to the price.', inelastic: 'We gain more on the price than we lose in orders.', margin: 'The last pairs cost more than they brought in.', volume: 'More pairs at a lower price add more than they cost.' };
 const bills = s => I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0);
 
