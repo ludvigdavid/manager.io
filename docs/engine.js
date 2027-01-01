@@ -24,6 +24,7 @@ import * as After from './after.js';
 import * as Fix from './repair.js';
 import * as Run from './running.js';
 import * as Mk from './markets.js';
+import * as Ld from './lands.js';
 import * as Life from './model.js';
 import * as De from './deals.js';
 import * as Sa from './shares.js';
@@ -150,6 +151,7 @@ export function upgrade(s) {
   if (s?.people?.rein?.ceo !== undefined && !s.people.run) Run.start(s); // until 0.74 a CEO with free rein had a limit a month, and left the rest to the owner
   if (s?.v === SAVE_VERSION) { Fix.repair(s); Fix.letters(s); } // 0.70 to 0.72.0: shares with a price under zero lost the books
   if (s?.v === SAVE_VERSION) { s.oldLoan ??= s.b.loan; s.eased ??= s.month; if (s.model) s.design ??= buys(s) ? C.collection : C.model.cost; } // 0.78: the loan, the office and a model under way keep what they cost before
+  if (s?.v === SAVE_VERSION) Ld.upgrade(s); // 0.80: nobody was in charge of a country
   if (s?.v === SAVE_VERSION) P.widen(s);
   if (s?.v === SAVE_VERSION) P.ages(s, true); // 0.77: nobody grew older
   if (s?.v === SAVE_VERSION) Cr.named(s); // 0.76: what shops never paid was hidden among the other costs
@@ -611,8 +613,9 @@ export function step(old, { noise = true, rivals = noise } = {}) {
     const more = halls(s.lines + plan.lines) - halls(s.lines); if (more) { spend('other', 'running', more * C.hall.once, 'Another factory building'); notes.push(`Another factory building is ready next month, for ${C.hall.lines} more lines`); }
   }
   if (plan.place !== s.place) { if (C.move[plan.place]) spend('other', 'running', C.move[plan.place], 'Moving to other premises'); notes.push({ home: 'You are moving everything home', store: 'The small warehouse is ready next month', depot: 'The large warehouse is ready next month', factory: 'Your own production is ready next month' }[plan.place]); }
-  if (plan.enter) { const x = Mk.info(plan.enter), n = Mk.entry(s, plan.enter); spend('officeAbroad', 'running', n); s.markets.push({ ...Mk.enter(s, plan.enter), total: -n, fresh: true }); notes.push(`Started preparing for ${x.in}. The shop opens in ${monthName(s.month + x.wait + 1)}`); }
+  if (plan.enter) { const x = Mk.info(plan.enter), n = Mk.entry(s, plan.enter); spend('officeAbroad', 'running', n); const mk = { ...Mk.enter(s, plan.enter), total: -n, fresh: true }; s.markets.push(mk); Ld.start(s, mk, plan.chief?.id === plan.enter ? plan.chief : Ld.pick(s, plan.enter), s.month + 1 + x.wait); notes.push(`Started preparing for ${x.in}. The shop opens in ${monthName(s.month + x.wait + 1)}`); }
   if (plan.exit) { const x = Mk.info(plan.exit), mk = Mk.get(s, plan.exit), n = Mk.closing(s, plan.exit); spend('officeAbroad', 'running', n); s.markets = s.markets.filter(y => y !== mk); s.left = [...(s.left || []), { id: mk.id, since: mk.since, m: s.month, total: mk.total - n }].slice(-8); notes.push(`Left ${x.in}. Closing cost ${fmt(n)} kr`); }
+  for (const x of Ld.parting(s)) { spend('officeAbroad', 'running', x.paid); Mk.get(s, x.id).total -= x.paid; notes.push(`Paid ${fmt(x.paid)} kr to ${x.n}, who ran ${Mk.info(x.id).name}, for the notice`); }
   const quits = {}, leaving = C.managers.reduce((a, x) => a + (P.leaves(s, x.id) ? role(s, x.id).wage * P.notice(s, x.id) : 0), 0);
   if (leaving) { spend('other', 'staff', leaving, 'Notice pay to managers'); notes.push(`Paid ${fmt(leaving)} kr to the managers who leave, for their notice`); }
 
@@ -706,8 +709,8 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   for (const mk of s.markets) if (mk.fresh) delete mk.fresh; else if (mk.wait && !--mk.wait) notes.push(`${Mk.info(mk.id).name} opens now. Nobody knows the brand there yet`);
   if (plan.managers.production && !has(s, 'production')) plan.follow = true; // a new production manager takes over the number of pairs
   if (plan.managers.marketing && !has(s, 'marketing')) { plan.adsBy = true; plan.adTotal = Ads.total(plan.ads); } // and a marketing manager the division of the ad budget
-  s.place = plan.place; notes.push(...staffNotes(St.close(s, quits, s.month - 1, joined))); notes.push(...P.change(s), ...P.report(s)); s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
-  delete plan.cut; delete plan.cutTemps; plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0; plan.enter = plan.exit = plan.buy = null; plan.ads = ads;
+  s.place = plan.place; notes.push(...staffNotes(St.close(s, quits, s.month - 1, joined))); notes.push(...P.change(s), ...P.report(s)); Ld.change(s); s.managers = { ...plan.managers }; s.lines += s.newLines || 0; s.newLines = 0;
+  delete plan.cut; delete plan.cutTemps; plan.lines = 0; plan.loan = 0; plan.model = false; plan.payout = 0; plan.enter = plan.exit = plan.buy = null; delete plan.chief; plan.ads = ads;
   if (back !== undefined) plan.make = back;
   s.offer = null; s.accepted = false; s.news = null; delete s.notice;
   // The bank waits a month the first time, and a company can't owe more than it owns for ever

@@ -19,6 +19,7 @@ import * as Cash from './cash.js';
 import * as Cr from './credit.js';
 import { why as ranOut } from './planning.js';
 import * as Mk from './markets.js';
+import * as Ld from './lands.js';
 import * as De from './deals.js';
 import * as Gr from './growth.js';
 import * as Run from './running.js';
@@ -55,7 +56,7 @@ const SAY = {
   },
   sales(s, add) {
     { const o = Mk.outlook(s, Cash.advice(s)?.spare ?? Adv.afford(s)); if (o) add(Mk.list(s).length ? 'abroad' : 'sales', 'outlook', 0.45, o.title, o.why, ['markets', o.id]); }
-    for (const mk of Mk.open(s)) { const p = Mk.priceView(s, mk); if (p) add('abroad', `far-${mk.id}-${p.act}`, 0.4, p.title, p.why, ['country', mk.id]); }
+    for (const mk of Mk.open(s)) if (!mk.boss) { const p = Mk.priceView(s, mk); if (p) add('abroad', `far-${mk.id}-${p.act}`, 0.4, p.title, p.why, ['country', mk.id]); }
     const h = s.history[s.history.length - 1], old = s.history[s.history.length - 4], room = E.shopRoom(s), need = E.repsFor(s), y = Y.read(s);
     if (old?.shops >= 5 && s.retailers < old.shops * 0.85) add('sales', 'lost', 1 - s.retailers / old.shops, `We have lost ${r(old.shops - s.retailers)} shops in three months`, `${r(s.retailers)} sell our shoes now. ${s.retailers > room ? 'The team is too small to look after them.' : h.missed > h.want * 0.05 ? 'They leave when we can\u2019t deliver.' : 'Fewer of them do well right now.'}`, s.retailers > room ? ['edit', 'reps'] : ['edit', 'make']);
     else if (s.retailers > room * 1.08 && s.retailers >= 3) add('sales', 'room', s.retailers / Math.max(1, room), 'The team can\u2019t look after all the shops', `We have ${r(s.retailers)} shops and time for about ${room}. Without a visit they stop ordering.${need > s.plan.reps ? ` It takes ${need} people to look after them all, and we are ${s.plan.reps}.` : ''}`, ['edit', 'reps']);
@@ -73,12 +74,12 @@ const SAY = {
     { const h = s.eco.hist, now = h.at(-1)?.fine, was = h.at(-13)?.fine; if (now !== undefined && was !== undefined && Math.abs(now - was) >= 6) add('marketing', `fashion-${E.yearOf(s.month)}`, 0.35, now > was ? 'More people want better shoes' : 'More people want cheaper shoes', `Interest in premium shoes was ${was} a year ago and is ${now} now, where 100 is usual. It moves slowly, over years.`, ['economy', '']); }
     { const x = W.voice(s); if (x) add('marketing', x.id, x.level, x.title, x.text, x.link || ['watch', x.answer || '']); }
     { const l = s.rivals.list.filter(v => !v.closed && (v.copy || v.quality === s.plan.quality)).flatMap(v => Rs.warnings(s, v).filter(y => ['model', 'down', 'sale'].includes(y.id)).map(y => ({ v, y }))), x = l.find(z => z.y.id === 'model') || l[0]; if (x) add('marketing', `plan-${x.v.id}-${x.y.id}`, 0.45, `${M.about(x.v).name} is planning something`, `${x.y.text}. ${x.y.id === 'model' ? s.model || s.plan.model ? 'Ours is on its way too, so I would keep to the plan.' : s.fresh < 0.9 ? 'Our shoe will look old next to it, so I would start on a new model now.' : 'Ours is still fresh, so I would wait and see how theirs is received.' : 'I would keep our price until we see what they do. Their shops often hear of it before it happens, and sometimes nothing comes of it.'}`, ['rival', x.v.id]); }
-    for (const mk of Mk.open(s)) { const a = Mk.adView(s, mk); if (a) add('abroad', `far-${mk.id}-${a.act}`, a.act === 'lower' ? 0.45 : 0.35, a.title, a.why, ['country', mk.id]); }
+    for (const mk of Mk.open(s)) if (!mk.boss) { const a = Mk.adView(s, mk); if (a) add('abroad', `far-${mk.id}-${a.act}`, a.act === 'lower' ? 0.45 : 0.35, a.title, a.why, ['country', mk.id]); }
     const b = Adv.adBudget(s), view = ['detail', 'adtips']; if (b && b.to !== Ads.total(s.plan.ads) && Math.abs(b.to - b.was) >= 5000) add('marketing', 'budget-' + b.act, { stop: 1, empty: 0.7 }[b.act] || 0.4, b.title, b.why, view);
     for (const x of Ads.advice(s, kr, name)) if (['cpc', 'dear', 'promo', 'known'].includes(x.id)) add('marketing', x.id, 0.3, x.t, x.sub, x.id === 'promo' ? ['edit', 'promo'] : view);
   },
   cfo(s, add) {
-    for (const mk of Mk.open(s)) { const x = Mk.losing(s, mk); if (x) add('abroad', `far-${mk.id}-loss`, 0.6, `${Mk.info(mk.id).name} costs more than it gives`, `It took ${kr(-x.left)} more than it brought in over the last six months, and it isn\u2019t getting better. Leaving costs ${kr(Mk.closing(s, mk.id))}.`, ['country', mk.id]); }
+    for (const mk of Mk.open(s)) { const o = mk.boss && Ld.over(s, mk); if (o) add('abroad', `far-${mk.id}-over`, 0.7, `${Mk.info(mk.id).name} has lost money for ${o.months} months`, `It took ${kr(o.lost)} more than it brought in, and the company policy allows ${o.months} months. Leaving costs ${kr(Mk.closing(s, mk.id))}. ${mk.boss.name} would rather stay.`, ['country', mk.id]); const x = !mk.boss && Mk.losing(s, mk); if (x) add('abroad', `far-${mk.id}-loss`, 0.6, `${Mk.info(mk.id).name} costs more than it gives`, `It took ${kr(-x.left)} more than it brought in over the last six months, and it isn\u2019t getting better. Leaving costs ${kr(Mk.closing(s, mk.id))}.`, ['country', mk.id]); }
     const ask = Prop.invite(s); if (ask) add('money', `budget-${ask.why}-${E.yearOf(s.month)}`, 0.7, ask.title, ask.text, ['proposal', '']);
     const h = s.history[s.history.length - 1], bills = I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0), due = E.due(s), top = E.overdraft(s), y = Y.read(s), limit = E.loanLimit(s);
     if (s.b.cash < -top * 0.4) add('money', 'over', -s.b.cash / top, 'We are close to the end of the overdraft', `The account is ${kr(-s.b.cash)} below zero, and the bank stops at ${kr(top)}. Then the company is bankrupt.`, ['edit', 'loan']);

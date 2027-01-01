@@ -107,7 +107,7 @@ export function propose(s, notes = []) {
   // The countries abroad go on as they are: the average of the last months, with today's ads
   const far = all.filter(x => x.abroad), av = k => far.length ? far.reduce((a, x) => a + (x.pl[k] || 0), 0) / far.length : 0;
   if (far.length) { const was = plan.sales, more = Math.max(0, r(av('abroad') * n / 10000) * 10000), mix = (part, k) => half((was * part / 100 - av(k) * n) / (was + more) * 100); plan.sales += more; plan.material = mix(plan.material, 'goodsAbroad'); plan.delivery = mix(plan.delivery, 'export'); if (more) lines.find(x => x.k === 'sales').text += ` The other countries sell for ${kr(r(av('abroad') / 1000) * 1000)} a month, and I count on the same.`; }
-  if (Mk.list(s).length) { const l = Mk.list(s); plan.ads += round(l.reduce((a, x) => a + x.ads, 0)); plan.office += round(l.reduce((a, x) => a + Mk.office(s, x.id), 0)); }
+  if (Mk.list(s).length) { const l = Mk.list(s); plan.ads += round(l.reduce((a, x) => a + x.ads, 0)); plan.office += round(l.reduce((a, x) => a + Mk.running(s, x.id), 0)); }
 
   // Nothing closed since the budget began means that it is replaced. Otherwise the closed months keep the budget they had
   const b = { year, from, ytd: old && old.from === from ? old.ytd : s.ytd, loss: old && old.from === from ? old.loss : s.loss, plan, auto: false, by: 'cfo' }, past = old && (old.from === from ? old.past : old); if (past) b.past = past;

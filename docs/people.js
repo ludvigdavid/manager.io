@@ -7,13 +7,13 @@ import { drive } from './pay.js';
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 export const NAMES = ['Kim Berg', 'Robin Ek', 'Alex Lund', 'Charlie Holm', 'Sam Nyberg', 'Lo Sand', 'Mika Dahl', 'Eli Strand', 'Noa Lind', 'Billie Falk', 'Tove Ask', 'Jamie Hed', 'Love Bergman', 'Max Vik', 'Andrea Hall', 'Micha Roos', 'Sasha Blom', 'Nico Frank', 'Vanja Ström', 'Ricky Åberg', 'Juno Hult', 'Marion Ros', 'Kit Sund', 'Toni Wall'];
 export const STYLES = {
-  cautious: { name: 'Cautious', cfo: 'Wants a large buffer and little debt.', production: 'Suggests a smaller safety stock, and is slow to ask for more room.', sales: 'Changes the price in small steps.', marketing: 'Spends less, and stops early when an ad doesn\u2019t pay.', ceo: 'Wants money in the account first, and grows when it is there.' },
-  balanced: { name: 'Balanced', cfo: 'Wants a few months of costs in the bank, and the mix of debt that is cheapest.', production: 'Follows the orders and the season.', sales: 'Changes the price when there is reason to.', marketing: 'Spends as long as the last krona pays.', ceo: 'Weighs growth against the account, by the targets you set.' },
-  bold: { name: 'Bold', cfo: 'Is fine with a small buffer and more debt.', production: 'Suggests a larger safety stock, and wants to grow early.', sales: 'Changes the price a lot at a time.', marketing: 'Spends more, and gives the ads longer before stopping.', ceo: 'Puts growth first, and lives with little money in the account.' },
+  cautious: { name: 'Cautious', cfo: 'Wants a large buffer and little debt.', production: 'Suggests a smaller safety stock, and is slow to ask for more room.', sales: 'Changes the price in small steps.', marketing: 'Spends less, and stops early when an ad doesn\u2019t pay.', ceo: 'Wants money in the account first, and grows when it is there.', land: 'Changes prices and ads in small steps.' },
+  balanced: { name: 'Balanced', cfo: 'Wants a few months of costs in the bank, and the mix of debt that is cheapest.', production: 'Follows the orders and the season.', sales: 'Changes the price when there is reason to.', marketing: 'Spends as long as the last krona pays.', ceo: 'Weighs growth against the account, by the targets you set.', land: 'Follows the customers there, and changes things when there is reason to.' },
+  bold: { name: 'Bold', cfo: 'Is fine with a small buffer and more debt.', production: 'Suggests a larger safety stock, and wants to grow early.', sales: 'Changes the price a lot at a time.', marketing: 'Spends more, and gives the ads longer before stopping.', ceo: 'Puts growth first, and lives with little money in the account.', land: 'Takes large steps with prices and ads.' },
 };
 export const LEVELS = [{ k: 0.85, w: 0.9, name: 'New in the role', note: 'Gets less out of the job, for a lower wage' }, { k: 1, w: 1, name: 'Experienced', note: 'Does the job as described' }, { k: 1.15, w: 1.1, name: 'Very experienced', note: 'Gets more out of the job, for a higher wage' }];
 export const kind = t => t < -0.33 ? 'cautious' : t > 0.33 ? 'bold' : 'balanced';
-export const get = (s, id) => (id === 'analyst' || id === 'mna' ? s?.[id] : s?.people?.list?.[id]) || null;
+export const get = (s, id) => (id?.startsWith?.('land_') ? s?.markets?.find(x => x.id === id.slice(5))?.boss : id === 'analyst' || id === 'mna' ? s?.[id] : s?.people?.list?.[id]) || null;
 /** The part of full time a manager works: in a small company there is less to look after. */
 export const hours = s => { const l = s?.history?.slice(-12) || [], year = l.length ? l.reduce((a, h) => a + h.pl.revenue, 0) / l.length * 12 : 0; return C.hours.find(x => year < x.under)?.h ?? 1; };
 export const share = (s, id) => { const p = get(s, id); return p ? p.h ?? ('start' in p ? 1 : hours(s)) : hours(s); };
@@ -55,7 +55,7 @@ export const pick = (s, id) => { const l = candidates(s, id); return l.filter(y 
 /* ---------- Ages: everyone retires some day ---------- */
 const A = C.age, ALL = [...C.managers.map(x => x.id), 'analyst', 'mna'];
 /** birth and till: the month of their birth, and the month they have left. */
-const aged = (p, m, age, n) => { p.birth = m - age * 12 - n % 12; p.till = p.birth + (A.out[0] + (n >>> 4) % (A.out[1] - A.out[0] + 1)) * 12 + n % 7; delete p.age; return p; };
+export const aged = (p, m, age, n) => { p.birth = m - age * 12 - n % 12; p.till = p.birth + (A.out[0] + (n >>> 4) % (A.out[1] - A.out[0] + 1)) * 12 + n % 7; delete p.age; return p; };
 export const age = (s, p) => p.age ?? Math.floor((s.month - p.birth) / 12);
 /** Everyone who has no age yet gets one. Those who were employed before 0.77 stay for some years still. */
 export function ages(s, old) {

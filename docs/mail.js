@@ -10,6 +10,8 @@ import * as Coach from './coach.js';
 import * as An from './analyst.js';
 import * as Mn from './mna.js';
 import * as Run from './running.js';
+import * as Ld from './lands.js';
+import * as Mk from './markets.js';
 
 const KEEP = 40, KEPT = 80, SAID = 3, kr = n => E.fmt(n) + '\u00a0kr';
 const FROM = {
@@ -46,8 +48,11 @@ function written(s, extra) {
   for (const g of h ? s.gone || [] : []) if (g.m === s.month && ['pay', 'ceo'].includes(g.why) && !E.has(s, g.id) && !s.plan.managers[g.id]) { const who = ['ceo', 'cfo', 'sales', 'production', 'marketing'].find(id => E.has(s, id)), a = E.role(s, g.id).name, job = /^C/.test(a) ? a : a.toLowerCase(), t = P.farewell(g);
     add(`gone-${g.id}`, who ? boss(s, who) : { n: g.n, as: a, i: E.role(s, g.id).icon }, g.why === 'ceo' ? `We let ${g.n} go` : t, [`${g.n} was your ${job}${g.from > 0 ? ` from ${E.dated(g.from)} to ${E.dated(g.m - 1)}` : ` until ${E.dated(g.m - 1)}`}.${g.why === 'ceo' ? ' We lose money, and the wage gave too little back.' : ''}`, g.why === 'ceo' ? 'The job can stay empty until we can afford it.' : 'Nobody has taken over, so the job is empty until you choose somebody.'], [[`Choose a new ${job}`, 'boss', g.id]], { v: `${who || g.id}-hire-${g.id}-${g.m}`, lv: 0.9, crit: 1, ...(g.why === 'ceo' ? {} : { ask: 1 }) }); }
   // Whoever retires writes a last email, in their own voice. When nobody takes over, it is also where to choose somebody
-  for (const g of h ? s.gone || [] : []) if (g.m === s.month && g.why === 'retired') { const x = Bye.letter(s, g), y = C.managers.find(m => m.id === g.id) ? E.role(s, g.id) : C[g.id], open_ = !g.next && !E.has(s, g.id) && !s.plan.managers[g.id], a = /^(C|FP|M&)/.test(y.name) ? y.name : y.name.toLowerCase();
-    add(`bye-${g.id}`, { n: g.n, as: y.name, i: y.icon }, x.s, open_ ? [...x.b.slice(0, -1), 'Nobody has my job yet, so please choose somebody.', x.b.at(-1)] : x.b, open_ ? [[`Choose a new ${a}`, 'boss', g.id]] : [], { k: 'bye', nums: x.list, ...(open_ ? { v: `bye-hire-${g.id}-${g.m}`, lv: 0.9, crit: 1, ask: 1 } : { log: 1 }) }); }
+  for (const g of h ? s.gone || [] : []) if (g.m === s.month && g.why === 'retired') { const far = Ld.of(g.id), x = Bye.letter(s, g), y = far ? { name: Ld.title(far), icon: 'globe' } : C.managers.find(m => m.id === g.id) ? E.role(s, g.id) : C[g.id], open_ = far ? Ld.empty(s).some(m => m.id === far) : !g.next && !E.has(s, g.id) && !s.plan.managers[g.id], a = far ? 'country manager' : /^(C|FP|M&)/.test(y.name) ? y.name : y.name.toLowerCase();
+    add(`bye-${g.id}`, { n: g.n, as: y.name, i: y.icon }, x.s, open_ ? [...x.b.slice(0, -1), 'Nobody has my job yet, so please choose somebody.', x.b.at(-1)] : x.b, open_ ? [[`Choose a new ${a}`, far ? 'land' : 'boss', far || g.id]] : [], { k: 'bye', nums: x.list, ...(open_ ? { v: `bye-hire-${g.id}-${g.m}`, lv: 0.9, crit: 1, ask: 1 } : { log: 1 }) }); }
+  // A country without anybody in charge. Said once, and again when it has begun to cost orders
+  { const l = h ? Ld.empty(s).filter(mk => !s.gone?.some(g => g.m === s.month && g.why === 'retired' && g.id === Ld.key(mk.id))) : [], was = s.heard.land?.m; if (l.length && !Run.on(s) && (was === undefined || s.month - was >= 6 || l.some(mk => mk.by === s.month))) { s.heard.land = { level: 1, m: s.month }; const who = ['ceo', 'sales', 'cfo', 'marketing', 'production'].find(id => E.has(s, id)), n = l.map(mk => Mk.info(mk.id).name), all = n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0], late = l.some(mk => (mk.by ?? s.month) <= s.month);
+    add('land', who ? boss(s, who) : FROM.advisor, `${all} ${n.length > 1 ? 'need' : 'needs'} a country manager`, [`Nobody is in charge there. Whoever it is sets the price and the ads and looks for shops, and follows the rules you set for all countries.`, late ? 'Orders are already being lost, and there will be fewer every month.' : `It goes on as before until ${name(l.reduce((a, mk) => Math.min(a, mk.by), 1e9))}. After that we begin to lose orders.`], [['Other countries', 'markets', '']], { k: 'land', lv: 0.9, crit: 1, ask: 1, lands: l.map(mk => mk.id) }); } }
   { const x = h && An.letter(s); if (x) add('an', { n: s.analyst.name, as: C.analyst.name, i: C.analyst.icon }, x.title, x.text, [], { k: 'an', list: x.list, ...(x.quiet ? { log: 1 } : {}) }); }
   { const x = h && Mn.letter(s); if (x) add('mna', { n: s.mna.name, as: C.mna.name, i: C.mna.icon }, x.title, x.text, x.links); }
   for (const x of extra) add(x.id, x.from || (x.f ? FROM[x.f] || boss(s, x.f) : FROM.trade), x.s, x.b, x.l, { ...(x.ask ? { ask: 1 } : {}), ...(x.log ? { log: 1 } : {}) });
@@ -69,7 +74,7 @@ function summed(s, l) {
   if (an && !big) logged.push(away(an));
   if (!n && !know.length && !big) return [...own, ...(y ? [{ id: `${s.month}-year`, m: s.month, f: boss(s, 'ceo'), s: y.title, b: y.text, l: [['See the reports', 'toreports', 'growth'], ['Hold the meeting', 'meeting', '12']] }] : []), ...logged];
   for (const x of rest) x.c = 1; if (big) an.c = 1;
-  const sum = { id: `${s.month}-sum`, m: s.month, f: boss(s, 'ceo'), k: 'sum', s: n > 1 ? `${n} things need your answer` : ([...ask, ...know][0] || an).s, b: [n ? 'This one needs your answer.' : know.length > 1 ? `And ${know.length - 1 > 1 ? `${know.length - 1} more things` : 'one more thing'} to know.` : ([...ask, ...know][0] || an).b[0]], l: [['Hold the meeting', 'meeting', '1']], ask: n, know: know.length, ...(big ? { an: an.id } : {}) };
+  const sum = { id: `${s.month}-sum`, m: s.month, f: boss(s, 'ceo'), k: 'sum', s: n > 1 ? `${n} things need your answer` : ([...ask, ...know][0] || an).s, b: [n ? 'This one needs your answer.' : know.length > 1 ? `And ${know.length - 1 > 1 ? `${know.length - 1} more things` : 'one more thing'} to know.` : ([...ask, ...know][0] || an).b[0]], l: [['Hold the meeting', 'meeting', '1']], ask: n, know: know.length, ...(big ? { an: an.id } : {}), ...(s.month % 3 === 0 && Ld.quarter(s) ? { lands: Ld.quarter(s) } : {}) };
   sum.parts = [...ask, ...know, ...rest.filter(x => !ask.includes(x) && !know.includes(x))].map(x => x.id); return [...own, sum, ...rest, ...(big ? [an] : []), ...logged];
 }
 /** Straight to the archive, where it can be looked up: news that changes nothing for the owner, and what has already been seen to. */

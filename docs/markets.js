@@ -9,6 +9,7 @@ import * as K from './customers.js';
 import * as Ads from './ads.js';
 import * as S from './strategy.js';
 import * as Pay from './pay.js';
+import * as Ld from './lands.js';
 
 const r = Math.round, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sum = (l, f) => l.reduce((a, x) => a + f(x), 0);
 export const info = id => C.markets.find(x => x.id === id);
@@ -17,7 +18,9 @@ export const list = s => s.markets || [];
 export const get = (s, id) => list(s).find(x => x.id === id);
 export const open = s => list(s).filter(x => !x.wait);
 const cost = (s, v) => Pay.cost(s, v);
-export const entry = (s, id) => cost(s, info(id).entry), office = (s, id) => cost(s, info(id).office), closing = (s, id) => 3 * office(s, id);
+export const entry = (s, id) => cost(s, info(id).entry), office = (s, id) => cost(s, info(id).office), closing = (s, id) => 3 * office(s, id) + Ld.notice(s, id);
+/** What a country costs a month whatever it sells: the office and whoever runs it. */
+export const running = (s, id) => office(s, id) + Ld.wage(s, id);
 
 function rnd(o) { // own random numbers, so a country never changes the luck at home
   o.seed = (o.seed + 0x6D2B79F5) | 0;
@@ -57,7 +60,7 @@ function split(s, mk) { const n = mk.ads, k = info(mk.id).size; if (!n) return {
 
 /** What customers want this month in every open country. */
 export function orders(s, noise) {
-  return open(s).map(mk => { const v = view(s, mk), d = E.demand(v), shake = () => noise ? 0.9 + rnd(mk) * 0.2 : 1; return { mk, v, d, want: { online: r(d.online * shake()), wholesale: mk.agent ? r(d.wholesale * shake()) : 0 }, push: d.market, pull: M.playerPull(v), pulls: E.pulls(v) }; });
+  return open(s).map(mk => { const v = view(s, mk), d = E.demand(v), led = Ld.lead(s, mk), shake = () => led * (noise ? 0.9 + rnd(mk) * 0.2 : 1); return { mk, v, d, want: { online: r(d.online * shake()), wholesale: mk.agent ? r(d.wholesale * shake()) : 0 }, push: d.market, pull: M.playerPull(v), pulls: E.pulls(v) }; });
 }
 /** Sells what the country got of the stock. goods is what those pairs cost. L are the ledger's helpers. Returns the month's figures. */
 export function sell(s, o, units, goods, L) {
@@ -65,10 +68,10 @@ export function sell(s, o, units, goods, L) {
   const web = online * kr, shop = whole * r(kr * C.wholesaleShare), rev = web + shop, wait = S.choice(s, 'terms').months;
   L.result('abroad', rev); L.cash('fromCustomers', web); if (shop) { if (wait) { s.b.receivables += shop; s.due.push({ in: wait, amount: shop }); } else L.cash('fromCustomers', shop); }
   L.result('goodsAbroad', -goods);
-  const sent = r(sold * cost(s, x.freight)), duty = r(rev * x.duty), back = r(online * x.returns * cost(s, x.back)), agent = r(shop * x.agent), out = sent + duty + back + agent, ads = r(mk.ads), rent = office(s, mk.id);
+  const sent = r(sold * cost(s, x.freight)), duty = r(rev * x.duty), back = r(online * x.returns * cost(s, x.back)), agent = r(shop * x.agent), out = sent + duty + back + agent, ads = r(mk.ads), boss = Ld.wage(s, mk.id), rent = office(s, mk.id) + boss;
   L.spend('export', 'running', out); L.spend('adsAbroad', 'marketing', ads); L.spend('officeAbroad', 'running', rent);
   const wantAgain = Math.min(want.online, r(d.online ? want.online * d.again / d.online : 0)), again = Math.min(wantAgain, online), left = rev - goods - out - ads - rent; mk.total += left;
-  return { id: mk.id, sold, online, shops: whole, want: wanted, missed: wanted - sold, rev, goods, sent, duty, back, agent, adCost: ads, office: rent, left, price: mk.price, shelf: kr, rate: s.world[mk.id].rate, aware: r(d.aware), again, ads: Ads.share(d.paid, d.fresh, online - again), adsWant: want.online - wantAgain, wantAgain, fair: E.fairness(o.v, d), sales: { factor: o.push.factor, parts: o.push.parts, none: o.push.none, you: o.push.you } };
+  return { id: mk.id, sold, online, shops: whole, want: wanted, missed: wanted - sold, rev, goods, sent, duty, back, agent, adCost: ads, office: rent, boss, left, price: mk.price, shelf: kr, rate: s.world[mk.id].rate, aware: r(d.aware), again, ads: Ads.share(d.paid, d.fresh, online - again), adsWant: want.online - wantAgain, wantAgain, fair: E.fairness(o.v, d), sales: { factor: o.push.factor, parts: o.push.parts, none: o.push.none, you: o.push.you } };
 }
 /** How the country reacts, and what the competitors there do. The same rules as at home. */
 export function react(s, o, h, noise) {
@@ -114,7 +117,7 @@ export function expected(s, m) {
   return n;
 }
 /** What is paid every month for the countries, whatever is sold. */
-export const fixed = s => sum(list(s), mk => mk.wait ? 0 : office(s, mk.id) + mk.ads);
+export const fixed = s => sum(list(s), mk => mk.wait ? 0 : running(s, mk.id) + mk.ads);
 
 /* ---------- What the managers say, from closed months only ---------- */
 const kr = n => E.fmt(n) + '\u00a0kr', k5 = v => Math.max(0, r(v / 5000) * 5000);
@@ -152,6 +155,6 @@ export function outlook(s, spare) {
   if (list(s).length >= C.markets.length || list(s).some(x => x.wait || past(s, x.id).length < 9)) return null;
   const h = s.history.slice(-6).filter(x => x.market), mean = f => sum(h, f) / h.length; if (h.length < 6) return null;
   const part = mean(x => (x.pl.online + x.pl.wholesale) / Math.max(1, x.market.all) * 100), a = all(h[h.length - 1]); if (part < 30 || a.missed > a.want * 0.1) return null;
-  const fit = C.markets.filter(x => !get(s, x.id) && !(s.left || []).some(y => y.id === x.id)).map(x => ({ x, need: entry(s, x.id) + 8 * (office(s, x.id) + firstAds(x.id)) })).filter(y => y.need <= spare), best = fit.sort((p, q) => q.x.size * q.x.taste[s.plan.quality] / (1 + q.x.duty * 3 + q.x.returns) - p.x.size * p.x.taste[s.plan.quality] / (1 + p.x.duty * 3 + p.x.returns))[0];
-  return best ? { id: best.x.id, need: best.need, part, title: `We could try ${best.x.in}`, why: `We already have ${r(part)}% of the sales at home, so it gets harder to grow here. ${best.x.note} It costs ${kr(entry(s, best.x.id))} to start and ${kr(office(s, best.x.id))} a month before anything is sold. I would set aside ${kr(best.need)} for the first months, and nobody can say how it goes.` } : null;
+  const fit = C.markets.filter(x => !get(s, x.id) && !(s.left || []).some(y => y.id === x.id)).map(x => ({ x, need: entry(s, x.id) + 8 * (office(s, x.id) + Ld.wage(s, x.id, Ld.pick(s, x.id)) + firstAds(x.id)) })).filter(y => y.need <= spare), best = fit.sort((p, q) => q.x.size * q.x.taste[s.plan.quality] / (1 + q.x.duty * 3 + q.x.returns) - p.x.size * p.x.taste[s.plan.quality] / (1 + p.x.duty * 3 + p.x.returns))[0];
+  return best ? { id: best.x.id, need: best.need, part, title: `We could try ${best.x.in}`, why: `We already have ${r(part)}% of the sales at home, so it gets harder to grow here. ${best.x.note} It costs ${kr(entry(s, best.x.id))} to start and ${kr(office(s, best.x.id) + Ld.wage(s, best.x.id, Ld.pick(s, best.x.id)))} a month, with a country manager, before anything is sold. I would set aside ${kr(best.need)} for the first months, and nobody can say how it goes.` } : null;
 }

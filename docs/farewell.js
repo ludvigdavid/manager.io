@@ -4,6 +4,7 @@ import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as P from './people.js';
 import * as Ord from './orders.js';
+import * as Ld from './lands.js';
 
 const sum = (l, f) => l.reduce((a, x) => a + f(x), 0), kr = n => E.fmt(n) + '\u00a0kr';
 const near = n => { const a = Math.abs(n), k = a >= 1e8 ? 1e7 : a >= 1e7 ? 1e6 : a >= 1e6 ? 1e5 : 1e4; return Math.round(n / k) * k; };
@@ -14,7 +15,7 @@ const span = n => { const y = Math.floor(n / 12); return y < 1 ? `${n} ${n === 1
 
 /** What the books and the record say. Anything that isn't known is null. */
 export function facts(s, g) {
-  const from = g.from ?? null, n = from === null ? null : g.m - from, h = s.history.filter(x => x.m < g.m && (from === null || x.m >= from)), year = l => l.length === 12 ? { sales: sum(l, x => x.pl.revenue), net: sum(l, x => x.pl.net) } : null;
+  const from = g.from ?? null, n = from === null ? null : g.m - from, far = Ld.of(g.id), all = s.history.filter(x => x.m < g.m && (from === null || x.m >= from)), h = far ? all.flatMap(x => { const y = x.abroad?.find(z => z.id === far); return y ? [{ m: x.m, pl: { revenue: y.rev, net: y.left } }] : []; }) : all, year = l => l.length === 12 ? { sales: sum(l, x => x.pl.revenue), net: sum(l, x => x.pl.net) } : null;
   const was = n >= 24 ? year(h.slice(0, 12)) : null, now = n >= 24 ? year(h.slice(-12)) : null, rows = (g.log || []).map(x => ({ x, o: Ord.outcome(s, g.id, x) })), known = rows.filter(y => y.o && y.o.better !== null), good = known.filter(y => y.o.better), best = good.sort((a, b) => b.o.size - a.o.size)[0] || null, worst = known.filter(y => !y.o.better).sort((a, b) => b.o.size - a.o.size)[0] || null;
   const loss = h.length ? h.reduce((a, x) => (x.pl.net < a.pl.net ? x : a)) : null, top = h.length ? h.reduce((a, x) => (x.pl.net > a.pl.net ? x : a)) : null;
   return { n, was: was && now ? was : null, now: was && now ? now : null, made: Math.max(g.made || 0, rows.length), known: known.length, good: good.length, best, worst, loss: loss?.pl.net < 0 ? loss : null, top: top?.pl.net > 0 ? top : null };
@@ -72,9 +73,15 @@ const V = {
     balanced: 'Most of what I did was to talk us out of things. The best purchases are often the ones you never make.', mad: 'You shouted at me once. In my line of work we call that an opening bid.', grew: f => `We sold for ${f.was} a year when I came and ${f.now} now. At that price I would have bought us myself.`, fell: f => `We sold for ${f.was} a year when I came and ${f.now} now. A patient buyer would call that an opportunity.`,
     close: ['Never buy a company because you are bored.', 'If somebody offers you ten times earnings, say twelve and be quiet.', 'Read the small print. There is always something in the small print.', 'I leave without goodwill on the balance sheet, but with plenty of it.'],
   },
+  land: {
+    open: ['I am writing this from the office here, with the window open. You should have come to see it more often.', 'The sign on our door still has your name on it, and I have polished it one last time.', 'For years I have explained home to this country, and this country to home. Today I stop translating.', 'I have handed over the keys, the alarm code and the good caf\u00e9 around the corner.'],
+    cautious: 'I took small steps. People here don\u2019t like a stranger who shouts, and after a while we weren\u2019t strangers.', balanced: 'I listened to the customers here first and to the head office second. Most of the time you both wanted the same thing.', bold: 'I didn\u2019t always wait for the head office to wake up. You gave me a free hand, and I used both.',
+    mad: 'You raised your voice on the phone once. The line was bad, so I chose to hear something nicer.', grew: f => `We sold for ${f.was} a year here when I started, and ${f.now} now. People say the name without asking how to spell it.`, fell: f => `We sold for ${f.was} a year here when I started, and ${f.now} now. This market is harder than it looks on a map.`,
+    close: ['Come and visit. The coffee is better here.', 'Don\u2019t let anyone at home set the price here without walking down the street first.', 'The plant in the window is called Birgit. Water her on Mondays.', 'I am staying in the country. You sent me to it, and it turned out to be mine.'],
+  },
 };
 /** The voice for a job. Without own production the production manager buys. */
-export const voice = (s, g) => V[g.id === 'production' && E.buys(s) ? 'buying' : g.id] || V.ceo;
+export const voice = (s, g) => V[Ld.of(g.id) ? 'land' : g.id === 'production' && E.buys(s) ? 'buying' : g.id] || V.ceo;
 /** The email: a subject and its paragraphs. */
 export function letter(s, g) {
   const v = voice(s, g), f = facts(s, g), turn = Math.max(0, (g.no || 1) - 1), from = (s.seed >>> 0) % 4, pick = (l, k) => l[(from * k + turn) % l.length], money = f.was && { was: about(f.was.sales), now: about(f.now.sales) }, style = v[P.kind(g.t ?? 0)] || v.balanced;
@@ -82,5 +89,5 @@ export function letter(s, g) {
   const proud = k ? [`What I am proudest of is ${E.dated(f.best.x.m)}, when I changed the ${lower(k.name)} from ${lower(k.show(f.best.x.from))} to ${lower(k.show(f.best.x.to))}.`, `I still think about ${E.dated(f.best.x.m)} and the ${lower(k.name)}, from ${lower(k.show(f.best.x.from))} to ${lower(k.show(f.best.x.to))}. That one went well.`][turn % 2] : f.top && f.n ? `The best month we had was ${E.dated(f.top.m)}, when we made ${about(f.top.pl.net)}.` : '';
   const sorry = bad ? [`I would like to have ${E.dated(f.worst.x.m)} back, when I changed the ${lower(bad.name)}.`, `What I did with the ${lower(bad.name)} in ${E.dated(f.worst.x.m)} was not my finest hour.`][(turn + 1) % 2] : f.loss && f.n ? `${E.dated(f.loss.m)} was the worst, with a loss of ${about(-f.loss.pl.net)}. We got through it.` : '';
   const change = money && money.was !== money.now ? (f.now.sales > f.was.sales ? v.grew : v.fell)(money) : '', p = [pick(v.open, 1), [time + change, style].filter(Boolean).join(' ').trim(), [proud, sorry].filter(Boolean).join(' '), g.mad ? v.mad : '', g.next ? `${g.next} takes over now. Be kind to them in the beginning.` : '', pick(v.close, 3)];
-  return { s: ['Goodbye, and thank you', 'My last day', 'Before I hand in the key', 'Thank you for the years'][(from + turn + Object.keys(V).indexOf(g.id)) % 4], b: p.filter(Boolean), list: numbers(s, g, f) };
+  return { s: ['Goodbye, and thank you', 'My last day', 'Before I hand in the key', 'Thank you for the years'][(from + turn + Math.max(0, Object.keys(V).indexOf(g.id))) % 4], b: p.filter(Boolean), list: numbers(s, g, f) };
 }

@@ -11,7 +11,7 @@ export const TEXT = {
   goodsAbroad: ['Goods sold abroad', 'What the pairs that were sold abroad cost to make or buy.'],
   export: ['Freight, customs and returns abroad', 'Freight and customs for every pair, the pairs that are sent back, and what an agent keeps.'],
   adsAbroad: ['Marketing abroad', 'The ads in the other countries.'],
-  officeAbroad: ['Offices abroad', 'Office, customer service and bookkeeping in each country, and what it costs to open or close one.'],
+  officeAbroad: ['Offices abroad', 'The country manager, office, customer service and bookkeeping in each country, and what it costs to open or close one.'],
   revenue: ['Revenue', 'Everything you invoiced this month. It is not the same as money received.'],
   material: ['Material and goods', 'What the pairs that were sold cost to buy: the material, or the supplier\u2019s price for finished pairs. Pairs still in stock are not a cost yet, and it makes no difference when the invoice is paid.'],
   gross: ['Gross profit', 'Level 1. Sales minus the cost of goods. It depends on your price, what a pair costs and how much goes to shops at the lower price.'],

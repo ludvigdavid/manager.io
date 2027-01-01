@@ -491,6 +491,7 @@ test('the safety stock is what the owner set, the pairs follow the plans, and ru
   assert(out[0] > out[10] && out[10] > out[20], JSON.stringify(out)); assert(limits && more);
 });
 import * as Mk from '../docs/markets.js';
+import * as Ld from '../docs/lands.js';
 test('other countries: the books balance, the figures add up, stock is shared, and one can leave', () => {
   let shared = 0, left = 0, seen = new Set();
   for (let k = 0; k < 4; k++) { const id = Co.markets[k].id; let s = newGame({ seed: k * 41 + 9, level: 'easy', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 9e7; s.b.capital += 9e7; s.lines = 5; s.workers = s.plan.workers = 14; s.plan.ads = { social: 40000 }; s.plan.make = 1500;
@@ -1151,6 +1152,22 @@ test('the limits for free rein grow with the company and are never lowered, and 
   P.allow(s, 'sales', 100000); assert.equal(P.limit(s, 'sales'), 100000); for (const h of s.history) h.pl.revenue *= 5; assert(Math.abs(P.limit(s, 'sales') / 500000 - 1) < 0.05); for (const h of s.history) h.pl.revenue /= 50; assert.equal(P.limit(s, 'sales'), 100000);
   s.people.rest = {}; s.auto = { m: s.month, by: [], done: [], notes: [], held: [['sales', 'model', true, 4e6], ['marketing', 'watch', 9000, 9e5]].map(([who, key, to, cost]) => ({ who, key, to, cost, need: cost, name: key, for: '', why: '', ask: 1 })) }; Mail.collect(s);
   const x = s.mail.find(y => y.k === 'limits'); assert(x && x.parts.length === 2 && Mail.about(s, x).length === 2); assert.equal(Mail.list(s).filter(y => /-ask-/.test(y.v || '')).length, 0); assert(Ord.wider(s.auto.held[0]) >= 4e6);
+});
+
+test('a country has somebody who runs it within the company policy, and loses orders without one', () => {
+  let s = newGame({ seed: 21, level: 'easy', setup: { place: 'depot', position: 'value', sales: 'both' } }); s.b.cash += 3e7; s.b.capital += 3e7; s.plan.make = 900; s.plan.managers = { sales: true, marketing: true }; for (let i = 0; i < 4; i++) { s.plan.make = 900; s = step(s); }
+  s.plan.enter = 'no'; s.plan.chief = { ...Ld.candidates(s, 'no')[2], id: 'no' }; const who = s.plan.chief.name; s = step(s); let mk = Mk.get(s, 'no'); assert.equal(mk.boss.name, who); assert.equal(mk.boss.start, s.month + mk.wait);
+  for (let i = 0; i < 16; i++) { s.plan.make = 900; s = step(s); Ord.rein(s); mk = Mk.get(s, 'no'); if (mk.boss.start <= s.month) { assert(mk.price >= Ld.floor(s, 'no')); assert(mk.ads <= Ld.most(s, mk)); } assert.equal((s.auto?.done || []).filter(x => /_no$/.test(x.key)).length, 0); }
+  assert(mk.boss.log.length > 2); const h = s.history.at(-1), far = h.abroad[0]; assert(far.boss > 0 && far.office > far.boss); assert(Number.isInteger(h.pl.officeAbroad)); assert(Ord.outcome(s, 'land_no', mk.boss.log.at(-1)) !== undefined);
+  // The owner's own choice is left alone, and the policy can be tightened
+  s.strategy.policy = { ...Ld.policy(s), low: 100 }; Ld.act({ ...s, month: s.month }); mk.boss.acted = 0; mk.price = 100; Ld.act(s); assert(mk.price >= Ld.floor(s, 'no')); mk.boss.acted = 0; mk.boss.rest = { price: s.month + 3 }; mk.price = 700; Ld.act(s); assert.equal(mk.price, 700);
+  // Letting them go costs the notice, and after a while the orders fall
+  const cost = Ld.notice(s, 'no'); mk.out = true; s = step(s); mk = Mk.get(s, 'no'); assert(!mk.boss && s.history.at(-1).notes.some(t => t.includes('who ran Norway'))); assert(cost > 0); assert.equal(Ld.lead(s, mk), 1); assert(Ld.lead({ ...s, month: s.month + 20 }, mk) <= 0.8); assert.equal(Ld.empty(s).length, 1);
+  Mail.collect(s); assert(s.mail.some(x => x.k === 'land' && x.ask && x.m === s.month)); Ld.hire(s, 'no', { ...Ld.pick(s, 'no'), c: 1 }); s = step(s); mk = Mk.get(s, 'no'); assert(mk.boss.c); assert.equal(Ld.notice(s, 'no'), 0);
+  // One who retires writes a goodbye email, and somebody has to be chosen
+  mk.boss.till = s.month + 1; mk.boss.start = s.month - 30; s = step(s); mk = Mk.get(s, 'no'); assert(!mk.boss); Mail.collect(s); const x = s.mail.find(y => y.k === 'bye'); assert(x && x.ask && x.l[0][1] === 'land' && x.f.as === 'Country manager, Norway'); assert.equal(s.mail.filter(y => y.k === 'land' && y.m === s.month).length, 0);
+  // An older game gets time to find somebody
+  const old = structuredClone(s); delete old.markets[0].by; const up = En.upgrade(old); assert.equal(up.markets[0].by, up.month + 6);
 });
 
 test('nobody is hired for a peak shorter than the notice', () => {

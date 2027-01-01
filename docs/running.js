@@ -8,6 +8,7 @@ import * as Cash from './cash.js';
 import * as Ch from './change.js';
 import * as Hire from './hiring.js';
 import * as Mk from './markets.js';
+import * as Ld from './lands.js';
 import * as Prop from './proposal.js';
 import * as Sh from './stores.js';
 import * as B from './budget.js';
@@ -31,7 +32,7 @@ export function decide(s, set, log) {
   if (!all) return;
   if (E.has(s, 'sales') && !s.stores?.by) Sh.hand(s);
   // A job that became empty by itself is filled again
-  for (const g of s.gone || []) if (g.m === s.month && ['retired', 'pay'].includes(g.why) && g.id !== 'ceo' && !E.has(s, g.id) && !s.plan.managers[g.id]) { s.people.picks[g.id] = P.pick(s, g.id); set('ceo', 'hire_' + g.id, true, `${P.farewell(g)}, and ${s.people.picks[g.id].name} starts next month.`); if (!s.plan.managers[g.id]) delete s.people.picks[g.id]; }
+  for (const g of s.gone || []) if (g.m === s.month && ['retired', 'pay'].includes(g.why) && !Ld.of(g.id) && g.id !== 'ceo' && !E.has(s, g.id) && !s.plan.managers[g.id]) { s.people.picks[g.id] = P.pick(s, g.id); set('ceo', 'hire_' + g.id, true, `${P.farewell(g)}, and ${s.people.picks[g.id].name} starts next month.`); if (!s.plan.managers[g.id]) delete s.people.picks[g.id]; }
   const ask = Hire.asks(s); if (ask?.can && !ask.soft) set('ceo', 'hire_' + ask.id, true, `By the CFO\u2019s sums it adds about ${kr(r(ask.sum / 1000) * 1000)} a month, against ${kr(ask.wage)} in wages.`.replace('By the CFO\u2019s sums it', 'It'));
   // While the company loses money, a manager who adds less than half their wage has to go. One at a time
   const six = s.history.slice(-6); if (six.length > 5 && sum(six, h => h.pl.pretax - (h.pl.odd || 0)) < 0) { const x = ['marketing', 'sales', 'cfo'].filter(id => E.has(s, id) && s.plan.managers[id] && (s.people.list[id]?.start ?? 0) < s.month - 8).map(id => ({ id, wage: E.role(s, id).wage, adds: Hire.gives(s, id)?.sum ?? 0 })).filter(y => y.adds < y.wage * 0.5 && s.b.cash > y.wage * P.notice(s, y.id)).sort((a, b) => b.wage - b.adds - a.wage + a.adds)[0]; if (x) set('ceo', 'hire_' + x.id, false, `We lose money, and the wage of ${kr(x.wage)} gives too little back.`); }
@@ -39,6 +40,8 @@ export function decide(s, set, log) {
   for (const { id } of C.managers) if (id !== 'ceo' && E.has(s, id) && s.plan.managers[id] && P.retires(s, id) && !P.heir(s, id)) { const x = P.pick(s, id); set('ceo', 'heir_' + id, x.name, `${P.get(s, id).name} retires after ${E.dated(P.get(s, id).till - 1)}, and they work side by side for the last months.`); }
   const shoe = s.month % 3 === 1 && !s.model && Ch.advice(s); if (shoe && Adv.afford(s) > shoe.cost) for (const x of Ch.steps(s, shoe)) set('ceo', x.key, x.to, x.key === 'quality' ? `I count on about ${kr(r(shoe.gain / 1000) * 1000)} more a month once people believe in it.` : 'It belongs to the new shoe.');
   const c = Ch.follow(s); if (c?.undo) { const back = Ch.plan(s, c.from); if (back) for (const x of Ch.steps(s, back)) set('ceo', x.key, x.to, x.key === 'quality' ? 'The new shoe didn\u2019t work, so we go back.' : 'It belongs to the change back.'); }
+  for (const mk of Ld.empty(s)) if (!mk.out) { const x = Ld.pick(s, mk.id); Ld.hire(s, mk.id, x); log(`${x.name} starts next month as country manager in ${Mk.info(mk.id).in}.`); }
+  if (s.people.run.abroad && !s.plan.exit) for (const mk of Mk.open(s)) { const o = Ld.over(s, mk); if (o && !s.plan.exit) set('ceo', 'exit_' + mk.id, true, `It has lost ${kr(r(o.lost / 1000) * 1000)} in ${o.months} months, which is as long as the policy allows.`); }
   const spare = Cash.advice(s); if (!spare) return; const rule = s.people.run;
   if (rule.abroad && !s.plan.enter) { const x = Mk.outlook(s, spare.spare); if (x) set('ceo', 'enter', x.id, `We have ${r(x.part)}% of the sales at home, so it is harder to grow here.`); }
   if (rule.payout && s.month % 3 === 0 && spare.much && spare.out > 0) set('ceo', 'payout', spare.out, 'More than the bills and our plans need.');
