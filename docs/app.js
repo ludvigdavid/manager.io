@@ -60,7 +60,7 @@ import * as Ch from './change.js';
 import * as Fp from './fpa.js';
 import * as Fa from './analyst.js';
 
-export const VERSION = '0.82.0';
+export const VERSION = '0.83.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -96,7 +96,7 @@ const dl = (now, was, o) => dlt(Dl.change(now, was, o)), dlt = c => { return c ?
 function changeTable(h) {
   const { month, year } = Dl.before(s.history, h); if (!month) return '';
   const cell = (f, y) => `<td>${dl(f.of(h), f.of(y), f) || '\u2013'}</td>`, val = f => f.of(h) === null ? '\u2013' : f.unit === 'points' ? pctf(f.of(h)) : fmt(f.of(h));
-  return `<section class="pan inv chg ${year ? 'two' : ''}"><table><thead><tr><th scope="col"></th><th scope="col">${mlabel(h.m)}</th><th scope="col">From ${mlabel(month.m)}</th>${year ? `<th scope="col">From last year</th>` : ''}</tr></thead><tbody>${Dl.FIGURES.map(f => `<tr><th scope="row">${f.name}</th><td>${val(f)}</td>${cell(f, month)}${year ? cell(f, year) : ''}</tr>`).join('')}</tbody></table></section>`;
+  return `<section class="pan inv chg ${year ? 'two' : ''}"><table><thead><tr><th scope="col"></th><th scope="col">${mlabel(h.m)}</th><th scope="col">From ${mlabel(month.m)}</th>${year ? `<th scope="col">From last year</th>` : ''}</tr></thead><tbody>${Dl.FIGURES.map(f => `<tr data-a="figat" data-id="${FIGAT[f.id]}"><th scope="row"><button>${f.name}</button></th><td>${val(f)}</td>${cell(f, month)}${year ? cell(f, year) : ''}</tr>`).join('')}</tbody></table></section>`;
 }
 const HERO = {
   cash: { name: 'Cash', now: () => s.b.cash, of: h => h.b.cash, type: 'line' },
@@ -658,12 +658,13 @@ function reportData() {
 /* A link to Reports from somewhere else can be followed back: to the same page, at the same place. */
 const leave = () => { if (tab !== 'money') ui.from = { tab, y: scrollY }; }, FROM = { home: 'Home', plan: 'Plan', strategy: 'Strategy' };
 const reportTop = () => `${ui.from ? `<button class="bkto" data-a="backto">${ic('back')}${FROM[ui.from.tab]}</button>` : ''}<h1>Reports</h1><div class="segs">${seg('report', [['bs', 'Balance'], ['pl', 'Income'], ['cf', 'Cash flow'], ['budget', 'Budget']], ui.report, 'Report')}</div>`;
+/* The rows of a statement. hit: the line that was asked for. */
+const reportTable = (d, pl, two, hit) => { const val = (id, v) => (v ? num(id, v) : '\u2013'); return (list, titles, tag = '') => list.map((g, i) => {
+    const rows = g.filter(k => d.empty || R.PLSums.has(k) || R.always.has(k) || R.valueOf(d.h, k) || (d.old && R.valueOf(d.old, k)));
+    return `<div class="rg">${titles?.[i] ? `<h3>${titles[i]}</h3>` : ''}${rows.map(k => { const v = R.valueOf(d.h, k), sum = R.PLSums.has(k); return `<button class="rl${sum ? ' sum' : ''}${R.grand.has(k) ? ' grand' : ''}${k === hit ? ' hit' : ''}" data-a="line" data-id="${k}"><span>${R.nameOf(k)}</span><b class="${v < 0 && sum ? 'neg' : ''}">${val('r-' + tag + k, v)}</b>${two ? `<i>${pl ? (d.h.pl.revenue ? num('pc-' + k, share(v, d.h.pl.revenue), 'pct') : '\u2013') : val('o-' + tag + k, R.valueOf(d.old, k))}</i>` : ''}</button>`; }).join('')}</div>`; }).join(''); };
 function reportView() {
   const [name, groups, names] = REPORT[ui.report], d = reportData(), n = s.history.length, pl = ui.report === 'pl', two = pl || !!d.old;
-  const val = (id, v) => (v ? num(id, v) : '\u2013');
-  const table = (list, titles, tag = '') => list.map((g, i) => {
-    const rows = g.filter(k => d.empty || R.PLSums.has(k) || R.always.has(k) || R.valueOf(d.h, k) || (d.old && R.valueOf(d.old, k)));
-    return `<div class="rg">${titles?.[i] ? `<h3>${titles[i]}</h3>` : ''}${rows.map(k => { const v = R.valueOf(d.h, k), sum = R.PLSums.has(k); return `<button class="rl${sum ? ' sum' : ''}${R.grand.has(k) ? ' grand' : ''}" data-a="line" data-id="${k}"><span>${R.nameOf(k)}</span><b class="${v < 0 && sum ? 'neg' : ''}">${val('r-' + tag + k, v)}</b>${two ? `<i>${pl ? (d.h.pl.revenue ? num('pc-' + k, share(v, d.h.pl.revenue), 'pct') : '\u2013') : val('o-' + tag + k, R.valueOf(d.old, k))}</i>` : ''}</button>`; }).join('')}</div>`; }).join('');
+  const table = reportTable(d, pl, two);
   return `${reportTop()}${Sa.hasGroup(s) ? seg('books', [['own', 'Your company'], ['group', 'The group']], inGroup() ? 'group' : 'own', 'Whose books') : ''}${pl ? trendBox() : ''}
     ${n && ui.report !== 'bs' ? seg('span', [['month', 'Month'], ['year', 'Year to date']], ui.span, 'Period') : ''}
     <section class="rep${two ? ' cmp2' : ''}"><div class="rh"><p>${esc(s.name)}${inGroup() ? ', the group' : ''}</p><h2>${name}</h2><div class="rw"><span>${d.when}</span>${n > 1 ? `<button class="round" data-a="at" data-id="-1" aria-label="Previous month" ${d.at ? '' : 'disabled'}>${ic('back')}</button><button class="round" data-a="at" data-id="1" aria-label="Next month" ${d.at < n - 1 ? '' : 'disabled'}>${ic('go')}</button>` : ''}</div></div>
@@ -674,14 +675,14 @@ function reportView() {
 /* The company month by month, on top of the income statement: what came in, what was left, and how it has grown. */
 const SPANS = n => [['12', '12 months'], ...(n > 12 ? [['36', '3 years']] : []), ...(n > 36 ? [['all', 'All']] : [])];
 const trendBox = () => { const n = s.history.length; if (!n) return ''; const long = SPANS(n).some(x => x[0] === ui.long) ? ui.long : '12';
-  return `<section class="pan trend">${seg('show', [['revenue', 'Revenue'], ['profit', 'Profit'], ['margin', 'Margin'], ['roe', 'ROE']], ui.show, 'Figure')}<div class="vo"><div><p class="mut sm" id="tr-m"></p><b id="tr-n"></b></div><div><p class="mut sm" id="tr-t"></p><b id="tr-g"></b></div></div>${n > 1 ? '<div class="chart" id="tr-c"></div>' : ''}${n > 12 ? seg('long', SPANS(n), long, 'Time') : ''}<div class="pdc" id="tr-x"></div>${n > 2 ? `<p class="mut sm" id="tr-l" style="margin-top:10px"></p>` : ''}</section>`; };
+  const open_ = !set.chart || ui.peek; return `<section class="pan trend${open_ ? '' : ' shutd'}"><button class="tfold" data-a="foldtrend" aria-expanded="${open_}"><span class="t">Month by month</span><span class="tv" id="tr-f"></span>${ic('go', 'go')}</button>${seg('show', [['revenue', 'Revenue'], ['profit', 'Profit'], ['margin', 'Margin'], ['roe', 'ROE']], ui.show, 'Figure')}<div class="vo"><div><p class="mut sm" id="tr-m"></p><b id="tr-n"></b></div><div><p class="mut sm" id="tr-t"></p><b id="tr-g"></b></div></div>${n > 1 ? '<div class="chart" id="tr-c"></div>' : ''}${n > 12 ? seg('long', SPANS(n), long, 'Time') : ''}<div class="pdc" id="tr-x"></div>${n > 2 ? `<p class="mut sm" id="tr-l" style="margin-top:10px"></p>` : ''}</section>`; };
 function drawTrend() {
   const L = ledger(), n = L.length, k = ui.show, X = Gr.SHOW[k], kr_ = X.unit === 'kr'; if (!$('tr-n')) return; const count = ui.long === 'all' ? n : Math.min(n, +ui.long), from = n - count, wide = count > 24 ? 12 : 3, v = L.map(X.of), lineNote = `Line: ${wide}-month average.${n > 23 ? ' Growth is on the year before.' : ''}${n < 13 ? ' Growth against last year comes after twelve months.' : ''}`;
   const text = j => { const i = from + j, g = Gr.at(L, i, k), m = L[i].m, big = z => `${short2(z)}<small> kr</small>`, known = Rs.market(s) && !inGroup(), side = k === 'revenue' ? Gr.beside(L, i, known) : null, signed1 = z => `${z < 0 ? '\u2212' : '+'}${pctf(Math.abs(z))}`;
-    $('tr-m').textContent = E.dated(m); $('tr-n').innerHTML = kr_ ? big(g.now) : pctf(g.now); $('tr-n').className = g.now < 0 ? 'neg' : ''; $('tr-t').textContent = g.was ? `From ${g.year ? `${mlabel(g.was.m)} ${E.calendar(g.was.m)}` : E.monthName(g.was.m)}` : ''; $('tr-g').innerHTML = g.d ? dlt(kr_ && !g.d.pct && g.was ? { ...g.d, text: `${g.now < X.of(g.was) ? '\u2212' : '+'}${short(Math.abs(g.now - X.of(g.was)))}` } : g.d) : '';
+    if (i === n - 1) $('tr-f').innerHTML = `${X.name} <b class="${g.now < 0 ? 'neg' : ''}">${kr_ ? `${short2(g.now)} kr` : pctf(g.now)}</b>`; $('tr-m').textContent = E.dated(m); $('tr-n').innerHTML = kr_ ? big(g.now) : pctf(g.now); $('tr-n').className = g.now < 0 ? 'neg' : ''; $('tr-t').textContent = g.was ? `From ${g.year ? `${mlabel(g.was.m)} ${E.calendar(g.was.m)}` : E.monthName(g.was.m)}` : ''; $('tr-g').innerHTML = g.d ? dlt(kr_ && !g.d.pct && g.was ? { ...g.d, text: `${g.now < X.of(g.was) ? '\u2212' : '+'}${short(Math.abs(g.now - X.of(g.was)))}` } : g.d) : '';
     { const y = k !== 'revenue' && !inGroup() && (s.analyst || E.has(s, 'cfo')) && Fa.stands(s, i); slot('tr-l', y ? `${E.monthName(m)}: ${inText(y.name)}, ${way(y.v)} kr against ${E.monthName(L[i - 1].m)}.` : lineNote); }
     $('tr-x').innerHTML = [[g.n < 12 ? `${g.n} ${g.n > 1 ? 'months' : 'month'}` : '12 months', kr_ ? big(g.total) : pctf(g.total)], ...(g.long ? [[`${kr_ ? 'Growth' : 'Change'}${g.long.n < 12 ? ', 3 mo' : ''}`, dlt(g.long.d)]] : []), ...(side === null ? [] : [[known ? 'The market' : 'Price rises', signed1(side)]])].map(([t, z]) => `<span>${t}<b>${z}</b></span>`).join(''); };
-  if (n < 2) return text(0);
+  if (n < 2) return text(0); if (!$('tr-c').offsetParent) return text(count - 1); // folded: only the line with the last month
   const avg = i => { const l = v.slice(Math.max(0, i - wide + 1), i + 1); return l.reduce((a, b) => a + b, 0) / l.length; };
   monthly($('tr-c'), { data: L.slice(from).map((h, j) => ({ x: count <= 12 ? mlabel(h.m) : h.m % 12 ? '' : E.calendar(h.m), y: v[from + j], avg: avg(from + j) })), axis: kr_ ? short : z => `${+z.toFixed(1)}%`.replace('-', '\u2212'), onPick: text, label: `${X.name} each month: ${L.slice(-12).map(h => `${E.monthName(h.m)} ${kr_ ? fmt(X.of(h)) : pctf(X.of(h))}`).join(', ')}. Use the arrow keys to look at one month.` });
 }
@@ -1946,18 +1947,33 @@ const trend = (name, of, note, type = 'bar', more) => {
   const at = i => { const x = h[i ?? h.length - 1]; slot('ts-n', fmt(of(x))); slot('ts-t', `${E.monthName(x.m)} ${E.calendar(x.m)}${lastYear(x, of)}`); };
   if (h.length > 1) chart($('ts-c'), { type, data: h.map(x => ({ x: mlabel(x.m), y: of(x) })), label: name, onPick: at }); else if (h.length) at();
 };
-/* One line of the income statement: twelve months, what it was made of, and somebody to ask: the CFO, or FP&A when there is none. They read the same books. */
+const lineOf = k => { const H = ledger(); return x => R.valueOf(R.withYear(x, H), k); };
+/* One line of a statement: twelve months, what it was made of, and somebody to ask: the CFO, or FP&A when there is none. They read the same books. */
 function lineSheet(k) {
-  const H = ledger(), at = ui.at ?? H.length - 1, h = H.slice(Math.max(0, at - 11), at + 1), of = x => R.valueOf(x, k), ask = E.has(s, 'cfo') ? [['cfo', 'Ask your CFO', 'What it is, and what we can do']] : s.analyst ? [['fpa', 'Ask FP&A', 'What it is, against the budget']] : []; let i = h.length - 1;
+  const H = ledger(), at = ui.at ?? H.length - 1, h = H.slice(Math.max(0, at - 11), at + 1), of = lineOf(k), bs = ui.report === 'bs', ask = inGroup() ? [] : E.has(s, 'cfo') ? [['cfo', 'Ask your CFO', 'What it is, and what we can do']] : s.analyst ? [['fpa', 'Ask FP&A', 'What it is, against the budget']] : []; let i = h.length - 1;
   open(`${title(R.nameOf(k))}<section class="pan"><p class="val" id="ts-n" style="text-align:left"></p><p class="mut sm" id="ts-t"></p><div class="chart" id="ts-c"></div></section><div id="ln-p" class="lnx"></div>
-    ${ask.length ? `<section class="pan list icons">${ask.map(([id, t, sub]) => row({ a: 'lineask', id, icon: 'chat', t, sub })).join('')}</section><div id="ln-a" class="lnx" role="status"></div>` : ''}${say(R.textOf(k) + (ask.length ? '' : ' A CFO or an FP&A manager can explain what moved it.'))}`);
-  const at_ = j => { i = j ?? h.length - 1; const x = h[i], m = ['gross', 'contribution', 'ebitda', 'ebit', 'pretax', 'net'].includes(k) && x.pl.revenue ? `. ${pctf(share(x.pl[k], x.pl.revenue))} of sales` : '', p = x.what?.[k] || []; sheet.line = { k, i: at - h.length + 1 + i }; slot('ts-n', fmt(of(x))); slot('ts-t', `${E.monthName(x.m)} ${E.calendar(x.m)}${m || lastYear(x, of)}`); slot('ln-a', '');
+    ${ask.length ? `<section class="pan list icons">${ask.map(([id, t, sub]) => row({ a: 'lineask', id, icon: 'chat', t, sub })).join('')}</section><div id="ln-a" class="lnx" role="status"></div>` : ''}${say(R.textOf(k) + (ask.length || inGroup() ? '' : ' A CFO or an FP&A manager can explain what moved it.'))}`);
+  const at_ = j => { i = j ?? h.length - 1; const x = h[i], m = ['gross', 'contribution', 'ebitda', 'ebit', 'pretax', 'net'].includes(k) && x.pl.revenue ? `. ${pctf(share(x.pl[k], x.pl.revenue))} of sales` : '', p = ui.report === 'pl' && x.what?.[k] || []; sheet.line = { k, i: at - h.length + 1 + i }; slot('ts-n', fmt(of(x))); slot('ts-t', `${E.monthName(x.m)} ${E.calendar(x.m)}${m || lastYear(x, of)}`); slot('ln-a', '');
     slot('ln-p', p.length ? `<h3>${E.dated(x.m)}</h3><section class="pan list">${p.map(([t, v]) => `<div class="row"><span class="t">${esc(t)}</span><span class="a">${way(v)}${NB}kr</span></div>`).join('')}</section>` : ''); };
-  if (h.length > 1) chart($('ts-c'), { type: 'bar', data: h.map(x => ({ x: mlabel(x.m), y: of(x) })), label: R.nameOf(k), onPick: at_ }); at_();
+  if (h.length > 1) chart($('ts-c'), { type: bs || k === 'open' || k === 'close' ? 'line' : 'bar', data: h.map(x => ({ x: mlabel(x.m), y: of(x) })), label: R.nameOf(k), onPick: at_ }); at_();
 }
 function lineAnswer(who) {
-  const { k, i } = sheet.line, x = Fa.explain(s, i, k, R.nameOf(k), R.valueOf, who), h = s.history[i];
-  slot('ln-a', `<h3>${who === 'cfo' ? 'Your CFO' : 'FP&A'} on ${E.dated(h.m)}</h3><section class="pan list"><div class="row"><span class="t">${esc(x.text)}</span></div>${x.rows.filter(y => !(h.what?.[k] || []).some(z => z[0] === y[0])).map(([t, v]) => `<div class="row"><span class="t">${esc(t)}</span><span class="a">${esc(String(v))}</span></div>`).join('')}</section>${x.link ? `${linkRows([LINK[x.link[2]]()])}` : ''}`);
+  const { k, i } = sheet.line, pl = ui.report === 'pl', x = pl ? Fa.explain(s, i, k, R.nameOf(k), R.valueOf, who) : Fa.explainHeld(s, i, k, R.nameOf, (y, z) => lineOf(z)(y)), h = s.history[i], go = pl ? x.link?.[2] : x.link && exists(x.link) && x.link;
+  slot('ln-a', `<h3>${who === 'cfo' ? 'Your CFO' : 'FP&A'} on ${E.dated(h.m)}</h3><section class="pan list"><div class="row"><span class="t">${esc(x.text)}</span></div>${x.rows.filter(y => !pl || !(h.what?.[k] || []).some(z => z[0] === y[0])).map(([t, v]) => `<div class="row"><span class="t">${esc(t)}</span><span class="a">${esc(String(v))}</span></div>`).join('')}</section>${go ? linkRows([LINK[go]()]) : ''}`);
+}
+/* From one page over the screen to another, and back: the cross becomes an arrow, and closing in any way leads back too. */
+function backTo(f) { if (!sheet) return; sheet.after = f; const x = dlg.querySelector('.top .round'); if (x) { x.dataset.a = 'stepback'; x.innerHTML = ic('back'); x.ariaLabel = 'Back'; x.parentNode.prepend(x); x.parentNode.classList.add('step'); } }
+/* A statement for the month that has just closed, over the page with the result. Its lines work as in Reports. */
+function statementSheet(k, hit, y) {
+  ui.report = k; ui.span = 'month'; ui.at = null; ui.books = 'own'; const [name, groups, names] = REPORT[k], d = reportData(), pl = k === 'pl', two = pl || !!d.old;
+  open(`${title(name)}<section class="rep${two ? ' cmp2' : ''}"><div class="rh"><div class="rw"><span>${d.when}</span></div></div><div class="rc"><span>Amounts in kr</span><b>${d.head}</b>${two ? `<i>${pl ? '% of sales' : d.oldHead}</i>` : ''}</div>${reportTable(d, pl, two, hit)(groups, names, 's-')}<p class="rf">Tap a line for an explanation.</p></section>`);
+  sheet.stmt = [k, hit]; backTo(() => result(true)); if (y !== undefined) dlg.scrollTop = y; else dlg.querySelector('.rl.hit')?.scrollIntoView({ block: 'center' });
+}
+/* What a figure on the page with the result leads to: a statement and a line in it, or the page that explains it. */
+const FIGAT = { revenue: 'pl:revenue', costs: 'pl:pretax', ebitda: 'pl:ebitda', net: 'pl:net', margin: 'pl:pretax', cash: 'bs:cash', want: 'demand', sold: 'stock' };
+function figureAt(id) {
+  ui.back_ = { y: dlg.scrollTop, more: !!dlg.querySelector('details.fd[open]') }; const [k, line] = id.split(':'); if (line) return statementSheet(k, line);
+  ({ demand: volumeSheet, stock: stockSheet, buyers: customerSheet, estimate: estimateSheet })[k](); backTo(() => result(true));
 }
 /* Who bought online, who came back and who left. Only closed months. */
 function customerSheet() {
@@ -2065,19 +2081,20 @@ function toast(title, sub, a) {
 /* Managers who left when the month closed, and who took over. */
 const goneNow = () => (s.gone || []).filter(g => g.m === s.month && g.why !== 'owner').map(g => `${P.farewell(g)}${g.next ? `, ${g.next} takes over` : s.plan.managers[g.id] ? '' : ', the job is empty'}`);
 function closed() { const h = last(), was = Dl.before(s.history, h).year, g = goneNow(); toast(g.length ? `${E.monthName(h.m)}, ${kr(h.pl.net)} profit` : E.monthName(h.m), g.length ? g[0] : `${kr(h.pl.net)} profit${was ? `, sales ${dl(h.pl.revenue, was.pl.revenue)}` : ''}`, 'lastresult'); }
-function result() {
+function result(again) { // again: back from a statement, so nothing counts up and the page is where it was
   const h = last(), dc = h.b.cash - h.open.cash;
   const why = R.bridge(h).slice(1).filter(x => Math.sign(x[1]) === Math.sign(dc - h.pl.net)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
-  const line = (t, v, sub) => `<div class="row"><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="a">${v}</span></div>`;
+  const line = (t, v, sub, to) => `<button class="row" data-a="figat" data-id="${to}"><span class="t">${t}${sub ? `<small>${sub}</small>` : ''}</span><span class="a">${v}</span>${ic('go', 'go')}</button>`;
   const table = changeTable(h);
   open(`${title(E.monthName(h.m) + ' result', false)}
-   <section class="pan"><p class="mut sm">Net profit</p><p class="val ${h.pl.net < 0 ? 'neg' : ''}" style="text-align:left" id="count"></p></section>
+   <button class="pan tapn" data-a="figat" data-id="pl:net"><span class="mut sm">Net profit</span><span class="val ${h.pl.net < 0 ? 'neg' : ''}" id="count"></span>${ic('go', 'go')}</button>
    ${goneNow().map(t => `<section class="pan"><p>${t}.</p></section>`).join('')}${table}
-   ${table && s.history.length > 12 ? '<details class="fd pan list"><summary class="row"><span class="t">More about the month</span>' + ic('go', 'go') + '</summary><div>' : ''}<section class="pan list">${table ? Mk.all(h).missed > 0 ? line('Orders you couldn\u2019t deliver', fmt(Mk.all(h).missed), whose(h) + (Pn.why(h)?.text || (h.can ? `You ${h.place && h.place !== 'factory' ? 'ordered' : 'made'} ${fmt(h.made)} pairs, and there was room for ${fmt(h.can)}` : ''))) : '' : line('Pairs sold', fmt(h.sold), h.missed > 0 ? `${fmt(h.missed)} more were wanted` : 'Everyone got their shoes')}${B.expected(s, h.m) === null ? '' : `<button class="row" data-a="estimate"><span class="t">Your estimate<small>${fmt(h.want)} were ordered</small></span><span class="a">${fmt(B.expected(s, h.m))}</span>${ic('go', 'go')}</button>`}${h.late && h.made ? line('Pairs from abroad', fmt(h.made), `To sell from ${E.monthName(h.m + 1)}`) : ''}${h.again ? line('Returning customers', fmt(h.again), `Of ${fmt(h.online)} pairs sold online`) : ''}${table ? '' : line('Revenue', kr(h.pl.revenue))}${line('Change in cash', signed(dc) + NB + 'kr', why && Math.abs(dc - h.pl.net) > 5000 ? R.because(why) : '')}${table ? '' : line('Cash now', kr(h.b.cash))}${h.b.payables && h.place && h.place !== 'factory' ? line('Invoice from the supplier', kr(h.b.payables), `For ${fmt(h.made)} pairs, paid in ${E.monthName(h.m + 1)}`) : ''}</section>
+   ${table && s.history.length > 12 ? '<details class="fd pan list"><summary class="row"><span class="t">More about the month</span>' + ic('go', 'go') + '</summary><div>' : ''}<section class="pan list">${table ? Mk.all(h).missed > 0 ? line('Orders you couldn\u2019t deliver', fmt(Mk.all(h).missed), whose(h) + (Pn.why(h)?.text || (h.can ? `You ${h.place && h.place !== 'factory' ? 'ordered' : 'made'} ${fmt(h.made)} pairs, and there was room for ${fmt(h.can)}` : '')), 'stock') : '' : line('Pairs sold', fmt(h.sold), h.missed > 0 ? `${fmt(h.missed)} more were wanted` : 'Everyone got their shoes', 'stock')}${B.expected(s, h.m) === null ? '' : `<button class="row" data-a="figat" data-id="estimate"><span class="t">Your estimate<small>${fmt(h.want)} were ordered</small></span><span class="a">${fmt(B.expected(s, h.m))}</span>${ic('go', 'go')}</button>`}${h.late && h.made ? line('Pairs from abroad', fmt(h.made), `To sell from ${E.monthName(h.m + 1)}`, 'stock') : ''}${h.again ? line('Returning customers', fmt(h.again), `Of ${fmt(h.online)} pairs sold online`, 'buyers') : ''}${table ? '' : line('Revenue', kr(h.pl.revenue), '', 'pl:revenue')}${line('Change in cash', signed(dc) + NB + 'kr', why && Math.abs(dc - h.pl.net) > 5000 ? R.because(why) : '', 'cf:change')}${table ? '' : line('Cash now', kr(h.b.cash), '', 'bs:cash')}${h.b.payables && h.place && h.place !== 'factory' ? line('Invoice from the supplier', kr(h.b.payables), `For ${fmt(h.made)} pairs, paid in ${E.monthName(h.m + 1)}`, 'bs:payables') : ''}</section>
    ${verdict(h)}
    ${h.notes.length ? say(h.notes.join('. ') + '.') : ''}${table && s.history.length > 12 ? '</div></details>' : ''}
    <button class="pri" data-a="next">${s.over ? 'Continue' : 'Start ' + E.monthName(s.month)}</button>${staffed().length && !s.over ? '<button class="sec" data-a="meeting" data-id="1">Call the monthly meeting</button>' : ''}`, () => { toTop(); if (s.over) ending(); else goodbye(() => { if (s.month % 12 === 0) yearReview(); }); });
-  setNum($('count'), 'result', h.pl.net, 'bigSigned', { from: 0 });
+  setNum($('count'), 'result', h.pl.net, 'bigSigned', again ? undefined : { from: 0 });
+  if (again && ui.back_) { if (ui.back_.more) dlg.querySelectorAll('details.fd').forEach(x => { x.open = true; }); dlg.scrollTop = ui.back_.y; }
 }
 /* The calculation the company was started with, against what happened. */
 function estimateSheet() {
@@ -2315,13 +2332,16 @@ const A = {
   tour: id => { if (id === 'end') { tour(-1); tab = 'home'; draw(true); toTop(); } else tour(+id); }, tipok: (id, _, el) => { set.seen[id] = true; keepSet(); el.closest('.tip').remove(); },
   tipson: (_, __, el) => { set.tips = !set.tips; if (set.tips) set.seen = {}; keepSet(); el.setAttribute('aria-checked', set.tips); }, taketour: () => { shut(); tour(0); },
   backto: () => { const f = ui.from; delete ui.from; tab = f.tab; draw(true); scrollTo(0, f.y); },
-  tab: (id) => { if (busy) return; delete ui.from; if (touring >= 0) return tour(Guide.TOUR.findIndex(x => x[0] === id)); const same = tab === id; tab = id; draw(!same); scrollTo({ top: 0, behavior: same ? 'smooth' : 'auto' }); },
+  foldtrend: () => { set.chart = ui.peek || !set.chart ? 'shut' : ''; delete ui.peek; keepSet(); draw(); drawTrend(); },
+  tab: (id) => { if (busy) return; delete ui.from; delete ui.peek; if (touring >= 0) return tour(Guide.TOUR.findIndex(x => x[0] === id)); const same = tab === id; tab = id; draw(!same); scrollTo({ top: 0, behavior: same ? 'smooth' : 'auto' }); },
   check: () => lookForUpdate(), update: () => update(),
   settings, edit, restart: () => start(), shut, next: shut, close: closeMonth,
   stockm: i => sheet?.month?.(i), detail: id => DETAIL[id](), area: id => openArea(id),
   goarea: id => { openArea(id, true); $('area-' + id).scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); },
   why: () => open(`${title('Why cash and profit differ')}${bridgeList(last())}${say(`${E.monthName(last().m)} ${E.calendar(last().m)}. Profit counts sales and costs when they happen. Cash moves when they are paid.`)}`),
-  line: k => { if (ui.report === 'pl' && s.history.length && !inGroup() && !(k === 'equipment')) return lineSheet(k); if (k === 'equipment' && s.lineAssets.length) return assetsSheet(); const txt = R.textOf(k); if (!s.history.length) return open(`${title(R.nameOf(k))}${say(txt)}`); const d = ui.report === 'pl' && ['gross', 'contribution', 'ebitda', 'ebit', 'pretax', 'net'].includes(k) ? reportData() : null, m = d?.h.pl.revenue ? ` The margin was ${pctf(share(d.h.pl[k], d.h.pl.revenue))} of sales (${d.when}).` : ''; trend(R.nameOf(k), h => R.valueOf(R.withYear(h, ledger()), k), txt + m, ui.report === 'bs' || k === 'open' || k === 'close' ? 'line' : 'bar'); },
+  figat: id => figureAt(id), stepback: () => sheet?.after?.(),
+  line: k => { const from = sheet?.stmt, y = dlg.scrollTop; A.lineof(k); if (from && sheet) backTo(() => statementSheet(...from, y)); },
+  lineof: k => { if (k === 'equipment' && ui.report === 'bs' && s.lineAssets.length) return assetsSheet(); if (s.history.length && !inGroup()) return lineSheet(k); const txt = R.textOf(k); if (!s.history.length) return open(`${title(R.nameOf(k))}${say(txt)}`); const d = ui.report === 'pl' && ['gross', 'contribution', 'ebitda', 'ebit', 'pretax', 'net'].includes(k) ? reportData() : null, m = d?.h.pl.revenue ? ` The margin was ${pctf(share(d.h.pl[k], d.h.pl.revenue))} of sales (${d.when}).` : ''; trend(R.nameOf(k), h => R.valueOf(R.withYear(h, ledger()), k), txt + m, ui.report === 'bs' || k === 'open' || k === 'close' ? 'line' : 'bar'); },
   at: d => { ui.at = Math.max(0, Math.min(s.history.length - 1, (ui.at ?? s.history.length - 1) + +d)); draw(); },
   boss: id => { ui.how = 'job'; bossSheet(id); }, fire: id => { ui.how = 'job'; fireSheet(id); }, auto: () => autoSheet(),
   helper: k => { ui.how = 'job'; helperSheet(k); }, helperon: (k, v) => { s.plan[k] = v === '1' && (!s[k] && ui.how === 'temp' ? 'temp' : true); changed(); helperSheet(k); }, team: id => { if (s.plan.team === id) delete s.plan.team; else s.plan.team = id; stay(() => dealSheet(id)); },
@@ -2433,9 +2453,9 @@ const A = {
     slot('w-facts', wizFacts()); if ($('w-facts')) roll($('w-facts'));
   },
   setvision: (_, v, el) => { s.vision = v; save(); [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el)); slot('v-aims', aimRows()); },
-  meeting: n => meetingSheet(n), toreports: k => { leave(); ui.at = null; if (k === 'growth') { k = 'pl'; ui.show = 'revenue'; } if (['pl', 'bs', 'cf'].includes(k)) ui.report = k; else if (ui.report === 'budget') ui.report = 'pl'; tab = 'money'; draw(true); toTop(); },
+  meeting: n => meetingSheet(n), toreports: k => { leave(); ui.at = null; if (k === 'growth') { k = 'pl'; ui.show = 'revenue'; ui.peek = true; } if (['pl', 'bs', 'cf'].includes(k)) ui.report = k; else if (ui.report === 'budget') ui.report = 'pl'; tab = 'money'; draw(true); toTop(); },
   annual: ref => abroad(landOf(String(ref).split('.')[0]), () => annualSheet(ref)), anline: (k, v, el) => { const old = dlg.querySelector('.anx'), same = old?.previousElementSibling === el; old?.remove(); if (!same) el.insertAdjacentHTML('afterend', `<p class="anx mut sm" role="status">${An.textOf(k)}</p>`); },
-  myvision: () => visionSheet(), where: () => abroad(shownLand(), whereSheet), reasons: id => abroad(landOf(id), () => reasonSheet(id)), learn: id => learnSheet(id), watch: () => watchSheet(), rival: id => abroad(landOf(id), () => rivalSheet(id)), risk: () => riskSheet(), figures: at => figuresSheet(at), dupont: at => dupontSheet(at), numbers: () => numbersSheet(), finding: (id, n) => findingSheet(id, n), estimate: () => estimateSheet(), back: () => result(), position: () => positionSheet(), pressure: () => abroad(shownLand(), pressureSheet),
+  myvision: () => visionSheet(), where: () => abroad(shownLand(), whereSheet), reasons: id => abroad(landOf(id), () => reasonSheet(id)), learn: id => learnSheet(id), watch: () => watchSheet(), rival: id => abroad(landOf(id), () => rivalSheet(id)), risk: () => riskSheet(), figures: at => figuresSheet(at), dupont: at => dupontSheet(at), numbers: () => numbersSheet(), finding: (id, n) => findingSheet(id, n), estimate: () => estimateSheet(), back: () => result(true), position: () => positionSheet(), pressure: () => abroad(shownLand(), pressureSheet),
   gomarket: () => { ui.page = 'market'; tab = 'strategy'; draw(true); toTop(); },
   earlier: () => earlierSheet(), bring: at => { const x = Keep.fetchBack(at); if (x?.state === 'ok') { stored = 'ok'; show(x.s); } else open(`${title('It can\u2019t be opened yet')}${say('It was saved by a later version of the app. Get the latest version and try again.')}<button class="pri" data-a="latest">Get the latest version</button>`); },
   prpoint: id => sheet?.point?.(id),

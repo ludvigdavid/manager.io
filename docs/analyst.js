@@ -175,6 +175,43 @@ const PAIRS = { online: ['online', 'online'], wholesale: ['wholesale', 'to shops
 const FACTS = {
   salesStaff: ['People in the sales team', h => h.reps], idle: ['Time used in production', h => pct((h.use || 0) * 100)], lineRent: ['Production lines', h => h.lines], depreciation: ['Production lines', h => h.lines], interest: ['Bank loan', h => kr(h.b.loan)], marketing: ['Orders from clicks', h => E.fmt(sum(h.ads || [], x => x.orders || 0))], tax: ['Profit before tax', h => kr(h.pl.pretax)],
 };
+/* The balance sheet is a picture of one day and the cash flow is what moved, so these lines are told by what changed them. */
+const PARTS = { fixedAssets: ['goodwill', 'equipment', 'shares'], currentAssets: ['inventory', 'receivables', 'cash'], assets: ['goodwill', 'equipment', 'shares', 'inventory', 'receivables', 'cash'], longDebts: ['loan'], shortDebts: ['payables', 'taxDebt', 'bonusDebt', 'overdraft'], debts: ['equity', 'loan', 'payables', 'taxDebt', 'bonusDebt', 'overdraft'], before: ['pretax', 'wear', 'sold', 'impaired', 'sharesBack', 'cf_tax'], operating: ['before', 'dInventory', 'dReceivables', 'dPayables', 'dBonus'], investing: ['cf_equipment', 'cf_deals', 'cf_shares'], financing: ['cf_loan', 'cf_dividend', 'cf_minority'], change: ['operating', 'investing', 'financing'] };
+const PAID = ['cf_fromCustomers', 'cf_toSuppliers', 'cf_staff', 'cf_marketing', 'cf_running', 'cf_interest', 'cf_tax', 'cf_equipment', 'cf_deals', 'cf_shares', 'cf_loan', 'cf_dividend', 'cf_minority'];
+const SAME = { dInventory: 'inventory', dReceivables: 'receivables', dPayables: 'payables', dBonus: 'bonusDebt', close: 'cash' }, GO = { inventory: 'make', receivables: 'terms', loan: 'loan', longDebts: 'loan', equity: 'dividend', earlier: 'dividend' };
+const MOVES = {
+  inventory: (h, d) => [['Pairs that came in', E.fmt(h.made)], ['Pairs sold', E.fmt(h.sold)], ['Left in stock', E.fmt(h.units)]],
+  receivables: (h, d) => [['Sold to shops', way(h.pl.wholesale)], [h.pl.losses || h.pl.abroad ? 'Paid, and other changes' : 'Paid by shops', way(d - h.pl.wholesale)]],
+  payables: (h, d) => [['Pairs that came in', E.fmt(h.made)], ['Paid to suppliers', way(h.cf.toSuppliers)]],
+  equipment: h => [['Bought and sold', way(-h.cf.equipment)], ['Wear', way(h.pl.depreciation)]],
+  loan: h => [['Taken or repaid', way(h.cf.loan)], ['Interest in the month', kr(-h.pl.interest)]],
+  equity: h => [['Net profit', way(h.pl.net)], ['Dividend to you', way(h.cf.dividend)]],
+  taxDebt: h => [['Tax on the month\u2019s profit', way(-h.pl.tax)], ['Paid', way(h.cf.tax)]],
+  bonusDebt: (h, d) => [['Earned in the month', way(-(h.pl.bonus || 0))], ['Paid', way(d + (h.pl.bonus || 0))]],
+};
+/** A line in the balance sheet or the cash flow. name: what a line is called. */
+export function explainHeld(s, i, k, name, value) {
+  const l = s.history, h = l[i], q = l[i - 1], m = E.monthName(h.m), v = value(h, k), base = SAME[k] || k, flow = k.startsWith('cf_') || k in SAME && k !== 'close' || ['before', 'operating', 'investing', 'financing', 'change'].includes(k), text = [], some = x => x.filter(y => y[1] && !/^[+\u2212]?0\skr$/.test(y[1]));
+  const big = (keys, f) => keys.map(x => [x, f(x)]).filter(x => Math.abs(x[1]) >= 1).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])); let rows = [];
+  if (k === 'pretax') return explain(s, i, k, name(k), value, 'cfo'); if (k === 'open') return { text: `It is what was left in the account when ${m} began.`, rows: [], link: null };
+  if (base === 'cash' || base === 'overdraft') {
+    const d = h.b.cash - h.open.cash, x = big(PAID, y => value(h, y)), a = x.find(y => y[1] > 0), b = x.find(y => y[1] < 0); text.push(`The account went ${d < 0 ? 'down' : 'up'} by ${about(Math.abs(d))} in ${m}.`);
+    if (a && b) text.push(`Most came from ${inText(name(a[0]))}, and most went to ${inText(name(b[0]))}.`.replace('from paid by customers', 'customers').replace('to paid to suppliers', 'suppliers').replace('Most came customers', 'Most came from customers').replace('went suppliers', 'went to suppliers'));
+    if (Math.abs(d - h.pl.net) > Math.max(1000, Math.abs(h.pl.net) * 0.1)) text.push(`Net profit was ${kr(h.pl.net)}, and the difference is money that moved at another time than the sale or the cost.`); rows = x.slice(0, 5).map(y => [name(y[0]), way(y[1])]); return { text: text.join(' '), rows, link: null };
+  }
+  if (flow) {
+    const before = l.slice(Math.max(0, i - 6), i), usual = before.length > 2 ? mean(before, x => value(x, k)) : null;
+    text.push(!v ? `Nothing moved here in ${m}.` : `It ${v < 0 ? 'took' : 'gave'} ${about(Math.abs(v))} in ${m}.`); if (v && usual !== null) { const u = Math.abs(usual), d = Math.abs(v) - u; if (usual * v > 0) text.push(Math.abs(d) < u * 0.1 ? 'That is about the same as usual.' : `An ordinary month it is about ${about(u)}.`); else if (u > 1000) text.push(`The six months before, it ${usual < 0 ? 'took' : 'gave'} about ${about(u)} a month.`); }
+  } else {
+    const was = q ? value(q, k) : k in h.open ? h.open[k] : null, d = was === null ? 0 : v - was, fresh = ['yearNet', 'earlier'].includes(k) && h.m % 12 === 0; if (fresh) text.push('A new year has begun, so last year\u2019s profit has moved to retained earnings.'); else if (was === null) text.push(`It is ${kr(v)} at the end of ${m}.`); else text.push(Math.abs(d) < 1 ? `It hasn\u2019t changed since the end of ${E.monthName(h.m - 1 < 0 ? 11 : h.m - 1)}.` : `It is ${about(Math.abs(d))} ${d < 0 ? 'less' : 'more'} than a month before.`);
+  }
+  const d = (base in h.b && base in h.open) ? h.b[base] - h.open[base] : 0, mv = MOVES[base === 'yearNet' || base === 'earlier' ? 'equity' : base];
+  if (PARTS[k]) { const list = big(PARTS[k], x => flow ? value(h, x) : q ? value(h, x) - value(q, x) : 0), one = list[0]; if (one && list.length > 1) text.push(flow ? `The largest part is ${inText(name(one[0]))}.` : `What changed most is ${inText(name(one[0]))}.`); rows = list.slice(0, 5).map(x => [name(x[0]), way(x[1])]); }
+  else if (mv) rows = some(mv(h, d));
+  if (base === 'receivables' && h.pl.wholesale) text.push(`Shops owe us what they buy in about ${E.dec(h.b.receivables / h.pl.wholesale)} months.`);
+  if (base === 'inventory' && h.sold) text.push(`What is left would last ${h.units / h.sold < 0.1 ? 'only a few days' : `${E.dec(h.units / h.sold)} months`} at the same pace.`);
+  return { text: text.join(' '), rows, link: GO[base] || null };
+}
 /** i: the month. k: the line. value: how the line is read. who: cfo or fpa. Only closed months and what has been written down about them. */
 export function explain(s, i, k, name, value, who) {
   const l = s.history, h = l[i], v = value(h, k), before = l.slice(Math.max(0, i - 6), i), rows = [], n = Math.abs(v), m = E.monthName(h.m), usual = before.length > 2 ? mean(before, x => value(x, k)) : null, text = [];
@@ -193,5 +230,6 @@ export function explain(s, i, k, name, value, who) {
   if (['contribution', 'ebitda', 'ebit', 'pretax', 'net', 'gross'].includes(k) && q) { const x = LOOK.profit({ s, h, p: q }); if (x) { text.push(x.text.replace(/^It went/, 'Profit before tax went').replace(' before tax. Most', '. Most')); rows.push(...x.rows.slice(1, -1)); } }
   { const id = Object.keys(B.LINES).find(y => B.LINES[y].of.includes(k)), x = id && B.follow(s, h.m, h.m); if (x) { const b = x.budget[id] || 0, a = x.actual[id] || 0; rows.push([`Budget${B.LINES[id].of.length > 1 ? ` for ${inText(B.LINES[id].name)}` : ''}`, kr(Math.abs(b))], ['Result', kr(Math.abs(a))]); const d = Math.abs(a) - Math.abs(b); if (v && a * b >= 0 && Math.abs(d) > Math.max(1000, Math.abs(b) * 0.1)) text.push(`${B.LINES[id].of.length > 1 ? `${B.LINES[id].name} together came to` : 'That is'} ${about(Math.abs(d))} ${d > 0 ? 'more' : 'less'} than the budget.`); } }
   let link = null; if (who === 'cfo' && k === 'losses' && v) { link = ['Credit insurance', 'edit', 'insure']; text.push(Cr.insured(s) ? 'The insurance is in place, so the next one costs us a tenth of what it otherwise would.' : `An insurance would have paid ${pct(C.credit.cover * 100)} of it. It has to be there before a shop closes.`); }
+  if (!text.length) text.push(`It was ${kr(v)} in ${m}. There are too few months to say what is usual.`);
   return { text: text.join(' '), rows, link };
 }

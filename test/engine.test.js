@@ -1276,3 +1276,11 @@ test('a theory report uses two or three theories with figures and ends in one co
   const x = Lab.parse('theory') && Thesis.report(s); assert(x.parts.length >= 2 && x.parts.length <= 3 && x.title && x.end && x.not.length === 3); for (const p of x.parts) assert(Th.find(p.id) && /\d|cover/.test(p.shows) && p.then && p.sure, p.id);
   assert(!s.rd && Lab.fees(s) === 0 && Lab.results(s).length === 0); s.demand = []; assert(s.rivals.list.length);
 });
+test('every line in the balance sheet and the cash flow can be explained, and what moved the account adds up', () => {
+  let s = newGame({ seed: 21, setup: { place: 'factory', position: 'value', sales: 'both' } }); s.plan.make = 500; const keys = new Set([...Rep.balanceRows, ...Rep.cashRows, ...Rep.paidRows].flat());
+  for (let n = 0; n < 15 && !s.over; n++) {
+    s = step(s); s.plan.make = 500; const of = (h, k) => Rep.valueOf(Rep.withYear(h, s.history), k), i = s.history.length - 1, h = s.history[i];
+    for (const k of keys) { const x = Fa.explainHeld(s, i, k, Rep.nameOf, of); assert(x.text.length > 10 && !/NaN|undefined|null|Infinity/.test(JSON.stringify([x.text, x.rows])), `${k}: ${JSON.stringify(x)}`); assert(x.rows.every(y => y[0] && y[1] !== undefined)); }
+    assert.equal(Math.round(['change', 'open'].reduce((a, k) => a + of(h, k), 0)), Math.round(of(h, 'close')));
+  }
+});
