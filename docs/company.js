@@ -223,6 +223,11 @@ export const COMPANY = {
     { id: 'granit', like: 'midtown', name: 'Granit Shoes', idea: 'Plain and solid', plan: 'A shop chain that has begun to make its own shoes.', price: 930, brand: 50, aware: 30, shops: 14, lines: 1, most: 3, loan: 200000, cash: 1200000, units: 300 },
     { id: 'aster', like: 'holm', name: 'Aster', idea: 'Small and exclusive', plan: 'Few models, high prices and a long waiting list.', price: 1380, brand: 60, aware: 22, shops: 6, lines: 1, most: 2, loan: 0, cash: 1200000, units: 160 },
     { id: 'fyndet', like: 'pocket', name: 'Fyndet', idea: 'Lowest price', plan: 'A discount chain that sells shoes next to everything else.', price: 740, brand: 40, aware: 28, shops: 12, lines: 1, most: 3, loan: 200000, cash: 1100000, units: 300 },
+    // Those who come when the others are already here, or have been bought
+    { id: 'kvickfot', like: 'neon', name: 'Kvickfot', idea: 'Made for running', plan: 'A running club that began to sell its own shoes and now wants to sell to everyone.', price: 1080, brand: 47, aware: 25, shops: 6, lines: 1, most: 3, loan: 400000, cash: 1100000, units: 260 },
+    { id: 'norrsula', like: 'midtown', name: 'Norrsula', idea: 'Plain and solid', plan: 'An old boot maker with new owners and ordinary shoes.', price: 950, brand: 51, aware: 29, shops: 13, lines: 1, most: 3, loan: 200000, cash: 1200000, units: 300 },
+    { id: 'ljungholt', like: 'holm', name: 'Ljungholt', idea: 'Small and exclusive', plan: 'Sells few pairs at a high price, and repairs them for free.', price: 1420, brand: 59, aware: 23, shops: 6, lines: 1, most: 2, loan: 0, cash: 1200000, units: 160 },
+    { id: 'kvartersrea', like: 'pocket', name: 'Kvartersrea', idea: 'Lowest price', plan: 'Buys what others have left and has begun to order its own.', price: 720, brand: 40, aware: 27, shops: 12, lines: 1, most: 3, loan: 200000, cash: 1100000, units: 300 },
   ],
   // Countries to sell to later. size: buyers compared with Sweden. dear: what people are used to paying. rate: kronor for one unit of the currency, and swing how much it moves.
   // entry is paid once (company, shop, translation, launch), office every month. freight and back are per pair, returns the share that comes back, duty a share of the price. agent: what an agent for shops keeps.
