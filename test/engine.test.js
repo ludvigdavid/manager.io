@@ -1062,3 +1062,12 @@ test('a country is seen with the company’s own costs and yearly reports', () =
   for (let i = 0; i < 26; i++) { s.plan.workers = 4; s.plan.make = 500; if (i === 7) s.plan.enter = 'no'; En.cleanPlan(s); s = step(s); }
   const mk = s.markets[0]; assert(mk); const v = Mk.view(s, mk); assert(Number.isFinite(En.materialCost(v))); assert.deepEqual(An.yours(v, 2), An.yours(s, 2)); assert(An.yours(v, 2));
 });
+test('a company that loses money is priced for its customers, and what it gives is counted once and fades', () => {
+  let s = newGame({ seed: 84, level: 'normal', setup: { place: 'factory', position: 'premium', sales: 'both' } }); s.b.cash += 6e7; s.b.capital += 6e7; s.plan.managers.cfo = true; for (let i = 0; i < 14; i++) { s.plan.make = 900; s.plan.workers = 4; s.plan.reps = 4; s = step(s); }
+  const v = s.rivals.list.find(x => !x.closed), loss = structuredClone(s), w = De.find(loss, v.id); for (const h of w.hist) h.pre = -150000; w.red = 6; w.b.loan = 300000; w.b.cash = 300000; const x = De.value(w);
+  assert(x.weak && x.worth > x.sales * Co.deals.name * 0.4); assert(De.ask(loss, w) > x.sales * 0.1, [De.ask(loss, w), x.sales].join());
+  const g = De.gets(loss, w), d = En.demand({ ...loss, plan: { ...loss.plan, promo: 'none' } }, true); assert(Math.abs(g.scale / loss.scale * (d.online + d.wholesale) - g.online) < g.online * 0.1 + 2 || d.online + d.wholesale < Co.deals.pairs * loss.scale);
+  const a = De.advise(loss, w); assert(a.low <= a.worth && a.worth <= a.high); assert(a.worth < x.sales * 3, [a.worth, x.sales].join()); assert(De.words(loss, w, a).join(' ').includes('in a row')); assert(!/NaN|undefined/.test(De.words(loss, w, a).join(' ')));
+  s.plan.buy = v.id; const was = s.scale || 1; s = step(s); const top = s.scale; if (s.deals.length) { for (let i = 0; i < Co.deals.leaves + 2 && !s.over; i++) s = step(s); assert(Math.abs(s.scale - was - (top - was) * Co.deals.stays) < 0.002, [was, top, s.scale].join()); }
+  const old = JSON.parse(JSON.stringify(loss)); old.mail = [{ id: 'x', m: 1, f: {}, s: 'Lyra would be worth buying', b: ['The owners want 200 000 kr. By my sums it is worth about 35 500 000 kr to us.'], l: [] }]; assert(!En.upgrade(old).mail[0].b[0].includes('35 500'));
+});

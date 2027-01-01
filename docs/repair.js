@@ -8,6 +8,8 @@ const r = Math.round, HAVE = ['cash', 'receivables', 'inventory', 'equipment', '
 const bonus = rows => { for (const x of rows || []) { if (!none(x.score) && !none(x.amount)) continue; x.parts = x.parts.filter(p => !none(p.score)); x.score = x.parts.length ? x.parts.reduce((a, p) => a + p.score, 0) / x.parts.length : 0; x.amount = r(x.most * x.score); } };
 const total = rows => rows.reduce((a, x) => a + (x.amount || 0), 0);
 
+/** Until 0.72.5 the CFO counted customers of a bought company in every shop order too, so the letters named sums that were far too high. */
+export const letters = s => { for (const x of s.mail || []) if (/By my sums it is worth about/.test(x.b?.[0])) { x.s = x.s.replace('would be worth', 'could be worth'); x.b = ['My first sums here were far too high, and so the price looked like a gift. Open the company to see what it costs and what I think now.']; } };
 /** True when something had to be mended. */
 export function repair(s) {
   const from = s.history.findIndex(h => none(h.b.retained) || none(h.b.shares) || none(h.pl.shares)); if (from < 0 && !none(s.b.retained) && !none(s.b.shares)) return false;
