@@ -21,12 +21,16 @@ export const cost = (s, kind) => COSTS.demand(s, kind);
    The same people are asked again, so it costs less, and what has changed since last time is surer than the level. That is what the managers use: how far off it was before tells them how to read it. */
 export const monthly = (s, kind) => r(cost(s, kind) * R.again / 100) * 100;
 export const standing = s => s.plan.panel || null;
+/** Starts or stops it. The first one comes at once, and a manager who sets the pairs plans by it. */
+export function subscribe(s, kind) { s.plan.panel = kind || null; if (!kind) return; pulse(s); if (s.plan.follow) s.plan.make = E.followed(s); }
+/** What this month's report says about the month, as a range. */
+export const thisMonth = s => { const x = pulses(s).at(-1); return x?.m === s.month ? { x, range: range(x.now * Y.seasonOf(s.month, x.shops), R.kinds[x.kind].wide) } : null; };
 const pulses = s => s.pulse || [];
 /** Asks at the start of a month, before the managers plan it: the orders in an ordinary month with the plan as it is, as far as a study of this kind can tell. Paid when the month closes. */
 export function pulse(s) {
   const kind = standing(s), h = s.history.at(-1); if (!kind || !h || s.over || pulses(s).at(-1)?.m === s.month) return null;
   const X = R.kinds[kind], d = E.demand(s), web = d.online, all = web + d.wholesale, part = all ? d.wholesale / all : 0, miss = help(s) === 'real' ? R.real : R.miss;
-  const f = (1 + (luck(s, kind, 'pulse', 1) * 2 - 1) * X.wide * R.blur) / (1 + X.wide * slip(chance(s, kind, 'level' + s.plan.quality)) * miss * 0.6), x = { m: s.month, kind, price: s.plan.price, quality: s.plan.quality, now: r(all * f / Y.seasonOf(s.month, part)), shops: r(part * 1000) / 1000, f: Pn.shifts(s).all };
+  const f = (1 + (luck(s, kind, 'pulse', 1) * 2 - 1) * X.wide * R.blur) / (1 + X.wide * slip(luck(s, kind, 'pulselevel', 1e6)) * miss * 0.6), x = { m: s.month, kind, price: s.plan.price, quality: s.plan.quality, now: r(all * f / Y.seasonOf(s.month, part)), shops: r(part * 1000) / 1000, f: Pn.shifts(s).all };
   s.pulse = [...pulses(s), x].slice(-R.kept); ((s.plan.study ||= {}).demand ||= []).push(monthly(s, kind)); return x;
 }
 /** What the report of this month tells the managers: orders in an ordinary month, read by how the last ones turned out. Null without one. k: how many orders there were for each that was said. */
@@ -34,8 +38,8 @@ export function told(s) {
   const l = pulses(s), x = l.at(-1); if (!x || x.m !== s.month || x.quality !== s.plan.quality) return null;
   const was = l.slice(0, -1).filter(y => y.kind === x.kind).map(y => { const h = s.history.find(z => z.m === y.m); return h && h.price === y.price && h.quality === y.quality && y.now > 0 ? Math.max(0, h.want - single(h)) / Y.seasonOf(h.m, shopPart(h)) / y.now : null; }).filter(Boolean).slice(-3).sort((a, b) => a - b);
   const last = s.history.at(-1), own = last && last.quality === x.quality ? Math.max(0, last.want - single(last)) / Y.seasonOf(last.m, shopPart(last)) * x.f : 0;
-  if (!was.length) return own ? { now: r((x.now + own) / 2), k: null, n: 0, shops: x.shops, x } : { now: x.now, k: null, n: 0, shops: x.shops, x };
-  const k = was.length === 2 ? (was[0] + was[1]) / 2 : was[Math.floor(was.length / 2)]; return { now: x.now * k, k, n: was.length, shops: x.shops, x };
+  const k = !was.length ? null : was.length === 2 ? (was[0] + was[1]) / 2 : was[Math.floor(was.length / 2)], w = !own ? 1 : k === null ? 0.5 : R.kinds[x.kind].trust; // last month's own orders count too, the more the less exact the study is
+  return { now: x.now * (k ?? 1) * w + own * (1 - w), k, n: was.length, shops: x.shops, x };
 }
 /** How the orders have moved since the last report with the season left out, in parts of the last. */
 export const moved = s => { const l = pulses(s), x = l.at(-1), y = l.at(-2); return x?.m === s.month && y?.m === s.month - 1 && y.kind === x.kind && y.quality === x.quality && y.now > 0 ? x.now / y.now - 1 : null; };

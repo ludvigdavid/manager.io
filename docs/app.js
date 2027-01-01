@@ -64,7 +64,7 @@ import * as Fp from './fpa.js';
 import * as Ah from './ahead.js';
 import * as Fa from './analyst.js';
 
-export const VERSION = '0.87.3';
+export const VERSION = '0.88.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -565,7 +565,7 @@ const CTL = {
 };
 const bosses = () => C.managers.map(x => E.role(s, x.id));
 // Who sets the number of pairs. The production manager does it from last month's orders, until you take over. Without one you do it yourself.
-const pairsWhy = () => { const h = last(), e = E.expected(s), all = h && Math.round(e * (1 + E.extra(s) / 100)) - s.units; return h ? `${fmt(h.want)} ordered in ${E.monthName(h.m)}. With the usual season${Math.abs(Pn.shifts(s).all - 1) >= 0.01 ? ' and your plans' : ''} that makes about ${fmt(e)} in ${E.monthName(s.month)}, plus ${E.extra(s)}% safety stock, less ${fmt(s.units)} in stock${all > E.capacity(s) ? `. ${buys() ? 'There is only room for' : 'You can only make'} ${fmt(E.capacity(s))}` : ''}` : 'From last month\u2019s orders'; };
+const pairsWhy = () => { const h = last(), e = E.expected(s), all = h && Math.round(e * (1 + E.extra(s) / 100)) - s.units; return h ? `${Dm.told(s) ? `The demand report points to about ${fmt(e)} orders in ${E.monthName(s.month)}` : `${fmt(h.want)} ordered in ${E.monthName(h.m)}. With the usual season${Math.abs(Pn.shifts(s).all - 1) >= 0.01 ? ' and your plans' : ''} that makes about ${fmt(e)} in ${E.monthName(s.month)}`}, plus ${E.extra(s)}% safety stock, less ${fmt(s.units)} in stock${all > E.capacity(s) ? `. ${buys() ? 'There is only room for' : 'You can only make'} ${fmt(E.capacity(s))}` : ''}` : 'From last month\u2019s orders'; };
 const LIMITED = { storage: 'the storage is full then', staff: 'the staff can\u2019t make more', lines: 'the lines can\u2019t make more' };
 // The safety stock as it turns out this month: all of it, or what the limit leaves
 const safety = () => { if (!E.has(s, 'production')) return 'Needs a manager'; if (!s.plan.follow) return 'Not used, you set the pairs'; if (!last()) return 'Starts when the first month is closed'; const o = Pn.order(s); return !o.limit ? `${fmt(o.need - Math.round(o.want))} pairs on top of the orders expected in ${E.monthName(s.month)}` : `${o.kept >= 0 ? `Only ${o.kept}% fits` : 'Nothing is left of it'} in ${E.monthName(s.month)}: ${LIMITED[o.limit]}`; };
@@ -1592,6 +1592,12 @@ const turn = (id, f) => setTimeout(() => { if (!up()) return; again(f); dlg.quer
 const pairsIn = ([a, b]) => (a === b ? fmt(a) : `${fmt(a)}\u2013${fmt(b)}`);
 const demandWord = () => { const x = Dm.latest(s), p = x?.by[s.plan.quality]?.reduce((a, b) => (Math.abs(b.price - s.plan.price) < Math.abs(a.price - s.plan.price) ? b : a)); return p ? `${pairsIn(p.first.all)} pairs a month at ${kr(p.price)}` : x ? `From ${E.monthName(x.m)} ${E.calendar(x.m)}` : (n => n ? `What people would pay, from ${kr(n)}` : 'A quick study is free')(Dm.cost(s, 'quick')); };
 const demandRow = icon => row({ a: 'demand', id: '', icon, t: Dm.latest(s) ? 'Demand report' : 'Find out the demand', sub: demandWord() });
+/* The report that comes every month: what it says now, how the last ones did and who uses it. */
+function demandEach() {
+  const on = Dm.standing(s), kind = on || ui.dmev || Dm.KINDS[1], n = Dm.monthly(s, kind), x = Dm.thisMonth(s), d = Dm.moved(s), l = Dm.kept(s), boss = E.has(s, 'production') && s.plan.follow;
+  return `<h3>A report every month</h3>${seg('dmev', Dm.KINDS.map(k => [k, C.demand.kinds[k].name]), kind, 'Kind of report')}<section class="pan list"><button class="row" role="switch" aria-checked="${!!on}" data-a="dmeach"><span class="t">${on ? 'Comes every month' : 'Get it every month'}<small>${n ? `${kr(n)} a month, half the price of one` : 'Free'}</small></span><i class="sw"></i></button>${x ? wline(`Orders in ${E.monthName(s.month)}`, pairsIn(x.range), d === null ? 'With your plan now' : Math.abs(d) < 0.01 ? 'About as many as last time, season left out' : `${pctf(Math.abs(d) * 100)} ${d > 0 ? 'more' : 'fewer'} than last time, season left out`) : ''}${l.length ? fold('How it has done', l.map(y => wline(E.dated(y.m), `${fmt(y.want)} ordered`, `The report said ${pairsIn(y.said)}`)).join(''), `${l.filter(y => y.want >= y.said[0] && y.want <= y.said[1]).length} of the last ${l.length} were inside the range`) : ''}</section>
+    <p class="mut sm wnote">${boss ? 'Your production manager plans the number of pairs by it, and reads it by how it turned out before.' : 'A production manager who sets the number of pairs plans by it.'}${seller() ? ' Your sales manager sees what other prices would give.' : ''}</p>`;
+}
 function demandOrder(first) {
   const left = Dm.KINDS.filter(k => !Dm.done(s, k)); if (!left.length) return ''; if (!left.includes(ui.dmkind)) ui.dmkind = left[0]; const n = Dm.cost(s, ui.dmkind);
   return `${first ? '' : '<h3>Order a new report</h3>'}<section class="pan list" style="--in:54px" role="radiogroup" aria-label="Reports">${Dm.KINDS.map(k => { const x = C.demand.kinds[k], had = Dm.done(s, k), c = Dm.cost(s, k); return `<button class="row" role="radio" aria-checked="${k === ui.dmkind}" data-a="dmkind" data-id="${k}" ${had ? 'disabled' : ''}>${ck()}<span class="t">${x.name}<small>${had ? 'Done this month' : x.note}</small></span><span class="v">${c ? kr(c) : 'Free'}</span></button>`; }).join('')}</section>
@@ -1603,10 +1609,11 @@ function marketPart(x, view, q, p, near) {
   return `<h3>The whole market, pairs a month</h3><section class="pan list">${wline('All sneakers', pairsIn(m.all), 'Sold by all companies together')}${m[q] ? wline(`${C.qualities.find(y => y.id === q).name} sneakers`, pairsIn(m[q]), q === s.plan.quality ? 'The kind you sell' : 'One of the three kinds') : ''}${wline('Your part', `${pc(part[0])}\u2013${pc(part[1])}%`, `Of all sneakers, at ${kr(p.price)}`, 'sum')}</section>${help === 'real' ? '' : `<p class="mut sm" style="padding-inline:16px">${most < 15 ? 'Most people buy from somebody else, so you grow by winning customers from the others.' : most < 40 ? 'You would be one of the larger companies. You can still win customers from the others.' : 'You would have a large part of the market already, so it gets harder to grow here.'}</p>`}`;
 }
 function demandSheet() {
-  const l = Dm.reports(s), x = l[ui.dm] || l.at(-1); if (!x) { open(`${toolTop('demand')}${say('People who buy shoes are asked what they would pay for yours. The report says how many pairs a month they would order at different prices, who they are and how it changes over the year.')}${demandOrder(true)}`); sheet.demand = true; return; }
+  { const k = Dm.due(s); if (k) { Dm.file(s, Dm.make(s, k, true)); ui.dm = Dm.reports(s).length - 1; save(); } }
+  const l = Dm.reports(s), x = l[ui.dm] || l.at(-1); if (!x) { open(`${toolTop('demand')}${say('People who buy shoes are asked what they would pay for yours. The report says how many pairs a month they would order at different prices, who they are and how it changes over the year.')}${demandOrder(true)}${demandEach()}`); sheet.demand = true; return; }
   const qs = Object.keys(x.by), q = qs.includes(ui.dmq) ? ui.dmq : qs.includes(s.plan.quality) ? s.plan.quality : qs[0], view = ui.dmview || 'first', rows = x.by[q], top = Math.max(...rows.map(p => p[view].all[1])), near = rows.reduce((a, b) => (Math.abs(b.price - x.price) < Math.abs(a.price - x.price) ? b : a)), p = rows.find(y => y.price === ui.dmp) || near, name = id => C.qualities.find(y => y.id === id).name;
   const aim = helped() === 'learn' && q === s.plan.quality && G.meet(asPlanned());
-  open(`${toolTop('demand')}<p class="mut sm" style="padding-inline:16px">${C.demand.kinds[x.kind].name}, ${E.monthName(x.m)} ${E.calendar(x.m)}${lands().length ? '. Sweden only' : ''}</p>
+  open(`${toolTop('demand')}<p class="mut sm" style="padding-inline:16px">${C.demand.kinds[x.kind].name}, ${E.monthName(x.m)} ${E.calendar(x.m)}${lands().length ? '. Sweden only' : ''}</p>${demandEach()}<h3>${x === l.at(-1) ? 'The latest report' : 'The report from that month'}</h3>
     ${qs.length > 1 ? seg('dmq', qs.map(k => [k, name(k)]), q, 'Material') : ''}${seg('dmview', Dm.PERIODS, view, 'View')}
     ${marketPart(x, view, q, p, near)}<h3>Only from you, pairs a month</h3><section class="pan list dm">${rows.map(y => { const [a, b] = y[view].all; return `<button class="row" aria-pressed="${y === p}" data-a="dmprice" data-id="${y.price}"><span class="dp">${kr(y.price)}</span><span class="db" aria-hidden="true"><i style="left:${a / top * 100}%;width:${Math.max(2, (b - a) / top * 100)}%"></i></span><span class="v">${pairsIn(y[view].all)}</span></button>`; }).join('')}</section>
     <p class="mut sm" style="padding-inline:16px">${view === 'first' ? `Each month from ${E.monthName(x.m)} to ${E.monthName(x.m + 2)}, on average.` : `An ordinary month, if ${C.demand.known} of 100 knew the brand and liked it. Getting there takes time and ads.`} Tap a price to see who would buy.${aim ? ` By the estimate, most money is left somewhere between ${kr(aim.price[0])} and ${kr(aim.price[1])}.` : ''}</p>
@@ -2169,7 +2176,7 @@ async function closeMonth() {
   busy = $('view').inert = true; $('closed')?.remove(); const b = $('close'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   for (const id of ui.areas) Voice.hear(s, id);
   Ord.settle(s); Mail.answer(s); const before = s;
-  const todo = J.jobs(before), ev = Price.even(s); s = E.step(s); last().said = { need: ev.need, left: Math.round(ev.left), fixed: ev.fixed }; Cri.check(s); Ord.rein(s); save(); lookAhead(); ui.at = null; delete ui.pairs; delete ui.tp;
+  const todo = J.jobs(before), ev = Price.even(s); s = E.step(s); last().said = { need: ev.need, left: Math.round(ev.left), fixed: ev.fixed }; Cri.check(s); Dm.pulse(s); Ord.rein(s); save(); lookAhead(); askReport(); ui.at = null; delete ui.pairs; delete ui.tp;
   b.firstChild.innerHTML = `<span style="display:flex;gap:8px;align-items:center">${ck()}<span>${E.monthName(before.month)} closed</span></span>`;
   requestAnimationFrame(() => requestAnimationFrame(() => b.querySelector('.ck')?.classList.add('on')));
   const wait = new Promise(r => setTimeout(r, calm ? 100 : 720)); weigh(before, todo); await wait;
@@ -2180,6 +2187,11 @@ async function weigh(was, todo) {
   const base = {}, mark = () => JSON.stringify(s.history.find(h => h.m === was.month)?.cf), id = mark(); await new Promise(r => setTimeout(r, 120));
   for (const j of todo) { try { const v = j.part ? 0 : J.work(was, j, base); if (mark() !== id) return; J.keep(s, j, v); } catch { /* then it isn't known */ } await new Promise(r => setTimeout(r, 30)); }
   if (todo.length) save();
+}
+/* The monthly demand report is worked out beside the page. If it isn't ready when somebody opens it, it is made then. */
+function askReport() {
+  const kind = Dm.due(s); if (!kind || s.over) return; const me = s;
+  try { const w = new Worker(new URL('./demand-worker.js', import.meta.url), { type: 'module' }); w.onmessage = e => { w.terminate(); if (s === me) { Dm.file(s, e.data); save(); } }; w.onerror = e => { e.preventDefault?.(); w.terminate(); }; w.postMessage({ s, kind }); } catch { /* then it is made when it is opened */ }
 }
 /* What opens by itself: an emergency meeting that the managers have called, once in a crisis, and a manager who retires and says goodbye. after: what comes when it is closed. */
 function goodbye(after) { if (s.over) return after?.(); deliver(); const x = (s.mail || []).filter(y => y.k === 'bye' && y.m === s.month && !y.seen).reverse()[0]; if (!x && s.crisis?.auto && s.crisis.m === s.month && !s.crisis.seen) { s.crisis.seen = 1; save(); crisisSheet(); sheet.after = () => after?.(); return; } if (!x) return after?.(); x.seen = 1; mailSheet(x.id); sheet.after = () => goodbye(after); }
@@ -2511,6 +2523,7 @@ const A = {
   shoeplan: q => { const x = shoePlan(q); if (!x) return; if (ui.shoe?.m !== s.month) ui.shoe = { m: s.month, keep: structuredClone(s.plan) }; Ch.apply(s, x); }, shoeundo: () => { if (ui.shoe?.m === s.month) Object.assign(s.plan, structuredClone(ui.shoe.keep)); delete ui.shoe; },
   mailput: (id, away) => { Mail.put(s, [id], !!away); if (away) ui.mail = { m: s.month, ids: [id] }; else delete ui.mail; save(); if (away) { shut(); return toast('Email archived', 'Undo', 'mailback'); } inboxSheet(); mailSeen(); }, mail: id => { mailSheet(id); mailSeen(); }, mailsee: (id, i) => { const y = Mail.find(s, id)?.list[+i]?.l; if (!y) return; shut(); A[y[1]](y[2]); }, mailgo: (id, i) => { const m = Mail.find(s, id), y = m?.l[+i]; if (!y) return; if (m.plan && m.m !== s.month) { shut(); return shoeSheet(m.plan.quality, { x: m.plan, m: m.m }); } shut(); A[y[1]](y[2], y[3]); },
   demand: i => { ui.dm = i === '' ? Dm.reports(s).length - 1 : +i; ui.dmq = ui.dmp = null; demandSheet(); }, dmkind: k => { ui.dmkind = k; again(demandSheet); }, dmprice: p => { ui.dmp = +p; again(demandSheet); },
+  dmeach: () => { Dm.subscribe(s, Dm.standing(s) ? null : ui.dmev || Dm.KINDS[1]); changed(); draw(); again(demandSheet); },
   dmorder: () => { Dm.order(s, ui.dmkind); ui.dm = Dm.reports(s).length - 1; ui.dmq = ui.dmp = null; changed(); draw(); demandSheet(); },
   companies: () => companiesSheet(), deal: id => { delete ui.stake; ui.owns = s.plan.buy === id || (!De.held(s, id) && De.idea(s)?.id === id) ? 'merge' : 'part'; dealSheet(id); }, ownpays: (id, _, el) => { const v = De.find(s, id); if (v.pays) delete v.pays; else v.pays = 1; el.setAttribute('aria-checked', !!v.pays); save(); },
   stake: id => { const to = stakeTo(id), on = s.plan.stake?.id === id && s.plan.stake.to === to; if (on) delete s.plan.stake; else { if (s.plan.buy === id) s.plan.buy = null; s.plan.stake = { id, to }; } ui.stake = { id, to }; changed(); draw(); paintStake(); }, lendstake: id => { const v = De.find(s, id), lack = Sa.price(s, v, stakeTo(id)) + De.planned(s) - s.b.cash - s.plan.loan; if (lack > 0) s.plan.loan += Math.ceil(lack / 10000) * 10000; if (s.plan.stake?.id === id) delete s.plan.stake; A.stake(id); },
@@ -2527,6 +2540,7 @@ const A = {
     if (id === 'theme') { set.theme = v; keepSet(); theme(); } else if (id === 'help') { s.help = v; save(); slot('help-n', helpNote()); slot('tips-n', tipsText()); $('tips-sw').disabled = v === 'real'; $('tips-sw').setAttribute('aria-checked', tipsOn()); draw(); } else if (id === 'q-kind') { sheet.need.kind = v; paintEven(); } else if (id === 'months') { w.months = +v; slot('w-stage', stageOf().note); } else if (id === 'level') { w.level = v; slot('w-mode', modeOf().note); paintPrice(); }
     else if (id === 'w-sales' || id === 'w-money') { w[id.slice(2)] = v; w.own[id.slice(2)] = true; paintPrice(); }
     else if (id === 'annual') { ui.annual = v; turn(id, () => { if (sheet?.annual) A.annual(sheet.annual); }); }
+    else if (id === 'dmev') { ui.dmev = v; if (Dm.standing(s)) { s.plan.panel = v; changed(); } turn(id, () => { if (sheet?.demand) demandSheet(); }); }
     else if (id === 'dmview' || id === 'dmq') { ui[id] = v; turn(id, () => { if (sheet?.demand) demandSheet(); }); }
     else if (id.startsWith('bid-')) { sheet.bid[id.slice(4)] = +v; paintBid(); }
     else if (id === 'owns') { ui.owns = v; turn(id, () => { if (sheet?.deal) dealSheet(sheet.deal); }); }
@@ -2648,7 +2662,7 @@ function boot(kept) {
     if (s.begun && !online) Keep.send(s, true); rewelcome();
   });
   theme(); draw(true); if (!kept || kept.hi || !s.begun) welcome(true); if (kept?.w) { w = kept.w; wizard(); }
-  lookAhead(); document.documentElement.dataset.up = '1'; try { sessionStorage.removeItem('manager-again'); } catch { /* private mode */ } // the page works, so index.html needn't fetch it again
+  lookAhead(); askReport(); document.documentElement.dataset.up = '1'; try { sessionStorage.removeItem('manager-again'); } catch { /* private mode */ } // the page works, so index.html needn't fetch it again
 }
 // Two tabs: the one you come back to goes on from what was saved last, instead of saving its own older company over it
 function rejoin() { if (document.hidden || busy || w || !Keep.moved()) return; const x = Keep.load(); if (x.state === 'ok') { if (up()) shut(); s = x.s; stored = 'ok'; E.cleanPlan(s); draw(); if (!$('welcome').hidden) welcome(false); } else if (x.state === 'newer') Keep.refresh(); }

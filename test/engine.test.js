@@ -1370,3 +1370,10 @@ test('fixed and variable cost are made of their parts, and the changes add up', 
   const Va = await import('../docs/vary.js'); let s = newGame({ seed: 6, level: 'normal' });
   for (let i = 0; i < 20 && !s.over; i++) { s = step(s, { noise: true }); const h = s.history.at(-1), e = Va.even(h); for (const k of ['fixed', 'vary']) { const x = Va.compare(s, k); assert(Math.abs(x.now - e[k]) < 10, `${h.m} ${k} ${x.now} ${e[k]}`); if (x.was !== null && x.split) assert(Math.abs(x.split.more + x.split.each - (x.now - x.was)) <= 1); } }
 });
+test('a demand report every month brings the managers closer to the orders, costs half and never gives the truth away', async () => {
+  const Dm = await import('../docs/demand.js'), E = await import('../docs/engine.js'), O = await import('../docs/orders.js'), Sh = await import('../docs/stores.js');
+  const run = kind => { let s = newGame({ seed: 9, level: 'normal' }), miss = 0, n = 0; s.plan.panel = kind; s.b.cash += 5e6; s.b.capital += 5e6; for (let i = 0; i < 16 && !s.over; i++) { const q = i ? E.homeOf(s) : null, paid = E.step(s, { noise: true }); s = paid; const h = s.history.at(-1), w = h.want - Sh.single(h); if (i > 3 && w > 20) { miss += Math.abs(q / w - 1); n++; } Dm.pulse(s); O.rein(s); E.cleanPlan(s); } return { s, miss: miss / n }; };
+  const a = run(null), b = run('test'); assert.equal(Dm.told(a.s), null); assert(b.miss < a.miss, `${b.miss} ${a.miss}`);
+  const s = b.s, x = Dm.thisMonth(s); assert(x && x.range[0] < x.range[1]); assert(Dm.kept(s).length > 3); assert.equal(Dm.pulse(s), null); assert(Dm.monthly(s, 'test') <= Dm.cost(s, 'test') * 0.51);
+  assert.equal(Dm.due(s), 'test'); const full = Dm.make(s, 'test', true); assert.deepEqual(Object.keys(full.by), [s.plan.quality]); Dm.file(s, full); assert.equal(Dm.due(s), null); Dm.file(s, full); assert.equal(Dm.reports(s).filter(y => y.m === s.month).length, 1);
+});
