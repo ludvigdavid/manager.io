@@ -11,7 +11,7 @@ import * as Mk from './markets.js';
 import * as De from './deals.js';
 import * as Sa from './shares.js';
 import * as Mn from './mna.js';
-import { esc, ic, ck, seg, chart, curves, costPicture, margins, profits, demandOver, short, num, roll, setNum, formats } from './parts.js';
+import { esc, ic, ck, seg, chart, curves, costPicture, margins, profits, demandOver, monthly, short, num, roll, setNum, formats } from './parts.js';
 import * as R from './reports.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
@@ -28,6 +28,7 @@ import * as St from './staff.js';
 import * as Bon from './bonus.js';
 import * as P from './people.js';
 import * as Cash from './cash.js';
+import * as Gr from './growth.js';
 import * as Dl from './delta.js';
 import * as Adv from './advice.js';
 import * as Eco from './economics.js';
@@ -52,7 +53,7 @@ import * as Sh from './stores.js';
 import * as Up from './upcoming.js';
 import * as Ch from './change.js';
 
-export const VERSION = '0.72.5';
+export const VERSION = '0.73.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -64,7 +65,7 @@ const share = (a, b) => (b ? a / b * 100 : 0);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const set = { theme: 'auto', tips: true, toured: false, seen: {}, ...store.get('manager-settings') };
 let s, tab = 'home', busy = false, sheet = null;
-const ui = { hero: 'profit', report: 'bs', span: 'month', at: null, budget: 'follow', undo: null, page: 'aims', rank: 'share', areas: new Set(), theory: new Set() };
+const ui = { hero: 'profit', report: 'pl', show: 'revenue', long: '12', span: 'month', at: null, budget: 'follow', undo: null, page: 'aims', rank: 'share', areas: new Set(), theory: new Set() };
 // stored: how the company was found when the page opened. online: the one in the preview's database, when it isn't the one shown
 let stored = 'none', online = null, looking = false;
 const save = () => { if (!s.begun) return; if (Keep.save(s) || Keep.lost()) Keep.send(s); };
@@ -82,7 +83,8 @@ const row = (o) => `<${o.a ? 'button' : 'div'} class="row ${o.c || ''}" ${o.a ? 
 const term = (name, v, text, c = '', sub = '') => `<div class="row exp ${c}"><button data-a="explain" aria-expanded="false"><span class="t">${name}${sub ? `<small>${sub}</small>` : ''}</span><span class="a">${v}</span>${ic('go', 'go')}</button><p hidden>${text}</p></div>`;
 const fig = (name, v, sub = '', more = '', c = '') => TERMS[name] ? term(name, v, TERMS[name] + (more ? ' ' + more : ''), c, sub) : `<div class="row ${c}"><span class="t">${name}${sub ? `<small>${sub}</small>` : ''}</span><span class="a">${v}</span></div>`;
 // A change since an earlier month. The arrow shows the direction, the colour if it is good or bad, and the word says it to screen readers.
-const dl = (now, was, o) => { const c = Dl.change(now, was, o); return c ? `<span class="dl ${c.state}">${c.dir ? `<i aria-hidden="true">${c.dir > 0 ? '\u25B2' : '\u25BC'}</i>` : ''}${c.text}${c.state ? `<span class="vh"> ${c.state === 'up' ? 'better' : 'worse'}</span>` : ''}</span>` : ''; };
+const short2 = n => Math.abs(n) >= 1e6 ? `${n < 0 ? '\u2212' : ''}${(Math.abs(n) / 1e6).toFixed(Math.abs(n) >= 1e8 ? 0 : Math.abs(n) >= 1e7 ? 1 : 2)}M` : fmt(n);
+const dl = (now, was, o) => dlt(Dl.change(now, was, o)), dlt = c => { return c ? `<span class="dl ${c.state}">${c.dir ? `<i aria-hidden="true">${c.dir > 0 ? '\u25B2' : '\u25BC'}</i>` : ''}${c.text}${c.state ? `<span class="vh"> ${c.state === 'up' ? 'better' : 'worse'}</span>` : ''}</span>` : ''; };
 /* The closed month beside the one before, and beside the same month last year when there is one. */
 function changeTable(h) {
   const { month, year } = Dl.before(s.history, h); if (!month) return '';
@@ -479,7 +481,7 @@ const AREAS = {
   production: { get name() { return buys() ? 'Purchasing' : 'Production'; }, get icon() { return buys() ? 'truck' : 'factory'; }, v: () => E.drop(s) === 'all' && !s.plan.make ? 'Direct' : `${fmt(s.plan.make)} pairs`, sub: () => s.notice === 'follow' ? 'You set the number again' : E.drop(s) === 'all' ? 'Sent by the supplier' : buys() ? from().lead && s.plan.make ? `To sell from ${E.monthName(s.month + 1)}` : from().name : `Can make ${fmt(E.makes(s))}`,
     ctl: () => ['make', 'source', ...(buys() ? ['drop'] : []), ...(ownNext() ? ['fill'] : []), ...(ownNext() ? ['workers', 'lines'] : [])], rows: () => [['use', buys() ? 'Ordered last month' : 'Made last month', last() ? fmt(last().made) : '\u2013', last() ? last().bought ? `${fmt(last().bought)} of them bought` : `In ${E.monthName(last().m)}` : 'After the first month']] },
   product: { name: 'Product', icon: 'layers', v: () => E.quality(s).name, sub: () => s.model ? `New one in ${s.model} ${s.model > 1 ? 'months' : 'month'}` : s.plan.model ? 'New one on its way' : `${kr(E.materialCost(s))} a pair${costMove(', ')}`, ctl: () => ['quality', 'model'], rows: () => [] },
-  sales: { name: 'Sales', icon: 'bag', v: () => last() ? `${fmt(last().sold)} pairs<small>${(x => x && last().sold ? `${dl(last().sold, x.sold, { unit: 'pairs' })} ` : '')(Dl.before(s.history, last()).month)}in ${E.monthName(last().m)}</small>` : 'None yet', sub: () => ranOut(last()) ? `${fmt(Mk.all(last()).missed)} missed` : `${kr(s.plan.price)}${s.plan.promo === 'none' ? ' a pair' : `, ${['', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === s.plan.promo)]}`}`,
+  sales: { name: 'Sales', icon: 'bag', v: () => last() ? `${short2(last().pl.revenue)} kr<small>${(x => (x?.pl.revenue && last().sold ? `${dl(last().pl.revenue, x.pl.revenue)}<span class="wide"> on ${x.m === last().m - 12 ? 'last year' : E.monthName(x.m)}</span>` : `in ${E.monthName(last().m)}`))((b => b.year || b.month)(Dl.before(s.history, last())))}</small>` : 'None yet', sub: () => ranOut(last()) ? `${fmt(Mk.all(last()).missed)} missed` : `${kr(s.plan.price)}${s.plan.promo === 'none' ? ' a pair' : `, ${['', '\u221210%', '\u221225%'][C.promos.findIndex(x => x.id === s.plan.promo)]}`}`,
     ctl: () => ['price', 'promo', ...(s.plan.place === 'home' ? [] : ['reps'])], rows: () => [['sold', 'Pairs sold', last() ? fmt(last().sold) : '\u2013', last() ? `${fmt(last().online)} online, ${fmt(last().sold - last().online)} to shops` : 'After the first month'], ['supply', 'Supply and demand', marketState(), last() ? `${fmt(Eco.balance(last()).demand)} ordered, ${fmt(Eco.balance(last()).supply)} to sell` : 'After the first month'], ['', 'Stores', storesV(), storesWord(), 'stores'], ['volume', 'Demand over time', '', s.history.length > 2 ? `${fmt(avg3(demandLine(), Math.min(60, s.history.length) - 1))} pairs a month on average, 3 months` : 'Month by month, with the economy'], ['price', 'Pricing tools', '', last() ? priceWord() : 'Demand, costs and what is left', 'tool'], ['customers', 'Customer base', fmt(K.size(s.customers)), last()?.base === undefined ? 'People who may come back' : `${fmt(last().again)} came back in ${E.monthName(last().m)}`]] },
   marketing: { name: 'Marketing', icon: 'horn', v: () => kr(adsCost()), sub: () => { const h = last()?.ads && Ads.sum([last()]); return ranOut(last()) && !h?.orders ? `Nothing to sell` : h?.clicks ? `${fmt(h.orders)} ${h.orders === 1 ? 'order' : 'orders'} in ${E.monthName(last().m)}` : s.history.length ? `Reputation ${Math.round(s.brand)}` : 'Not known yet'; }, ctl: () => ['channels'], rows: () => [...(last() ? [['ads', 'Results from the ads', perKr(Ads.sum(adMonths(3)).roas), `Sales for each krona of ads${adMonths(3).length > 1 ? `, average of ${adMonths(3).length} months` : ''}`]] : []), ...(E.has(s, 'marketing') && last() ? [['adtips', 'Your marketing manager\u2019s view', '', Adv.adBudget(s)?.title || tipsNow()[0]?.t || 'Nothing stands out']] : []), ['brand', 'Reputation', Math.round(s.brand), 'Out of 100'], ['research', 'Market research', watchWord(), watchSub(), 'edit']] },
   management: { name: 'Management', icon: 'people', v: () => `${count(s.plan.managers)} hired`, sub: () => (n => (n > 1 ? `${E.role(s, C.managers.find(x => s.plan.managers[x.id]).id).name} and ${n - 1} more` : led(s.plan.managers) || 'You run it yourself'))(count(s.plan.managers)), ctl: () => [], rows: () => [...C.managers.filter(x => employed(x.id)).map(x => [x.id, E.role(s, x.id).name, '', E.has(s, x.id) && who(x.id) ? `${esc(who(x.id).name)}. ${bossState(x.id)}` : bossState(x.id), 'boss']), ['raise', 'Pay review', raiseWord(), january() ? `Salaries go up by ${pctf(Pay.raise(s))} from February` : 'Every January', 'edit'], ['bonus', 'Bonus', bonusWord(), bonusNow() ? `${kr(bonusNow())} so far this year` : 'By results, paid in January', 'edit']] },
@@ -494,7 +496,7 @@ const buyCost = () => { const n = De.planned(s) + Sa.planned(s); return n ? kr(M
 const buyRow = () => ['', 'Companies and shares', buyCost(), buyWord(), 'companies'];
 const soldTo = f => `${fmt(f.online)} online, ${fmt(f.shops)} to shops${f.abroad ? `, ${fmt(f.abroad)} abroad` : ''}`;
 const itemsOf = () => Stock.items(s), cameIn = f => f.own ? 'Made' : 'Bought';
-AREAS.stock = { name: 'Inventory', icon: 'box', v: () => `${fmt(s.units)} pairs`, sub: () => !s.units && ranOut(last()) ? `Ran out in ${E.monthName(last().m)}` : E.space(s) ? `Room for ${fmt(E.space(s))}` : 'Full', ctl: () => ['place'],
+AREAS.stock = { name: 'Inventory', icon: 'box', v: () => `${fmt(s.units)} ${s.units === 1 ? 'pair' : 'pairs'}`, sub: () => !s.units && ranOut(last()) ? `Ran out in ${E.monthName(last().m)}` : E.space(s) ? `Room for ${fmt(E.space(s))}` : 'Full', ctl: () => ['place'],
   rows: () => itemsOf().flatMap(x => { const f = x.months[x.months.length - 1]; return [...(f ? [['', `In stock when ${E.monthName(f.m)} began`, fmt(f.open)], ['', cameIn(f), '+' + fmt(f.made)], ['', 'Sold', '\u2212' + fmt(f.sold), soldTo(f)], ...(f.missed > 0 ? [['', 'Orders missed', fmt(f.missed), 'There were no pairs left']] : [])] : []), ['stock', x.name, fmt(x.units), f ? 'In stock now. See month by month' : 'In stock now']]; }) };
 const lands = () => Mk.list(s), opensIn = x => E.monthName(s.month + x.wait), abroadOn = () => lands().length > 0 || !!s.plan.enter;
 const areasNow = () => ['production', 'stock', 'product', 'sales', 'abroad', 'marketing', 'management', 'money'].filter(k => k !== 'abroad' || abroadOn()).filter(k => k !== 'management' || count(s.plan.managers) + count(s.managers));
@@ -569,12 +571,26 @@ function reportView() {
   const table = (list, titles, tag = '') => list.map((g, i) => {
     const rows = g.filter(k => d.empty || R.PLSums.has(k) || R.always.has(k) || R.valueOf(d.h, k) || (d.old && R.valueOf(d.old, k)));
     return `<div class="rg">${titles?.[i] ? `<h3>${titles[i]}</h3>` : ''}${rows.map(k => { const v = R.valueOf(d.h, k), sum = R.PLSums.has(k); return `<button class="rl${sum ? ' sum' : ''}${R.grand.has(k) ? ' grand' : ''}" data-a="line" data-id="${k}"><span>${R.nameOf(k)}</span><b class="${v < 0 && sum ? 'neg' : ''}">${val('r-' + tag + k, v)}</b>${two ? `<i>${pl ? (d.h.pl.revenue ? num('pc-' + k, share(v, d.h.pl.revenue), 'pct') : '\u2013') : val('o-' + tag + k, R.valueOf(d.old, k))}</i>` : ''}</button>`; }).join('')}</div>`; }).join('');
-  return `${reportTop()}${Sa.hasGroup(s) ? seg('books', [['own', 'Your company'], ['group', 'The group']], inGroup() ? 'group' : 'own', 'Whose books') : ''}
+  return `${reportTop()}${Sa.hasGroup(s) ? seg('books', [['own', 'Your company'], ['group', 'The group']], inGroup() ? 'group' : 'own', 'Whose books') : ''}${pl ? trendBox() : ''}
     ${n && ui.report !== 'bs' ? seg('span', [['month', 'Month'], ['year', 'Year to date']], ui.span, 'Period') : ''}
     <section class="rep${two ? ' cmp2' : ''}"><div class="rh"><p>${esc(s.name)}${inGroup() ? ', the group' : ''}</p><h2>${name}</h2><div class="rw"><span>${d.when}</span>${n > 1 ? `<button class="round" data-a="at" data-id="-1" aria-label="Previous month" ${d.at ? '' : 'disabled'}>${ic('back')}</button><button class="round" data-a="at" data-id="1" aria-label="Next month" ${d.at < n - 1 ? '' : 'disabled'}>${ic('go')}</button>` : ''}</div></div>
       <div class="rc"><span>Amounts in kr</span><b>${d.head}</b>${two ? `<i>${pl ? '% of sales' : d.oldHead}</i>` : ''}</div>
       ${table(groups, names)}${ui.report === 'cf' ? `<div class="rn"><h2>Note: operating activities by payment</h2></div>${table(R.paidRows, null, 'n-')}` : ''}
       <p class="rf">${d.empty ? `The figures are filled in when you close ${E.monthName(s.month)}.` : ui.report === 'bs' ? `${s.under && d.at === n - 1 ? `Equity is negative. ${underText()} ` : ''}Total assets equal total equity and liabilities.` : ui.report === 'cf' ? 'Cash at the end is the same figure as in the balance sheet.' : 'Net profit is carried to equity in the balance sheet.'} ${inGroup() ? 'The companies you control are added line by line. ' : ''}Tap a line for an explanation.</p></section>${d.empty || !n || inGroup() ? '' : (ui.report === 'pl' ? marketRows(ui.span === 'year' ? upTo(d.at) : [s.history[d.at]]) : '') + keyFigures(d.at)}`;
+}
+/* The company month by month, on top of the income statement: what came in, what was left, and how it has grown. */
+const SPANS = n => [['12', '12 months'], ...(n > 12 ? [['36', '3 years']] : []), ...(n > 36 ? [['all', 'All']] : [])];
+const trendBox = () => { const n = s.history.length; if (!n) return ''; const long = SPANS(n).some(x => x[0] === ui.long) ? ui.long : '12';
+  return `<section class="pan trend">${seg('show', [['revenue', 'Revenue'], ['profit', 'Profit'], ['margin', 'Margin'], ['roe', 'ROE']], ui.show, 'Figure')}<div class="vo"><div><p class="mut sm" id="tr-m"></p><b id="tr-n"></b></div><div><p class="mut sm" id="tr-t"></p><b id="tr-g"></b></div></div>${n > 1 ? '<div class="chart" id="tr-c"></div>' : ''}${n > 12 ? seg('long', SPANS(n), long, 'Time') : ''}<div class="pdc" id="tr-x"></div>${n > 2 ? `<p class="mut sm" id="tr-l" style="margin-top:10px"></p>` : ''}</section>`; };
+function drawTrend() {
+  const L = ledger(), n = L.length, k = ui.show, X = Gr.SHOW[k], kr_ = X.unit === 'kr'; if (!$('tr-n')) return; const count = ui.long === 'all' ? n : Math.min(n, +ui.long), from = n - count, wide = count > 24 ? 12 : 3, v = L.map(X.of);
+  const text = j => { const i = from + j, g = Gr.at(L, i, k), m = L[i].m, big = z => `${short2(z)}<small> kr</small>`, known = Rs.market(s) && !inGroup(), side = k === 'revenue' ? Gr.beside(L, i, known) : null, signed1 = z => `${z < 0 ? '\u2212' : '+'}${pctf(Math.abs(z))}`;
+    $('tr-m').textContent = E.dated(m); $('tr-n').innerHTML = kr_ ? `${fmt(g.now)}<small> kr</small>` : pctf(g.now); $('tr-n').className = g.now < 0 ? 'neg' : ''; $('tr-t').textContent = g.was ? `From ${g.year ? E.dated(g.was.m) : E.monthName(g.was.m)}` : ''; $('tr-g').innerHTML = g.d ? dlt(g.d) : '';
+    $('tr-x').innerHTML = [[g.n < 12 ? `${g.n} ${g.n > 1 ? 'months' : 'month'}` : '12 months', kr_ ? big(g.total) : pctf(g.total)], ...(g.long ? [[`${kr_ ? 'Growth' : 'Change'}${g.long.n < 12 ? ', 3 mo' : ''}`, dlt(g.long.d)]] : []), ...(side === null ? [] : [[known ? 'The market' : 'Price rises', signed1(side)]])].map(([t, z]) => `<span>${t}<b>${z}</b></span>`).join(''); };
+  slot('tr-l', `Line: ${wide}-month average.${n > 23 ? ' Growth is on the year before.' : ''}${n < 13 ? ' Growth against last year comes after twelve months.' : ''}`);
+  if (n < 2) return text(0);
+  const avg = i => { const l = v.slice(Math.max(0, i - wide + 1), i + 1); return l.reduce((a, b) => a + b, 0) / l.length; };
+  monthly($('tr-c'), { data: L.slice(from).map((h, j) => ({ x: count <= 12 ? mlabel(h.m) : h.m % 12 ? '' : E.calendar(h.m), y: v[from + j], avg: avg(from + j) })), axis: kr_ ? short : z => `${+z.toFixed(1)}%`.replace('-', '\u2212'), onPick: text, label: `${X.name} each month: ${L.slice(-12).map(h => `${E.monthName(h.m)} ${kr_ ? fmt(X.of(h)) : pctf(X.of(h))}`).join(', ')}. Use the arrow keys to look at one month.` });
 }
 /* Key figures under each report, for the month that is shown. */
 const asOf = at => ({ ...s, b: s.history[at].b, history: s.history.slice(0, at + 1) });
@@ -1228,7 +1244,7 @@ function draw(enter) {
   $('tabs').querySelectorAll('button').forEach((b, i) => { const on = b.dataset.id === tab; if (on) { b.setAttribute('aria-current', 'page'); $('tabs').style.setProperty('--i', i); } else b.removeAttribute('aria-current'); });
   $('close').hidden = tab !== 'home';
   if (!busy) $('close').firstChild.textContent = s.over ? 'See how it ended' : `Close ${E.monthName(s.month)}`;
-  if (tab === 'home') { paintAreas(); paintAds(); } else if (tab === 'strategy') { drawShare(); openTheories(); }
+  if (tab === 'home') { paintAreas(); paintAds(); } else if (tab === 'money') drawTrend(); else if (tab === 'strategy') { drawShare(); openTheories(); }
   tip(place(), v.querySelector('h1 + .segs') || v.querySelector('h1'));
 }
 
@@ -2094,6 +2110,7 @@ const A = {
     else if (id === 'dmview' || id === 'dmq') { ui[id] = v; turn(id, () => { if (sheet?.demand) demandSheet(); }); }
     else if (id.startsWith('bid-')) { sheet.bid[id.slice(4)] = +v; paintBid(); }
     else if (id === 'owns') { ui.owns = v; turn(id, () => { if (sheet?.deal) dealSheet(sheet.deal); }); }
+    else if (id === 'show' || id === 'long') { ui[id] = v; drawTrend(); }
     else if (id === 'vwho') { ui.who = v; turn(id, () => { if (sheet?.volume) volumeSheet(); }); }
     else if (id === 'vback') { ui.back = v; turn(id, () => { if (sheet?.volume) volumeSheet(); }); }
     else if (id === 'chart') { ui.chart = v; setTimeout(() => { if (sheet?.tool) { drawTool(); paintTool(); } }, 0); }
@@ -2136,7 +2153,7 @@ const A = {
     slot('w-facts', wizFacts()); if ($('w-facts')) roll($('w-facts'));
   },
   setvision: (_, v, el) => { s.vision = v; save(); [...el.parentNode.children].forEach(x => x.setAttribute('aria-checked', x === el)); slot('v-aims', aimRows()); },
-  meeting: n => meetingSheet(n), toreports: k => { ui.at = null; if (['pl', 'bs', 'cf'].includes(k)) ui.report = k; else if (ui.report === 'budget') ui.report = 'pl'; tab = 'money'; draw(true); toTop(); },
+  meeting: n => meetingSheet(n), toreports: k => { ui.at = null; if (k === 'growth') { k = 'pl'; ui.show = 'revenue'; } if (['pl', 'bs', 'cf'].includes(k)) ui.report = k; else if (ui.report === 'budget') ui.report = 'pl'; tab = 'money'; draw(true); toTop(); },
   annual: ref => abroad(landOf(String(ref).split('.')[0]), () => annualSheet(ref)), anline: (k, v, el) => { const old = dlg.querySelector('.anx'), same = old?.previousElementSibling === el; old?.remove(); if (!same) el.insertAdjacentHTML('afterend', `<p class="anx mut sm" role="status">${An.textOf(k)}</p>`); },
   myvision: () => visionSheet(), where: () => abroad(shownLand(), whereSheet), reasons: id => abroad(landOf(id), () => reasonSheet(id)), learn: id => learnSheet(id), watch: () => watchSheet(), rival: id => abroad(landOf(id), () => rivalSheet(id)), risk: () => riskSheet(), figures: at => figuresSheet(at), dupont: at => dupontSheet(at), numbers: () => numbersSheet(), finding: (id, n) => findingSheet(id, n), estimate: () => estimateSheet(), back: () => result(), position: () => positionSheet(), pressure: () => abroad(shownLand(), pressureSheet),
   gomarket: () => { ui.page = 'market'; tab = 'strategy'; draw(true); toTop(); },

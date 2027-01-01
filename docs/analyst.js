@@ -1,5 +1,6 @@
 // The analyst: once a month, what stood out in the closed months and why, across the whole company. Only what the books and the company's own figures show.
 // Explains and never decides: no advice, no guesses about the months to come. insights() is pure, note() remembers what has been told so that nothing is repeated.
+import * as Gr from './growth.js';
 import { COMPANY as C } from './company.js';
 import * as E from './engine.js';
 import * as Y from './economy.js';
@@ -10,7 +11,7 @@ import * as Sh from './stores.js';
 
 const A = C.analyst, r = Math.round, kr = n => E.fmt(r(n)) + '\u00a0kr', pairs = n => `${E.fmt(r(n))} ${r(n) === 1 ? 'pair' : 'pairs'}`, pct = v => r(v) + '%', name = m => E.monthName(m), about = n => kr(Math.abs(n) >= 20000 ? r(n / 1000) * 1000 : r(n / 100) * 100);
 const sum = (l, f) => l.reduce((a, x) => a + f(x), 0), mean = (l, f) => l.length ? sum(l, f) / l.length : 0, inText = t => t.charAt(0).toLowerCase() + t.slice(1), way = v => (v > 0 ? '+' : v < 0 ? '\u2212' : '') + kr(Math.abs(v)), list = l => l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0];
-const LINK = { result: ['Income statement', 'toreports', 'pl'], cash: ['Cash flow statement', 'toreports', 'cf'], demand: ['Demand over time', 'detail', 'volume'], price: ['Pricing tools', 'tool', 'price'], costs: ['Costs and break-even', 'tool', 'costs'], ads: ['Results from the ads', 'detail', 'ads'], customers: ['Your customers', 'detail', 'customers'], stock: ['In stock', 'detail', 'stock'], stores: ['Stores', 'stores', ''], dupont: ['DuPont formula', 'dupont', '0'], team: ['Sales team', 'edit', 'reps'] };
+const LINK = { growth: ['Revenue month by month', 'toreports', 'growth'], result: ['Income statement', 'toreports', 'pl'], cash: ['Cash flow statement', 'toreports', 'cf'], demand: ['Demand over time', 'detail', 'volume'], price: ['Pricing tools', 'tool', 'price'], costs: ['Costs and break-even', 'tool', 'costs'], ads: ['Results from the ads', 'detail', 'ads'], customers: ['Your customers', 'detail', 'customers'], stock: ['In stock', 'detail', 'stock'], stores: ['Stores', 'stores', ''], dupont: ['DuPont formula', 'dupont', '0'], team: ['Sales team', 'edit', 'reps'] };
 
 /** An average month of some closed months, at home: what a pair brings in, what it costs, and the costs that stay the same. */
 function month(l) {
@@ -32,6 +33,11 @@ const LOOK = {
     return { worth: Math.abs(d), title: `Profit ${d > 0 ? 'rose' : 'fell'} by ${about(Math.abs(d))}`, text: `It went from ${kr(a.pre)} in ${name(p.m)} to ${kr(b.pre)} before tax. Most of it: ${inText(most[0])}, ${way(r(most[1] / 100) * 100)}.${back ? ` ${back[0]} pulled the other way with ${way(r(back[1] / 100) * 100)}.` : ''}${tide ? ` ${name(h.m)} is usually ${usual > 0 ? 'stronger' : 'weaker'} than ${name(p.m)} in the trade, by about ${pct(Math.abs(usual) * 100)}, so a part of this is the season.` : ''}${most[0] === 'Wages in production' ? ' Wages follow the pairs into stock, and become a cost when the pairs are sold or when there is nothing to make.' : ''}`, rows: [['Profit in ' + name(p.m), kr(a.pre)], ...big.map(x => [x[0], way(x[1])]), ...(x => Math.abs(x) >= 1 ? [['Small things', way(x)]] : [])(d - sum(big, y => y[1])), ['Profit in ' + name(h.m), kr(b.pre)]], link: LINK.result, rest: 2 };
   },
   // The same month a year ago, where the season is the same
+  // Sales over three months against the same months last year, when that has turned
+  course({ s }) {
+    const x = Gr.turn(s); if (!x) return null; const w = Gr.words(x);
+    return { worth: Math.abs(x.rev - x.old) / 3, rest: 9, title: w.title.replace('Our', 'The company\u2019s'), text: w.text.replace('we sold', 'the company sold').replace('what we get', 'what the company gets').replace('We also turned', 'The company also turned'), rows: [['Three months', `${kr(x.old)} \u2192 ${kr(x.rev)}`], ['Pairs', `${x.sold < 0 ? '\u2212' : '+'}${pct(Math.abs(x.sold))}`], ['Sales for each pair', `${x.each < 0 ? '\u2212' : '+'}${pct(Math.abs(x.each))}`]], link: LINK.growth };
+  },
   year({ s, h }) {
     const o = s.history[s.history.length - 13]; if (!o || !o.sold) return; const a = month([o]), b = month([h]), up = b.rev / a.rev - 1, fixed = x => x.rev - x.direct - x.pre, d = b.pre - a.pre, grew = fixed(b) - fixed(a);
     return { worth: Math.abs(d) * 0.7, title: `${pct(Math.abs(up * 100))} ${up >= 0 ? 'more' : 'less'} sales than last ${name(h.m)}`, text: `The season is the same, so this says more than last month does. Sales went from ${kr(a.rev)} to ${kr(b.rev)}, and profit before tax from ${kr(a.pre)} to ${kr(b.pre)}. ${up > 0 && d < 0 ? `The company is larger but earns less: the fixed costs are ${kr(grew)} higher a month, and each pair leaves ${kr(b.left)} against ${kr(a.left)}.` : `A pair leaves ${kr(b.left)} after shoes and delivery, against ${kr(a.left)} then.`}`, rows: [['Sales then and now', `${kr(a.rev)} \u2192 ${kr(b.rev)}`], ['Pairs sold', `${E.fmt(a.sold)} \u2192 ${E.fmt(b.sold)}`], ['Left on a pair', `${kr(a.left)} \u2192 ${kr(b.left)}`], ['Fixed costs', `${kr(fixed(a))} \u2192 ${kr(fixed(b))}`], ['Profit before tax', `${kr(a.pre)} \u2192 ${kr(b.pre)}`]], link: LINK.result, rest: 5 };

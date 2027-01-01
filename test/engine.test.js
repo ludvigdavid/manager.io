@@ -45,7 +45,7 @@ test('books balance and cash explains itself in every month, for every way of pl
   assert.equal(PL.reduce((a,k)=>a+h.pl[k],0),h.pl.net);assert(h.units>=0);if(h.units===0)assert.equal(h.b.inventory,0);
   assert(h.b.receivables>=0&&h.b.equipment>=0&&h.b.loan>=0)}}});
 test('step leaves the old state alone and repeats with the same seed',()=>{const s=newGame({seed:3}),c=JSON.stringify(s);const a=step(s),b=step(s);assert.equal(JSON.stringify(s),c);assert.deepEqual(a,b);forecast(s);assert.equal(JSON.stringify(s),c)});
-import * as Rs from '../docs/research.js';import * as Hire from '../docs/hiring.js';import * as Coach from '../docs/coach.js';import * as Sf from '../docs/staff.js';import * as De from '../docs/deals.js';import * as B from '../docs/budget.js';import * as En from '../docs/engine.js';import {readFileSync} from 'node:fs';
+import * as Gr from '../docs/growth.js';import * as Rs from '../docs/research.js';import * as Hire from '../docs/hiring.js';import * as Coach from '../docs/coach.js';import * as Sf from '../docs/staff.js';import * as De from '../docs/deals.js';import * as B from '../docs/budget.js';import * as En from '../docs/engine.js';import {readFileSync} from 'node:fs';
 const keys=Object.keys(B.LINES);
 test('levels add up to net profit, and budget lines cover every account',()=>{
  assert.deepEqual(keys.flatMap(k=>B.LINES[k].of).concat('tax').sort(),[...PL].sort());
@@ -1070,4 +1070,11 @@ test('a company that loses money is priced for its customers, and what it gives 
   const a = De.advise(loss, w); assert(a.low <= a.worth && a.worth <= a.high); assert(a.worth < x.sales * 3, [a.worth, x.sales].join()); assert(De.words(loss, w, a).join(' ').includes('in a row')); assert(!/NaN|undefined/.test(De.words(loss, w, a).join(' ')));
   s.plan.buy = v.id; const was = s.scale || 1; s = step(s); const top = s.scale; if (s.deals.length) { for (let i = 0; i < Co.deals.leaves + 2 && !s.over; i++) s = step(s); assert(Math.abs(s.scale - was - (top - was) * Co.deals.stays) < 0.002, [was, top, s.scale].join()); }
   const old = JSON.parse(JSON.stringify(loss)); old.mail = [{ id: 'x', m: 1, f: {}, s: 'Lyra would be worth buying', b: ['The owners want 200 000 kr. By my sums it is worth about 35 500 000 kr to us.'], l: [] }]; assert(!En.upgrade(old).mail[0].b[0].includes('35 500'));
+});
+test('growth compares with the same month last year, and a turn is told once', () => {
+  let s = newGame({ seed: 91, level: 'normal', setup: { place: 'factory', position: 'premium', sales: 'both' } }); s.b.cash += 2e7; s.b.capital += 2e7; for (let i = 0; i < 27; i++) { s.plan.make = 500; s.plan.workers = 3; s = step(s); }
+  const l = s.history; for (const [i, h] of l.entries()) h.pl.revenue = i < 12 ? 100000 : i < 24 ? 110000 : 90000;
+  assert.equal(Gr.at(l, 0, 'revenue').d, null); assert.equal(Gr.at(l, 5, 'revenue').year, false); const x = Gr.at(l, 23, 'revenue'); assert(x.year && x.d.text === '+10%' && x.long.n === 12 && x.long.d.text === '+10%' && x.total === 1320000, JSON.stringify(x)); assert.equal(Gr.at(l, 16, 'revenue').long.n, 3);
+  for (const k of Object.keys(Gr.SHOW)) for (let i = 0; i < l.length; i++) assert(Number.isFinite(Gr.at(l, i, k).now) && Number.isFinite(Gr.at(l, i, k).total));
+  assert.equal(Gr.turn(s).dir, 'down'); assert(!/NaN|undefined|Infinity/.test(Gr.words(Gr.turn(s)).text)); s.managers = s.plan.managers = { ...s.managers, sales: true, cfo: true }; assert.equal(Voice.voices(s).filter(v => /-course-down/.test(v.id)).length, 1); assert.equal(Gr.turn({ ...s, history: l.slice(0, 17) }), null);
 });

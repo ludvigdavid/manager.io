@@ -19,6 +19,7 @@ import * as Cash from './cash.js';
 import { why as ranOut } from './planning.js';
 import * as Mk from './markets.js';
 import * as De from './deals.js';
+import * as Gr from './growth.js';
 import * as W from './watch.js';
 import * as Coach from './coach.js';
 import * as Ch from './change.js';
@@ -107,6 +108,7 @@ export function voices(real, help = true, all = false) {
   for (const c of [(s.month % 3 === 1 ? Ch.advice(s) : null)]) if (c) out.push({ who: c.who, area: 'product', id: `${c.who}-shoe-${c.quality}`, level: 0.6, title: `I would change to a ${nameOf(c.quality)} shoe`, text: `At ${kr(c.price)} I count on ${band(c.orders.later)} pairs a month once people believe in it, and about ${kr(r(c.gain / 1000) * 1000)} more a month than today. ${c.cost > 5000 ? `Before that it costs about ${kr(r(c.cost / 10000) * 10000)}. ` : ''}The price, the pairs${c.staff === null ? '' : ', the staff'} and the shoe have to change together, so I have made one plan.`, link: ['shoe', c.quality] });
   { const c = Ch.follow(s); if (c) out.push({ who: c.who, area: 'product', id: `${c.who}-shift-${c.m}-${c.plain ? 0 : c.n}`, level: c.undo || c.price || c.state === 'under' ? 0.75 : 0.45, title: `The ${nameOf(c.shoe)} shoe after ${c.n} ${c.n > 1 ? 'months' : 'month'}`, text: `${E.fmt(c.want)} pairs a month were ordered${c.plain ? '' : `, and I counted on ${band([c.lo, c.hi])}`}. The result before tax was ${kr(c.pre)} a month, against ${kr(c.before)} before the change. ${c.undo ? `It isn\u2019t working, and I would go back to ${nameOf(c.from)}.` : c.price ? s.plan.price === c.price.price || s.auto?.m === s.month && s.auto.done.some(x => x.key === 'price') ? `So I have changed the price to ${kr(s.plan.price)}.` : `I would ${c.price.price > s.plan.price ? 'raise' : 'lower'} the price to ${kr(c.price.price)} now.` : c.state === 'under' ? 'I would keep the price and make fewer pairs until the orders come.' : 'I would keep going as planned.'}`, link: c.undo ? ['shoe', c.from] : c.price ? ['shoe', c.shoe] : ['edit', 'price'] }); }
   for (const x of After.looks(s)) { const id = After.who(s, x.k); if (P.free(s, id) && (x.state === 'same' || x.state === 'unclear' && x.by !== 'you')) continue; const done = s.auto?.m === s.month && s.auto.done.some(y => y.key === x.k && y.to === x.from), w = After.words(s, x, done); out.push({ who: id, area: AREA[id], id: `${id}-after-${x.k}-${x.m}-${x.n}`, level: { failed: 0.65, unclear: 0.5, worked: 0.35, same: 0.25 }[x.state], title: w.title, text: w.text, link: After.LINK[x.k] }); }
+  { const x = Gr.turn(s), id = ['sales', 'cfo'].find(y => E.has(s, y)); if (x && id) { const w = Gr.words(x); out.push({ who: id, area: AREA[id], id: `${id}-course-${x.dir}`, level: { down: 0.62, slow: 0.4, up: 0.35 }[x.dir], title: w.title, text: w.text, link: ['toreports', 'growth'], rest: 6 }); } }
   const ask = Hire.asks(real); if (ask) out.push({ who: ask.who, area: 'management', id: `${ask.who}-hire-${ask.id}`, level: ask.can ? 0.5 : 0.35, title: ask.title, text: ask.text, link: ['boss', ask.id] });
   // What only the advisor says points at something that can be opened without the manager, and what belongs to an employed CFO is left out
   const list = !s.coach ? out : out.map(v => (s.coach[v.who] ? { ...v, who: 'advisor', link: OPENS[v.link[1]] || v.link } : v)).filter(v => v.who !== 'advisor' || !['meeting', 'proposal'].includes(v.link[0]) && v.link[1] !== 'cash');
@@ -119,6 +121,7 @@ const OTHERS = [[/^production-(pile|clear|full)/, ['marketing', 'sales']], [/^(p
 function trusted(s, v) {
   if (!P.free(s, v.who)) return [v];
   if (YOURS.test(v.id) || /-(shift|after)-/.test(v.id)) return [{ ...v, rest: Math.max(12, v.rest || 0) }];
+  if (/-course-/.test(v.id)) return [{ ...v, once: 1 }];
   const o = OTHERS.find(x => x[0].test(v.id)); if (o && !o[1].some(id => P.free(s, id))) return [v];
   return WAITS.test(v.id) && !(s.auto?.m === s.month && s.auto.done.some(x => x.who === v.who)) ? [{ ...v, level: Math.min(v.level, 0.3), once: 1 }] : [];
 }

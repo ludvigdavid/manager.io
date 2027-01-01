@@ -138,6 +138,19 @@ export function demandOver(el, { data, label, onPick }) {
   el.onpointerdown = el.onpointermove = at; el.onpointerleave = e => { if (e.pointerType === 'mouse') mark(null); }; el.onblur = () => mark(null);
   el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); mark(Math.max(0, Math.min(last, cur + d))); } }; mark(null);
 }
+/* A figure month by month: pale bars that can go below zero, a clear line for the average, and a month that can be tapped. */
+export function monthly(el, { data, label, axis = short, onPick }) {
+  const W = el.clientWidth || 320, H = 190, X = W - 44, base = H - 22, all = data.flatMap(d => [d.y, d.avg]), hi0 = Math.max(0, ...all), lo0 = Math.min(0, ...all), room = (hi0 - lo0 || 1) * 0.08, hi = hi0 + room, lo = lo0 < 0 ? lo0 - room : 0, y = v => 6 + (hi - v) / (hi - lo) * (base - 6), n = data.length, w = X / n, x = i => i * w + w / 2, bw = Math.max(1.5, Math.min(24, w * 0.55)), f = v => v.toFixed(1), last = n - 1;
+  const bar = (v, i) => { const h = Math.abs(y(v) - y(0)), q = Math.min(4, bw / 2, h), up = v >= 0, L = x(i) - bw / 2, e = y(v), k = up ? 1 : -1; return h < 0.5 ? '' : `<path d="M${f(L)} ${f(y(0))}V${f(e + k * q)}q0 ${f(-k * q)} ${f(q)} ${f(-k * q)}h${f(bw - 2 * q)}q${f(q)} 0 ${f(q)} ${f(k * q)}V${f(y(0))}Z"/>`; };
+  const size = Math.max(hi0, -lo0) || 1, step = 10 ** Math.floor(Math.log10(size)), tick = [1, 2, 5, 10].map(k => k * step / 2).filter(v => v <= size).at(-1) || size, ticks = [tick, -tick].filter(v => v < hi && v > lo), named = data.map((d, i) => (d.x ? i : -1)).filter(i => i >= 0), skip = Math.ceil(named.length * 40 / X), avg = data.map((d, i) => [x(i), y(d.avg)]);
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}">${ticks.map(v => `<path d="M0 ${f(y(v))}H${X}" stroke="var(--line)" stroke-dasharray="2 4"/><text x="${W}" y="${f(y(v) + 4)}" text-anchor="end">${axis(v)}</text>`).join('')}<path d="M0 ${f(y(0))}H${X}" stroke="var(--line)"/>
+    ${data.map((d, i) => `<g class="tb${w < 8 ? ' thin' : ''}${d.y < 0 ? ' low' : ''}" data-i="${i}">${bar(d.y, i)}</g>`).join('')}${n > 2 ? `<path d="${smooth(avg)}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
+    ${named.map((i, j) => ((named.length - 1 - j) % skip || n > 24 && x(i) < 14 ? '' : `<text x="${f(Math.min(X - 12, Math.max(14, x(i))))}" y="${H - 4}" text-anchor="middle">${data[i].x}</text>`)).join('')}</svg>`;
+  el.tabIndex = 0; el.setAttribute('role', 'img'); el.setAttribute('aria-label', label); let cur = last;
+  const mark = i => { cur = i; el.querySelectorAll('.tb').forEach(b => b.classList.toggle('on', +b.dataset.i === i)); onPick(i); }, at = e => { const i = Math.max(0, Math.min(last, Math.floor((e.clientX - el.getBoundingClientRect().left) / w))); if (i !== cur) mark(i); };
+  el.onpointerdown = el.onpointermove = at; el.onpointerleave = e => { if (e.pointerType === 'mouse') mark(last); };
+  el.onkeydown = e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (d) { e.preventDefault(); mark(Math.max(0, Math.min(last, cur + d))); } }; mark(last);
+}
 export function chart(el, { type, data, label, onPick, axis = short, at: rest = data.length - 1 }) {
   const W = el.clientWidth || 320, H = 150, right = 44, base = H - 22;
   const ys = data.map(d => d.y); let lo = Math.min(0, ...ys), hi = Math.max(0, ...ys);
