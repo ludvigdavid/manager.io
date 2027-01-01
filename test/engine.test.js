@@ -16,6 +16,7 @@ test('managers with free rein act instead of listing problems, and only ask for 
 test('orders and missed orders are kept apart for online and shops, also in months from older versions', () => {
   for (const seed of [4, 11]) { let s = grown(seed, 6); s.plan.reps = 3; let both = 0; for (let i = 0; i < 10; i++) { s.plan.make = Math.round(En.expected(s) * (i % 2 ? 0.6 : 1.2)); En.cleanPlan(s); s = step(s); const h = s.history.at(-1), x = Shp.split(h); assert.equal(x.web.want + x.shops.want, h.want - (h.bulk || 0)); assert.equal(x.web.missed + x.shops.missed, h.missed); assert(x.web.want - x.web.missed === h.online && x.shops.missed <= x.shops.want); if (x.shops.missed && x.web.missed) both++; const { web, ...old } = h, y = Shp.split(old); if (y.known) assert.deepEqual([y.web, y.shops], [x.web, x.shops]); assert(web >= 0); } }
 });
+import * as Cam from '../docs/campaigns.js';
 import * as Post from '../docs/mail.js';
 import * as Sa from '../docs/shares.js';import * as Af from '../docs/after.js';import * as Mn from '../docs/mna.js';
 test('FP&A explains the month from the books, costs a wage and repeats nothing', () => {
@@ -333,7 +334,7 @@ test('every employed manager has a point in the meeting, only about their own pa
 });
 import * as Ord from '../docs/orders.js';
 test('mad managers act within their own area, can be undone, and report the month after', () => {
-  const area = { cfo: ['loan', 'dividend', 'lines', 'insure'], production: ['drop', 'supplier', 'fill', 'workers', 'temps_workers', 'lines', 'follow', 'buffer', 'place'], sales: ['reps', 'temps_reps', 'terms', 'price', 'model', 'service', 'delivery', 'promo'], marketing: ['ads', 'promo', 'model', 'service', 'watch'] }, used = new Set(); let better = 0, worse = 0, held = 0;
+  const area = { cfo: ['loan', 'dividend', 'lines', 'insure'], production: ['drop', 'supplier', 'fill', 'workers', 'temps_workers', 'lines', 'follow', 'buffer', 'place'], sales: ['reps', 'temps_reps', 'terms', 'price', 'model', 'service', 'delivery', 'promo'], marketing: ['ads', 'camp_tv', 'camp_sponsor', 'camp_collab', 'promo', 'model', 'service', 'watch'] }, used = new Set(); let better = 0, worse = 0, held = 0;
   for (let k = 0; k < 24; k++) {
     let s = newGame({ seed: k * 7 + 2, level: ['easy', 'normal', 'hard'][k % 3], setup: { place: k % 2 ? 'factory' : 'home', position: 'value', sales: k % 2 ? 'both' : 'online' } }); if (!(k % 2)) s.plan.place = 'store'; s.b.cash += k % 4 * 5e5; s.b.capital += k % 4 * 5e5; s.plan.make = 200; s.plan.ads = { social: 30000 };
     for (let i = 0; i < 26 && !s.over; i++) {
@@ -1240,4 +1241,21 @@ test('a request in an email can be said yes to at once, and taken back again', (
 test('pairs from the European workshop lift the name by their share, next to own production', () => {
   const at = fill => { const s = grown(4, 8); s.b.cash += 1e7; s.b.capital += 1e7; s.plan.place = s.place = 'factory'; s.plan.fill = fill; s.plan.follow = false; s.plan.workers = s.workers = 1; s.units = 0; s.b.inventory = 0; s.stockLabour = 0; s.plan.price = 1400; s.plan.make = 2000; En.cleanPlan(s); return step(s, { noise: false }); };
   const a = at('agent'), b = at('near'); assert(a.history.at(-1).bought > 0 && b.history.at(-1).bought > 0); assert(b.brand > a.brand + 0.1, `${a.brand} ${b.brand}`);
+});
+
+test('marketing: every channel can be used, the books balance, a large campaign is paid once and can go wrong', () => {
+  let s = newGame({ seed: 5, setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 4e7; s.b.capital += 4e7;
+  for (const c of Co.channels) s.plan.ads[c.id] = c.cost ? Ads.usual(c, s) : 1; s = En.cleanPlan(s); const spend = Ads.total(s.plan.ads); s.plan.ads.email = 1e6; En.cleanPlan(s); assert(s.plan.ads.email <= Ads.top(Ads.find('email'), s));
+  s.plan.camps = { tv: true }; En.cleanPlan(s); assert(!s.plan.camps, 'a small company can\u2019t pay for TV'); assert(Cam.stop(s, 'tv'));
+  for (let i = 0; i < 14; i++) { s = step(s); assert(balances(s.b)); assert(!/NaN/.test(JSON.stringify(s))); }
+  assert(s.history.at(-1).ads.length >= 5 && spend > 0);
+  for (const h of s.history.slice(-12)) h.pl.revenue = 5e6; s.brand = 60; s.plan.camps = { tv: true, collab: true, sponsor: true }; En.cleanPlan(s); assert.equal(Object.keys(s.plan.camps).length, 3); s.b.cash += 1e7; s.b.capital += 1e7;
+  const paid = Cam.planned(s), ads = Ads.total(s.plan.ads), t = step(s); assert(balances(t.b)); assert.equal(-t.history.at(-1).pl.marketing, ads + paid); assert(!t.plan.camps && Cam.now(t, 'tv') && Cam.stop(t, 'tv') === 'Running already');
+  let bad = 0, good = 0; for (let k = 0; k < 120; k++) { const q = structuredClone(t); q.seed = k * 977 + 3; let x = q; for (let i = 0; i < 2; i++) { x.b.cash = Math.max(x.b.cash, x.b.cash); x = step(x); assert(balances(x.b)); } const l = x.camps.find(y => y.id === 'sponsor'); if (l.n < 12) bad++; if (l.now && l.brand > 0) good++; } assert(good + bad > 0 && bad < 30);
+});
+test('the marketing manager mixes better than an equal split, and the best method differs between companies', () => {
+  const run = (setup, ads, f) => { let s = newGame({ seed: 9, setup }); for (let i = 0; i < 12; i++) { s.over = null; s.b.cash = 3e7; s.units = 4000; s.b.inventory = s.units * En.materialCost(s); s.stockLabour = 0; s.plan.make = 0; s.plan.follow = false; s.plan.ads = f ? f(s, ads) : { social: ads }; s = step(s, { noise: false }); } return s; };
+  const shops = run({ place: 'store', position: 'premium', sales: 'shops' }, 60000), web = run({ place: 'store', position: 'value', sales: 'online' }, 60000), top = s => Object.entries(Ads.worth(s)).map(([k, v]) => [k, v / Ads.usual(Ads.find(k), s)]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+  assert(top(web).indexOf('display') > top(shops).indexOf('display'), 'displays are for shops'); assert.notDeepEqual(top(web), top(shops));
+  for (const s of [shops, web]) { const a = Ads.divide(s, 200000), w = Ads.worth(s), val = x => Co.channels.filter(c => c.cost).reduce((n, c) => n + w[c.id] * Ads.reach({ cost: Ads.usual(c, s) }, x[c.id] || 0), 0), same = Object.fromEntries(Co.channels.filter(c => c.cost).map(c => [c.id, 200000 / 9])); assert(val(a) > val(same)); assert(Ads.total(a) <= 200000 && Object.keys(a).length > 3, JSON.stringify(a)); }
 });

@@ -27,9 +27,9 @@ export function behind(s) {
   return out.sort((a, b) => b.size - a.size);
 }
 
-const BASE = { exit: 70, loan: 100, dividend: 95, grow: 72, workers: 60, price: 62, follow: 58, model: 54, ads: 48, reps: 45, buffer: 40, lines: 40, fill: 57, supplier: 52, drop: 50, watch: 30, delivery: 35, service: 35, promo: 34, terms: 25, insure: 46 };
+const BASE = { exit: 70, loan: 100, dividend: 95, grow: 72, workers: 60, price: 62, follow: 58, model: 54, ads: 48, camp: 42, reps: 45, buffer: 40, lines: 40, fill: 57, supplier: 52, drop: 50, watch: 30, delivery: 35, service: 35, promo: 34, terms: 25, insure: 46 };
 // Which targets a change helps, up and down
-const HELPS = { exit: ['l3', 'solidity'], grow: ['growth', 'delivered'], priceUp: ['l3', 'l1'], priceDown: ['growth'], adsUp: ['growth'], adsDown: ['l3'], workersUp: ['growth', 'delivered'], workersDown: ['l3'], repsUp: ['growth'], repsDown: ['l3'], model: ['growth', 'l3'], bufferUp: ['delivered'], bufferDown: ['l3', 'solidity'], follow: ['delivered'], fill: ['delivered', 'growth'], service: ['satisfaction'], delivery: ['satisfaction'], loanDown: ['solidity'], linesDown: ['l3', 'solidity'], promo: ['solidity'], dividend: ['solidity'] };
+const HELPS = { exit: ['l3', 'solidity'], grow: ['growth', 'delivered'], priceUp: ['l3', 'l1'], priceDown: ['growth'], camp: ['growth'], adsUp: ['growth'], adsDown: ['l3'], workersUp: ['growth', 'delivered'], workersDown: ['l3'], repsUp: ['growth'], repsDown: ['l3'], model: ['growth', 'l3'], bufferUp: ['delivered'], bufferDown: ['l3', 'solidity'], follow: ['delivered'], fill: ['delivered', 'growth'], service: ['satisfaction'], delivery: ['satisfaction'], loanDown: ['solidity'], linesDown: ['l3', 'solidity'], promo: ['solidity'], dividend: ['solidity'] };
 
 /** The changes that belong together: a larger place, its lines and the people for them are one decision. A loan that only pays for the others is none. */
 export function bundle(done) {
@@ -67,6 +67,7 @@ const show = (k, v) => ({ price: kr, ads: kr, loan: kr })[k]?.(v) ?? v;
 /** What a decision is called. */
 export function name(s, g) {
   const { from, to, key } = g.x, up = g.dir === 'Up', n = Math.abs(to - from), [kind, id] = g.id.split('_'), land = id && C.markets.find(x => x.id === id);
+  if (kind === 'camp') return { tv: 'Run a campaign on TV', sponsor: 'Sponsor an athlete for a year', collab: 'Make a shoe together with a designer' }[id];
   if (land) return kind === 'exit' ? `Leave ${land.in}` : `${up ? 'Raise' : 'Lower'} the ${kind === 'ads' ? 'ads' : 'price'} in ${land.in} to ${kind === 'ads' ? kr(to) : Mk.money(id, to)}`;
   return {
     grow: () => key === 'place' ? to === 'factory' ? 'Start making the shoes ourselves' : `Move to a ${of('places', to).name.toLowerCase()}` : `Buy ${n > 1 ? `${n} production lines` : 'another production line'}`,

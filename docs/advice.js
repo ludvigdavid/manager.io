@@ -1,4 +1,5 @@
 // What a manager says about an offer. Each one only speaks about what they know, and only from the terms and closed months: nothing looks ahead. Pure functions.
+import * as Cam from './campaigns.js';
 import { single, steady } from './stores.js';
 import * as Rs from './research.js';
 import { guess } from './coach.js';
@@ -150,7 +151,7 @@ export function cover(s) {
   const now = Math.max(0, E.expected(s) - s.units - E.makes(s)), next = Math.max(0, E.expected(s, s.month + 1) - E.makes(s)), got = Mk.all(h), id = C.suppliers[0].id, g = E.gains(s, id), n = Math.min(Math.max(now, next), E.worthwhile(s, id));
   return n > Math.max(10, h.want * 0.05) && (now > 0 || got.missed > got.want * 0.03 || next > now) ? { to: id, n: r(n), g } : null;
 }
-export const booked = s => E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0) + De.planned(s) + Math.max(0, Sa.planned(s)) + Rs.ordered(s);
+export const booked = s => E.linesCost(s, s.plan.lines) + (s.plan.place !== s.place ? C.move[s.plan.place] || 0 : 0) + De.planned(s) + Math.max(0, Sa.planned(s)) + Rs.ordered(s) + Cam.planned(s);
 const heads = n => n > 1 ? `${n} people` : 'one person', step3 = x => x.once + 3 * x.month;
 /** What premises, lines and people cost a month together. */
 const running = t => t.workers * Pay.worker(t) + (E.buys(t) ? 0 : t.lines * (C.line.rent + C.line.cost / C.line.life)) + E.placeOf(t).rent + E.officeCost(t);
@@ -276,16 +277,18 @@ function budgetFor(s) {
   const h = s.history.slice(-3).filter(x => x.ads), l = h[h.length - 1]; if (!l || !E.has(s, 'marketing')) return null;
   const t = Ads.sum(h), was = Ads.sum([l]).spend, round = v => Math.max(0, r(v / 5000) * 5000);
   if (!t.clickSpend || !was) return { act: 'none', was, to: was, title: 'Nothing to go by yet', why: 'You haven\u2019t paid for ads that can be clicked in the last three months. A small budget for a few months would show what they give.', figures: [] };
-  const sold = h.reduce((a, x) => a + x.sold, 0), online = h.reduce((a, x) => a + x.online, 0), again = h.reduce((a, x) => a + (x.again || 0), 0), cost = (sold ? -h.reduce((a, x) => a + x.pl.material, 0) / sold : 0) + (online ? -h.reduce((a, x) => a + x.pl.shipping, 0) / online : 0);
-  const first = t.sales - t.orders * cost, back = Math.min(1, again / Math.max(1, online - again)), lost = h.reduce((a, x) => a + x.adsWant, 0) - t.orders;
+  const sold = h.reduce((a, x) => a + x.sold, 0), online = h.reduce((a, x) => a + x.online, 0), again = h.reduce((a, x) => a + (x.again || 0), 0), cost = (l.unit?.cost ?? (sold ? -h.reduce((a, x) => a + x.pl.material, 0) / sold : 0)) + (online ? -h.reduce((a, x) => a + x.pl.shipping, 0) / online : 0);
+  const extra = h.reduce((a, x) => a + x.ads.reduce((b, y) => b + (y.gain || 0), 0), 0), first = t.sales - t.orders * cost, back = Math.min(1, again / Math.max(1, online - again)), lost = h.reduce((a, x) => a + x.adsWant, 0) - t.orders;
   // Most new customers never click. They buy because they know the brand, and that fades by about 15% a month when nobody is reminded
   const free = Math.max(0, online - again - t.orders), price = online ? h.reduce((a, x) => a + x.pl.online, 0) / online : 0, aware = Math.max(6, mean(h, x => x.aware)), known = Math.max(0, free * (price - cost)) * 0.9 * (1 - 5 / aware);
   // The same ads sell more in a good month, so the months are compared with their usual season and moved to this one
-  const tide = Y.season(s.month) / mean(h, x => Y.season(x.m)) * mean(h, x => Y.adSeason(x.m)) / Y.adSeason(s.month) * Y.lean(s), each = (first + known) * (1 + back) / t.spend * tide;
+  const tide = Y.season(s.month) / mean(h, x => Y.season(x.m)) * mean(h, x => Y.adSeason(x.m)) / Y.adSeason(s.month) * Y.lean(s), each = ((first + known) * (1 + back) + extra) / t.spend * tide;
   // The next krona gives less than the average one, more so the larger the budget is for its channel, and the more people who know the brand already
-  const paid = h.flatMap(x => x.ads).filter(x => x.spend).map(x => { const c = C.channels.find(y => y.id === x.id), u = x.spend / (2 * c.cost); return { ...x, c, less: u / (Math.exp(u) - 1), lift: c.aware * Ads.reach(c, x.spend) }; });
-  const by = (list, w) => { const all = list.reduce((a, x) => a + w(x), 0); return all ? list.reduce((a, x) => a + w(x) * x.less, 0) / all : 0; }, lift = paid.reduce((a, x) => a + x.lift, 0) / h.length;
-  const last = (first * by(paid.filter(x => x.c.ctr), x => x.spend) + known * by(paid, x => x.lift) * 0.15 / (0.15 + 0.0085 * lift)) * (1 + back) / t.spend * tide;
+  const paid = h.flatMap(x => x.ads).filter(x => x.spend).map(x => { const c = C.channels.find(y => y.id === x.id), f = { cost: Ads.usual(c, s) }, u = x.spend / (2 * f.cost); return { ...x, c, less: u / (Math.exp(u) - 1), lift: c.aware * Ads.reach(f, x.spend) }; });
+  const by = (list, w) => { const all = list.reduce((a, x) => a + w(x), 0); return all ? list.reduce((a, x) => a + w(x) * x.less, 0) / all : 0; }, lift = paid.reduce((a, x) => a + x.lift, 0) / h.length + h.reduce((a, x) => a + Cam.lift({ ...s, month: x.m }, 'aware'), 0) / h.length, mine = lift ? paid.reduce((a, x) => a + x.lift, 0) / h.length / lift : 1; // the large campaigns make people know the brand as well
+  // With a large part of the market already, most of those who are left to win are buying from you anyway
+  const room = 1 - 0.4 * mean(h, x => (x.market?.you || 0) / 100);
+  const last = room * (first * by(paid.filter(x => x.c.ctr), x => x.spend) + known * by(paid, x => x.lift) * mine * 0.15 / (0.15 + 0.0085 * lift)) * (1 + back) / t.spend * tide + room * extra * by(paid.filter(x => x.gain), x => x.gain) / t.spend * tide;
   const n = h.length, months = n > 1 ? `the last ${n} months` : E.monthName(l.m), up = Math.max(round(was * (1.25 + 0.15 * bold)), was + 5000), down = round(was * 0.7) < was ? round(was * 0.7) : Math.max(0, was - 5000), k = v => v.toFixed(2);
   const full = l.missed > (l.sold + l.missed) * 0.05, act = l.missed > (l.sold + l.missed) * 0.25 ? 'empty' : last > 1.15 - nerve ? (full ? 'full' : s.b.cash < up * 2 ? 'cash' : 'raise') : each < 0.35 - 0.3 * nerve && n > 1 ? 'stop' : last < 0.85 - nerve ? 'lower' : 'keep', to = { raise: up, lower: down, empty: round(was * 0.85) < was ? round(was * 0.85) : down, stop: 0 }[act] ?? was;
   // The plan may already have moved since last month. A change in the same direction gets its month before the next one

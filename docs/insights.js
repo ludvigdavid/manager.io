@@ -1,5 +1,6 @@
 // What isn't working, and why. Reads only months that are closed: nothing here looks ahead or tells the player what to choose.
 // Each finding has the business logic in words, the figures behind it, and the decisions it hangs on. Pure functions, no page code.
+import * as Cam from './campaigns.js';
 import { split } from './stores.js';
 import * as S from './strategy.js';
 import * as Pay from './pay.js';
@@ -18,7 +19,7 @@ const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', pct = v => E.dec(v) + '%'
 
 /** What must be paid this month whatever is made or sold, with today's staff, lines and campaigns. */
 export function fixedCosts(s) {
-  const ads = Ads.total(s.plan.ads), service = St.serving(s).cost;
+  const ads = Ads.total(s.plan.ads) + Cam.fees(s), service = St.serving(s).cost;
   return [
     ['Production staff', St.wages(s, 'workers')], ['Production lines, rent', s.lines * C.line.rent], ['Sales team', St.wages(s, 'reps')], ['Customer service', service], ['Marketing', ads],
     ['Managers', E.managerCost(s)], ['FP&A', E.analystCost(s)], ['M&A manager', E.mnaCost(s)], ['Your own pay', E.ownerCost(s)], ['Office and bookkeeping', E.officeCost(s)], ['Premises', E.placeOf(s).rent], ['Market research', Rs.budget(s)], ['New model', s.model || s.plan.model ? r(E.modelCost(s) / C.model.months) : 0],

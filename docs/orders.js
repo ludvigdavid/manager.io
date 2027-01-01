@@ -1,5 +1,6 @@
 // When the owner loses patience: each employed manager carries out what they suggested in the meeting, within their own area, and reports back at the next one.
 // They act on closed months like everyone else, so they can be wrong. Works on the state it is given; no page code.
+import * as Cam from './campaigns.js';
 import * as P from './people.js';
 import * as S from './strategy.js';
 import * as Pay from './pay.js';
@@ -48,6 +49,7 @@ export const KEYS = {
   loan: { name: 'Bank loan', get: s => s.b.loan + s.plan.loan, put: (s, v) => { s.plan.loan = v - s.b.loan; }, show: kr, edit: 'loan' },
   ads: { name: 'Ad spend', get: s => Ads.total(s.plan.ads), put: (s, v) => Ads.budget(s, v), show: kr, edit: 'channels' },
 };
+for (const x of C.campaigns) KEYS['camp_' + x.id] = { name: x.name, get: s => !!s.plan.camps?.[x.id], put: (s, v) => { if (v) (s.plan.camps ??= {})[x.id] = true; else if (s.plan.camps) { delete s.plan.camps[x.id]; if (!Object.keys(s.plan.camps).length) delete s.plan.camps; } }, show: v => (v ? 'Decided' : 'No'), edit: 'camps' };
 KEYS.quality = plan('quality', 'The shoe', v => of('qualities', v).name);
 KEYS.make = plan('make', 'Pairs', E.fmt);
 KEYS.enter = plan('enter', 'New country', v => (v ? Mk.info(v).name : 'None'), { edit: 'no', go: 'markets', later: true });
@@ -256,6 +258,7 @@ function act(s, only, under = null, no = {}) {
     if (said('marketing', 'dark') && !s.plan.watch) set('marketing', 'watch', C.research.watch[1], 'To see who takes our customers.', wage(C.research.watch[1]));
     const b = Adv.adBudget(s), was = Ads.total(s.plan.ads);
     if (b && b.act !== 'none' && b.to !== was) set('marketing', 'ads', b.to, b.to > was ? 'The ads pay for themselves, so there is more to win.' : 'The last kronor gave too little back.', b.to > was ? wage(b.to - was) : 0);
+    { const x = Cam.idea(s); if (x) set('marketing', 'camp_' + x.id, true, Cam.why(s, x), x.now); }
     for (const mk of Mk.open(s)) if (!mk.boss) { const a = Mk.adView(s, mk); if (a && s.plan.exit !== mk.id) set('marketing', 'ads_' + mk.id, a.to, a.why, a.to > a.from ? wage(a.to - a.from) : 0); }
     if (said('marketing', 'promo') && s.plan.promo !== 'none') set('marketing', 'promo', 'none', 'The promotion gave away more than it brought in.');
   }

@@ -23,10 +23,22 @@ export const COMPANY = {
   channels: [
     // cost is an ordinary month. cpm: kronor for a thousand views, ctr: share of the views that are clicked, buy: how likely a click is to become an order
     { id: 'own', name: 'Your own posts', note: 'You post and answer yourself. Free, but few see it', cost: 0, aware: 0.8, brand: 0, small: true },
-    { id: 'social', name: 'Online ads', note: 'Quick reach, fades quickly', cost: 25000, most: 150000, step: 1000, aware: 7, brand: 0, cpm: 100, ctr: 0.012, buy: 1 },
-    { id: 'creators', name: 'Creators and athletes', note: 'Reach, clicks and a little reputation', cost: 55000, most: 250000, step: 5000, aware: 11, brand: 1, cpm: 180, ctr: 0.009, buy: 1.4 },
-    { id: 'outdoor', name: 'Outdoor and transit', note: 'Broad reach at a high price. Can\u2019t be clicked', cost: 110000, most: 400000, step: 10000, aware: 18, brand: 1, cpm: 90 },
-    { id: 'community', name: 'Running clubs and events', note: 'Little reach, builds reputation. Can\u2019t be clicked', cost: 35000, most: 150000, step: 5000, aware: 3, brand: 3 },
+    { id: 'social', group: 'sell', name: 'Online ads', note: 'Quick reach, fades quickly', cost: 25000, most: 150000, step: 1000, aware: 7, brand: 0, cpm: 100, ctr: 0.012, buy: 1 },
+    { id: 'creators', group: 'sell', name: 'Creators and athletes', note: 'Reach, clicks and a little reputation', cost: 55000, most: 250000, step: 5000, aware: 10, brand: 1, cpm: 180, ctr: 0.009, buy: 1.4 },
+    { id: 'outdoor', group: 'known', name: 'Outdoor and transit', note: 'Broad reach at a high price. Can\u2019t be clicked', cost: 110000, most: 400000, step: 10000, aware: 18, brand: 1, cpm: 90 },
+    { id: 'community', group: 'known', name: 'Running clubs and events', note: 'Little reach, builds reputation. Can\u2019t be clicked', cost: 35000, most: 150000, step: 5000, aware: 3, brand: 2.2 },
+    // per: what an ordinary month costs for each customer in the register (base) or each shop, so that it follows the size of the company. lift: how much more those buy in an ordinary month.
+    { id: 'search', group: 'sell', name: 'Search ads', note: 'Few, but they are already looking for shoes', cost: 12000, most: 100000, step: 1000, aware: 0, brand: 0, cpm: 900, ctr: 0.045, buy: 4.5 },
+    { id: 'email', group: 'again', name: 'Email to past customers', note: 'Cheap. Too many emails, and people unsubscribe', cost: 1500, per: 0.8, of: 'base', step: 500, aware: 0, brand: 0, lift: 0.14 },
+    { id: 'refer', group: 'again', name: 'Bring a friend', note: 'A reward when a customer brings a new one. Takes happy customers', cost: 2000, per: 1, of: 'base', step: 500, aware: 0, brand: 0, ctr: 0.03, buy: 5 },
+    { id: 'display', group: 'shops', name: 'Displays in the shops', note: 'Your shoes get the best place. Does nothing online', cost: 2000, per: 250, of: 'shops', step: 1000, aware: 0, brand: 0, lift: 0.1 },
+    { id: 'pr', group: 'known', name: 'PR and press', note: 'Cheap for what it can give, but nobody knows when it works', cost: 40000, most: 120000, step: 10000, aware: 6, brand: 1, luck: [[0.03, -1.5], [0.58, 0.3], [0.88, 1.3], [1, 3.2]] },
+  ],
+  // Decided once. n: months it lasts, wait: months before it is seen, fade: what is left of the effect each month, rest: months before the next one, sales: what the company has to sell for in a year.
+  campaigns: [
+    { id: 'tv', icon: 'globe', name: 'TV and streaming', note: 'Reaches nearly everyone at once, and is remembered for most of a year', cost: 1500000, n: 9, wait: 1, rest: 3, sales: 25000000, aware: 55, brand: 3, fade: 0.8 },
+    { id: 'sponsor', icon: 'flag', name: 'Sponsor an athlete', note: 'Your name beside theirs for a year, whatever they do', cost: 50000, monthly: true, n: 12, wait: 1, rest: 0, sales: 8000000, aware: 4.5, brand: 1.5, fade: 1, events: [0.02, 0.07], hurt: 9 },
+    { id: 'collab', icon: 'pen', name: 'A shoe made together', note: 'A small series with a designer or artist. It is talked about, or it isn\u2019t', cost: 300000, n: 2, wait: 3, rest: 9, sales: 10000000, brand: 5, needs: 45, aware: 16, fade: 0.6, fresh: 0.05, luck: [[0.25, 0.2], [0.7, 1], [1, 1.7]] },
   ],
   ads: { buy: 0.016, organic: 0.9 }, // share of the clicks that buy in an ordinary month, and how much of the demand comes without a click
   // old: the lift when there is much left in stock, or an old model to clear. back: only for those who have bought before

@@ -1,5 +1,6 @@
 // What the managers bring up on their own: only things that matter now, each under its part of the company. Pure functions.
 // They see closed months, today's figures, the usual season and the public indicators. No manager, no voice.
+import * as Cam from './campaigns.js';
 import * as P from './people.js';
 import * as Pay from './pay.js';
 import * as St from './staff.js';
@@ -76,6 +77,7 @@ const SAY = {
     { const l = s.rivals.list.filter(v => !v.closed && (v.copy || v.quality === s.plan.quality)).flatMap(v => Rs.warnings(s, v).filter(y => ['model', 'down', 'sale'].includes(y.id)).map(y => ({ v, y }))), x = l.find(z => z.y.id === 'model') || l[0]; if (x) add('marketing', `plan-${x.v.id}-${x.y.id}`, 0.45, `${M.about(x.v).name} is planning something`, `${x.y.text}. ${x.y.id === 'model' ? s.model || s.plan.model ? 'Ours is on its way too, so I would keep to the plan.' : s.fresh < 0.9 ? 'Our shoe will look old next to it, so I would start on a new model now.' : 'Ours is still fresh, so I would wait and see how theirs is received.' : 'I would keep our price until we see what they do. Their shops often hear of it before it happens, and sometimes nothing comes of it.'}`, ['rival', x.v.id]); }
     for (const mk of Mk.open(s)) if (!mk.boss) { const a = Mk.adView(s, mk); if (a) add('abroad', `far-${mk.id}-${a.act}`, a.act === 'lower' ? 0.45 : 0.35, a.title, a.why, ['country', mk.id]); }
     const b = Adv.adBudget(s), view = ['detail', 'adtips']; if (b && b.to !== Ads.total(s.plan.ads) && Math.abs(b.to - b.was) >= 5000) add('marketing', 'budget-' + b.act, { stop: 1, empty: 0.7 }[b.act] || 0.4, b.title, b.why, view);
+    { const x = Cam.idea(s); if (x) add('marketing', `camp-${x.id}`, 0.42, x.id === 'collab' ? 'We should make a shoe together with somebody' : x.id === 'tv' ? 'We are large enough for TV' : 'I would like to sponsor an athlete', Cam.why(s, x), ['edit', 'camps']); }
     for (const x of Ads.advice(s, kr, name)) if (['cpc', 'dear', 'promo', 'known'].includes(x.id)) add('marketing', x.id, 0.3, x.t, x.sub, x.id === 'promo' ? ['edit', 'promo'] : view);
   },
   cfo(s, add) {

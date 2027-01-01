@@ -18,7 +18,7 @@ const LARGE = { price: (a, b) => Math.abs(b / a - 1) >= X().price, ads: (a, b) =
 export function note(s) {
   const h = s.history.at(-1); if (!h) return; const old = s.history.slice(-3).filter(x => x.quality === h.quality), at = (s.tried || []).filter(x => s.month - x.m < 24);
   if (old.length < 2 || h.quality !== s.plan.quality) { if (s.tried) s.tried = at.filter(() => h.quality === s.plan.quality); return; }
-  const now = { price: s.plan.price, ads: Ads.total(s.plan.ads), supplier: E.buys(s) ? s.plan.supplier : null }, was = { price: h.price, ads: -h.pl.marketing, supplier: source(h) }, by = k => [s.auto, s.orders].some(o => o?.m === s.month && o.done?.some(x => x.key === k && !x.with)) ? who(s, k) : 'you';
+  const now = { price: s.plan.price, ads: Ads.total(s.plan.ads), supplier: E.buys(s) ? s.plan.supplier : null }, was = { price: h.price, ads: h.ads ? Ads.sum([h]).spend : -h.pl.marketing, supplier: source(h) }, by = k => [s.auto, s.orders].some(o => o?.m === s.month && o.done?.some(x => x.key === k && !x.with)) ? who(s, k) : 'you';
   for (const k of ['price', 'ads', 'supplier']) if (LARGE[k](was[k], now[k])) at.push({ k, m: s.month, from: was[k], to: now[k], by: by(k), size: r(mean(old, x => x.market?.all || 0)), was: r(mean(old, left)) });
   if (at.length || s.tried) s.tried = at.slice(-12);
 }

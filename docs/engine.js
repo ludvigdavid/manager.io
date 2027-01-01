@@ -25,6 +25,7 @@ import * as Fix from './repair.js';
 import * as Run from './running.js';
 import * as Mk from './markets.js';
 import * as Ld from './lands.js';
+import * as Cam from './campaigns.js';
 import * as Life from './model.js';
 import * as De from './deals.js';
 import * as Sa from './shares.js';
@@ -355,14 +356,14 @@ const learns = s => 0.07 + 0.09 * Math.max(0, 1 - s.month / 12);
 function draw(s) {
   const q = quality(s), p = promo(s), at = Ch.prefs(s.abroad), strict = Y.strict(s), level = LEVELS[s.level].demand, year = s.seasons || C.season, trend = s.market.factor * s.fresh, taste = (s.taste?.[q.id] || 1) * (s.rivals ? Ch.interest(s.rivals, s.abroad, q.id, s.month) : 1);
   const many = trend * taste * level * (s.scale || 1) * q.reach, month = year[s.month % 12] * many * Y.lift(s, q.id), order = year[(s.month + 1) % 12] * many * Y.shopLift(s, q.id); // shops order for the month after
-  const worth = Pc.ref(s) * Pc.newer(s) * Pay.prices(s) * (s.dear || 1) * (0.86 + standing(s) / 360), aware = clamp(s.awareness + Ads.lift(s.plan.ads, 'aware', adPower(s)) * (1 - s.awareness / 100), 0, 100);
+  const worth = Pc.ref(s) * Pc.newer(s) * Pay.prices(s) * (s.dear || 1) * (0.86 + standing(s) / 360), aware = clamp(s.awareness + (Ads.lift(s.plan.ads, 'aware', adPower(s), s) + Cam.lift(s, 'aware')) * (1 - s.awareness / 100), 0, 100);
   const feel = Ch.name(standing(s), at), dear = shelfPrice(s) / worth - 1, web = Ch.times(Ch.price(q.id, dear, at, strict), Ch.cares(s.sat, at)), shop = Ch.price(q.id, s.plan.price / worth - 1, at, strict * C.choice.shops), asked = Ch.total(web) || 1e-9;
   // New customers have to know the brand. Those who come back care less about the price and about what others do
   const lift = p.back ? 1 : p.old && clearing(s) ? p.old : p.lift, appeal = feel * month * lift * Pc.bargain(s) * Pc.trust(s) * Ch.service(s.sat, at), organic = 760 * C.customers.fresh * C.ads.organic * Math.pow(aware / 50, 0.9) * appeal;
   // A click becomes an order more often when the price feels fair, people speak well of you and the season is right
-  const clicks = Ads.traffic(s.plan.ads, adPower(s), Y.adPrice(s)).map(x => ({ ...x, buy: C.ads.buy * x.buy * feel * month * lift * Pc.bargain(s) * Pc.trust(s) * (0.4 + Ch.felt(C.choice.mix[q.id], s.sat) / 100) })), paid = e => clicks.map(({ buy, ...x }) => ({ ...x, orders: Math.min(x.clicks * 0.2, x.clicks * buy * e) }));
-  const back = K.returning(s.customers) * year[s.month % 12] * many / q.reach / (level * (s.scale || 1)) * Y.lift(s, q.id) * (p.back ? p.lift : lift) * Pc.trust(s) * Pc.loyal(s, strict * at.price * (againPrice(s) / worth - 1)) * Math.pow(at.habit, 0.5);
-  const whole = S.choice(s, 'terms').lift * (has(s, 'sales') ? 1 + (manager('sales').lift - 1) * P.skill(s, 'sales') : 1) * Pay.effort(s) * s.retailers * Sh.alone(s) * C.rep.orders * feel * Pc.trust(s) * (0.7 + aware / 170) * order;
+  const clicks = Ads.traffic(s.plan.ads, adPower(s), Y.adPrice(s), s).map(x => ({ ...x, buy: C.ads.buy * x.buy * feel * month * lift * Pc.bargain(s) * Pc.trust(s) * (0.4 + Ch.felt(C.choice.mix[q.id], s.sat) / 100) })), paid = e => clicks.map(({ buy, ...x }) => ({ ...x, orders: Math.min(x.clicks * 0.2, x.clicks * buy * e) }));
+  const back = K.returning(s.customers) * year[s.month % 12] * many / q.reach / (level * (s.scale || 1)) * Y.lift(s, q.id) * (p.back ? p.lift : lift) * Pc.trust(s) * Pc.loyal(s, strict * at.price * (againPrice(s) / worth - 1)) * Math.pow(at.habit, 0.5) * Ads.extra(s.plan.ads, 'email', adPower(s), s);
+  const whole = S.choice(s, 'terms').lift * (has(s, 'sales') ? 1 + (manager('sales').lift - 1) * P.skill(s, 'sales') : 1) * Pay.effort(s) * Ads.extra(s.plan.ads, 'display', adPower(s), s) * s.retailers * Sh.alone(s) * C.rep.orders * feel * Pc.trust(s) * (0.7 + aware / 170) * order;
   const first = Ch.times(web, (organic + paid(asked).reduce((a, x) => a + x.orders, 0) / asked)), mix = Pc.crowd(s).mix, inSeason = year[s.month % 12] * s.market.factor * level * Y.lift(s, q.id), ahead = year[(s.month + 1) % 12] * s.market.factor * level * Y.shopLift(s, q.id);
   // The pull is without season and cycle, which are the same for everybody
   return { pulls: Ch.each(k => (first[k] + Math.min(s.customers.ready, back) * mix[k]) / inSeason + shop[k] * whole / ahead + (s.abroad ? 0 : Sh.steady(s) * mix[k])), web, shop, asked, organic, paid, back, whole, mix, aware, worth };
@@ -444,7 +445,7 @@ export function cleanPlan(s) {
   if (!C.places.some(x => x.id === p.place) ) p.place = s.place;
   if (p.place === 'factory') { p.lines = Math.max(1 - s.lines, p.lines); } else { p.workers = 0; p.lines = -s.lines; } // the last line only goes with the whole production
   if (p.place === 'home') { p.reps = 0; p.managers = {}; p.analyst = p.mna = false; s.strategy.service = 'self'; }
-  p.ads = Object.fromEntries(channelsFor(s).map(c => [c.id, c.cost ? clamp(r(p.ads[c.id] || 0), 0, c.most) : p.ads[c.id] ? 1 : 0]).filter(x => x[1] > 0));
+  p.ads = Object.fromEntries(channelsFor(s).map(c => [c.id, c.cost ? clamp(r(p.ads[c.id] || 0), 0, Ads.top(c, s)) : p.ads[c.id] ? 1 : 0]).filter(x => x[1] > 0));
   p.price = clamp(p.price, C.price.min, topPrice(s));
   p.watch = C.research.watch.includes(p.watch) ? p.watch : 0;
   if (!C.drops.some(x => x.id === p.drop)) p.drop = 'none';
@@ -466,7 +467,7 @@ export function cleanPlan(s) {
   if (p.temps && !St.TEAMS.some(k => p.temps[k])) delete p.temps;
   p.loan = clamp(p.loan, -s.b.loan, Math.max(0, loanLimit(s) - s.b.loan));
   if (s.model) p.model = false;
-  if (p.buy) De.clean(s); if (p.stake) Sa.clean(s); if (p.team) Mn.clean(s); Mk.clean(s); if (p.enter && s.b.cash + p.loan < Mk.entry(s, p.enter)) p.enter = null;
+  if (p.buy) De.clean(s); if (p.stake) Sa.clean(s); if (p.team) Mn.clean(s); Mk.clean(s); Cam.clean(s); if (p.enter && s.b.cash + p.loan < Mk.entry(s, p.enter)) p.enter = null;
   p.payout = clamp(p.payout || 0, 0, Math.max(0, Math.floor(Math.min(S.free(s), s.b.cash) / 10000) * 10000));
   return s;
 }
@@ -586,7 +587,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (late && made) { s.units += made; s.b.inventory += material; } // by sea: on the shelves when the month is over
 
   // 5. Running costs
-  spend('marketing', 'marketing', Ads.total(plan.ads));
+  spend('marketing', 'marketing', Ads.total(plan.ads)); if (Cam.fees(s)) spend('marketing', 'marketing', Cam.fees(s)); notes.push(...Cam.begin(s, { spend, rnd }));
   spend('salesStaff', 'staff', St.wages(s, 'reps'));
   spend('service', 'staff', St.serving(s).cost);
   { const n = Rs.budget(s) + Rs.ordered(s); if (n) spend('admin', 'running', n); }
@@ -653,10 +654,11 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   const q = quality(s), p = promo(s);
   const fair = fairness(s, d);
   const fine = more ? fill.target * more / (made + more) : 0; // pairs from a better workshop lift the name by their share
-  s.brand = clamp(s.brand + (q.target + fine + fair - s.brand) * learns(s) + Ads.lift(plan.ads, 'brand', adPower(s)) * (1 - s.brand / 110) + p.brand * (old_ ? C.crowd.calm : 1) - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 0, 100);
+  s.brand = clamp(s.brand + (q.target + fine + fair - s.brand) * learns(s) + (Ads.lift(plan.ads, 'brand', adPower(s), s) + Cam.lift(s, 'brand')) * (1 - s.brand / 110) + p.brand * (old_ ? C.crowd.calm : 1) - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 0, 100);
   const parts = S.satisfactionParts(s, fair, missed / Math.max(1, sold + missed));
   s.sat = clamp(s.sat + (S.satisfactionPull(s, fair, missed / Math.max(1, sold + missed)) - s.sat) * 0.25, 0, 100);
   if (bulk) { const short = 1 - bulkSold / bulk.units; if (short > 0) { if (bulk.whole) s.brand = clamp(s.brand - 4 * short, 0, 100); notes.push(`The department store got ${fmt(bulkSold)} of the ${fmt(bulk.units)} pairs it ordered`); } }
+  { const x = Ads.tired(plan.ads, old); if (x >= 0.5) { s.sat = clamp(s.sat - x * 0.25, 0, 100); parts.push(['Too many emails', -Math.max(1, r(x))]); } }
   { const x = Pc.mood(s); s.sat = clamp(s.sat + x.sat * 0.25, 0, 100); s.brand = clamp(s.brand + x.brand, 0, 100); if (x.sat <= -1) parts.push(['A price they aren\u2019t used to', Math.round(x.sat)]); }
   s.brand = clamp(s.brand + (Ch.felt(C.choice.mix[q.id], s.sat) - 60) * 0.02, 0, 100);
   const crowd = K.pass(s.customers, { fresh: online - again, again, refused: wantAgain - again, sat: Ch.felt(Pc.crowd(s).mix, s.sat) }), had = K.size(s.customers);
@@ -681,7 +683,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
     m: s.month, pl, cf, b: { ...s.b }, open, sold, online, web: want.online, wholesale: wholesale + dealt, bulk: bulkSold, ...(agreed.length ? { deals: dealt + dealMiss, stores: byDeal.map(({ notes, ...x }) => x) } : {}), made: made + more + lot, ...(more ? { bought: more } : {}), ...(late && made || more && fill.lead ? { late: 1 } : {}), missed, units: s.units, use: share, can: can + lot, climate: r(Y.wave(old, plan.quality) * Math.exp(2.5 * (1 - Y.strict(old)) * (shelfPrice(old) / d.worth - 1)) * 1000) / 1000, shops: s.retailers,
     unit: costParts(old), place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), stand: r(standing(s)), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
     fair: r(fair * 10) / 10, parts, ...(left.lost ? { left } : {}), promo: plan.promo, quality: plan.quality, fresh: was, ...(aged ? { aged } : {}), ...(direct ? { direct } : {}),
-    ...(gone.length ? { abroad: gone } : {}), shelf: paidWeb, ads: Ads.share(d.paid, d.fresh, online - again), adsWant: Ads.share(d.paid, d.fresh, want.online - wantAgain).reduce((a, x) => a + x.orders, 0),
+    ...(gone.length ? { abroad: gone } : {}), shelf: paidWeb, ads: Ads.more(Ads.share(d.paid, d.fresh, online - again), old, adPower(old), { again, whole: wholesale, web: paidWeb - materialCost(old) - S.choice(old, 'delivery').cost, shop: paidWeb * C.wholesaleShare - materialCost(old) }), adsWant: Ads.share(d.paid, d.fresh, want.online - wantAgain).reduce((a, x) => a + x.orders, 0),
   });
   { const g = Sa.snapshot(s); if (g.length) s.history[s.history.length - 1].group = g; }
   s.history[s.history.length - 1].value = valuation(s);
@@ -719,6 +721,8 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (s.month === RUN_MONTHS) s.finished = true;
   if (noise && !s.over) { surprise(s); if (fresh && !s.news) { const x = M.about(fresh[0]); s.news = { title: `${x.name} enters the market`, text: 'It sells to the same customers as you. You can see its price under Strategy and Market.' }; } if (last) s.news = { title: 'The bank gives you one month', bank: true, text: `The account is ${fmt(-s.b.cash)} kr below zero, and the limit is ${fmt(overdraft(s))}. If it is still past the limit when ${monthName(s.month)} closes, the company is over. The bank can lend up to ${fmt(loanLimit(s))} kr in all this month. You can also sell what you have, or cut the costs.` }; else if (s.under === 1 || s.under === 9) s.news = { title: 'The company owes more than it owns', text: `Equity is ${fmt(equity(s))} kr. The bank accepts that for ${C.bank.under} months in a row${s.under > 1 ? `, and ${C.bank.under - s.under} are left` : ''}. A profit brings it back.` }; if (s.month % 12 === 0) B.newBudget(s); }
   if (noise) After.learn(s);
+  if (noise && plan.ads.pr) { const u = rnd(s), c = Ads.find('pr'); s.press = c.luck.find(x => u < x[0])[1]; if (s.press > 3 && !s.news) s.news = { title: 'The newspapers are writing about your shoes', text: 'Your PR agency got a long article printed, and others picked it up.' }; else if (s.press < 0 && !s.news) s.news = { title: 'An article went the wrong way', text: 'A journalist your PR agency invited wrote about what the shoes cost to make. It hurts the reputation a little.' }; } else delete s.press;
+  if (noise && s.camps) { const x = Cam.month(s, rnd); if (x && !s.news) s.news = x; }
   if (noise && plan.adsBy && has(s, 'marketing')) plan.ads = Ads.divide(s, plan.adTotal);
   if (noise && plan.follow && has(s, 'production')) plan.make = followed(s);
   const wasMake = plan.make, chosen = plan.wish; cleanPlan(s);
