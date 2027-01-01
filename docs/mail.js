@@ -35,7 +35,7 @@ function written(s, extra) {
     if (Coach.help(s) === 'learn') { const l = I.findings(s, 1).slice(0, 3), sig = l.map(x => x.id).join(); if (l.length && (s.learned?.sig !== sig || s.month - s.learned.m >= 6)) { s.learned = { sig, m: s.month }; add('learn', FROM.advisor, `What the numbers say about ${name(h.m)}`, l.map(x => `${x.title}. ${x.text}`), l.map(x => [x.title, 'finding', x.id, '1'])); } }
     for (const v of Voice.news(s).filter(v => !['meeting'].includes(v.link[0])).slice(0, SAID).reverse()) add(`v-${v.id}`, v.who === 'advisor' ? FROM.advisor : boss(s, v.who), v.title, v.text, [['Look at it', v.link[0], v.link[1]]], { v: v.id, lv: v.level, ...(/^cfo-(over|due)/.test(v.id) ? { crit: 1 } : {}), ...(['proposal', 'auto'].includes(v.link[0]) ? { ask: 1 } : {}) });
   }
-  { const x = h && An.letter(s); if (x) add('an', { n: s.analyst.name, as: C.analyst.name, i: C.analyst.icon }, x.title, x.text, [], { k: 'an', list: x.list }); }
+  { const x = h && An.letter(s); if (x) add('an', { n: s.analyst.name, as: C.analyst.name, i: C.analyst.icon }, x.title, x.text, [], { k: 'an', list: x.list, ...(x.quiet ? { log: 1 } : {}) }); }
   { const x = h && Mn.letter(s); if (x) add('mna', { n: s.mna.name, as: C.mna.name, i: C.mna.icon }, x.title, x.text, x.links); }
   for (const x of extra) add(x.id, x.from || (x.f ? FROM[x.f] || boss(s, x.f) : FROM.trade), x.s, x.b, x.l, { ...(x.ask ? { ask: 1 } : {}), ...(x.log ? { log: 1 } : {}) });
   const n = s.news; if (n && !n.bank && !/owes more/.test(n.title)) add('news', n.loss ? FROM.estate : n.eco ? FROM.business : FROM.trade, n.title, n.text, [], n.loss > E.equity(s) * 0.1 ? {} : { log: 1 });
@@ -50,10 +50,12 @@ function written(s, extra) {
 function summed(s, l) {
   const own = l.filter(x => /-bank$/.test(x.id)), calm = Run.calm(s), an = calm ? null : l.find(x => x.k === 'an'), rest = l.filter(x => !own.includes(x) && x !== an && (!calm || x.crit)), logged = l.filter(x => !own.includes(x) && x !== an && !rest.includes(x)).map(away);
   const ask = rest.filter(x => x.ask), know = rest.filter(x => !x.ask && !/-learn$/.test(x.id)).sort((a, b) => (b.crit || 0) - (a.crit || 0)).slice(0, SAID), n = ask.length, y = calm && Run.year(s, l.filter(x => x.v && !x.crit).map(x => x.s));
-  if (!n && !know.length && !an) return [...own, ...(y ? [{ id: `${s.month}-year`, m: s.month, f: boss(s, 'ceo'), s: y.title, b: y.text, l: [['See the reports', 'toreports', 'growth'], ['Hold the meeting', 'meeting', '12']] }] : []), ...logged];
-  for (const x of rest) x.c = 1; if (an) an.c = 1;
-  const sum = { id: `${s.month}-sum`, m: s.month, f: boss(s, 'ceo'), k: 'sum', s: n > 1 ? `${n} things need your answer` : ([...ask, ...know][0] || an).s, b: [n ? 'This one needs your answer.' : know.length > 1 ? `And ${know.length - 1 > 1 ? `${know.length - 1} more things` : 'one more thing'} to know.` : ([...ask, ...know][0] || an).b[0]], l: [['Hold the meeting', 'meeting', '1']], ask: n, know: know.length, ...(an ? { an: an.id } : {}) };
-  sum.parts = [...ask, ...know, ...rest.filter(x => !ask.includes(x) && !know.includes(x))].map(x => x.id); return [...own, sum, ...rest, ...(an ? [an] : []), ...logged];
+  const big = an && an.list.some(y => y.c) && (n || know.length || s.month % 3 === 0); // alone at most once a quarter. Every month is in Reports
+  if (an && !big) logged.push(away(an));
+  if (!n && !know.length && !big) return [...own, ...(y ? [{ id: `${s.month}-year`, m: s.month, f: boss(s, 'ceo'), s: y.title, b: y.text, l: [['See the reports', 'toreports', 'growth'], ['Hold the meeting', 'meeting', '12']] }] : []), ...logged];
+  for (const x of rest) x.c = 1; if (big) an.c = 1;
+  const sum = { id: `${s.month}-sum`, m: s.month, f: boss(s, 'ceo'), k: 'sum', s: n > 1 ? `${n} things need your answer` : ([...ask, ...know][0] || an).s, b: [n ? 'This one needs your answer.' : know.length > 1 ? `And ${know.length - 1 > 1 ? `${know.length - 1} more things` : 'one more thing'} to know.` : ([...ask, ...know][0] || an).b[0]], l: [['Hold the meeting', 'meeting', '1']], ask: n, know: know.length, ...(big ? { an: an.id } : {}) };
+  sum.parts = [...ask, ...know, ...rest.filter(x => !ask.includes(x) && !know.includes(x))].map(x => x.id); return [...own, sum, ...rest, ...(big ? [an] : []), ...logged];
 }
 /** Straight to the archive, where it can be looked up: news that changes nothing for the owner, and what has already been seen to. */
 const away = x => Object.assign(x, { a: 1, r: 1 });

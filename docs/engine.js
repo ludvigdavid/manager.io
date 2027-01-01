@@ -594,7 +594,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   const quits = {}, leaving = C.managers.reduce((a, x) => a + (P.leaves(s, x.id) ? role(s, x.id).wage * P.notice(s, x.id) : 0), 0);
   if (leaving) { spend('other', 'staff', leaving); notes.push(`Paid ${fmt(leaving)} kr to the managers who leave, for their notice`); }
 
-  if (s.analyst && !plan.analyst) { const n = analystCost(s) * P.notice(s, 'analyst'); spend('other', 'staff', n); notes.push(`Paid ${fmt(n)} kr to the analyst, for the notice`); }
+  if (s.analyst && !plan.analyst) { const n = analystCost(s) * P.notice(s, 'analyst'); spend('other', 'staff', n); notes.push(`Paid ${fmt(n)} kr to FP&A, for the notice`); }
 
   // A competitor changes hands
   if (s.mna && !plan.mna) { const n = mnaCost(s) * P.notice(s, 'mna'); spend('other', 'staff', n); notes.push(`Paid ${fmt(n)} kr to the M&A manager, for the notice`); }

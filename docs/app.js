@@ -11,7 +11,7 @@ import * as Mk from './markets.js';
 import * as De from './deals.js';
 import * as Sa from './shares.js';
 import * as Mn from './mna.js';
-import { esc, ic, ck, seg, chart, curves, costPicture, margins, profits, demandOver, monthly, short, num, roll, setNum, formats } from './parts.js';
+import { esc, ic, ck, seg, chart, curves, costPicture, margins, profits, demandOver, monthly, steps, fewBars, band, short, num, roll, setNum, formats } from './parts.js';
 import * as R from './reports.js';
 import * as B from './budget.js';
 import * as S from './strategy.js';
@@ -53,8 +53,9 @@ import * as Keep from './keep.js';
 import * as Sh from './stores.js';
 import * as Up from './upcoming.js';
 import * as Ch from './change.js';
+import * as Fp from './fpa.js';
 
-export const VERSION = '0.74.0';
+export const VERSION = '0.75.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -66,7 +67,7 @@ const share = (a, b) => (b ? a / b * 100 : 0);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const set = { theme: 'auto', tips: true, toured: false, seen: {}, ...store.get('manager-settings') };
 let s, tab = 'home', busy = false, sheet = null;
-const ui = { hero: 'profit', report: 'pl', show: 'revenue', long: '12', span: 'month', at: null, budget: 'follow', undo: null, page: 'aims', rank: 'share', areas: new Set(), theory: new Set() };
+const ui = { hero: 'profit', report: 'pl', show: 'revenue', long: '12', span: 'month', at: null, budget: 'follow', ahead: 'rev', undo: null, page: 'aims', rank: 'share', areas: new Set(), theory: new Set() };
 // stored: how the company was found when the page opened. online: the one in the preview's database, when it isn't the one shown
 let stored = 'none', online = null, looking = false;
 const save = () => { if (!s.begun) return; if (Keep.save(s) || Keep.lost()) Keep.send(s); };
@@ -302,13 +303,15 @@ function sumSheet(x) {
   open(`<div class="top"><button class="round" data-a="${x.a ? 'archive' : 'inbox'}" aria-label="Back to the ${x.a ? 'archive' : 'inbox'}">${ic('back')}</button><button class="round" data-a="shut" aria-label="Close">${ic('x')}</button></div>
     <h2 id="sheet-title" class="subj" tabindex="-1">${esc(x.s)}</h2>
     <div class="row from"><span class="tile">${ic(x.f.i)}</span><span class="t"><b class="fb">${mailFrom(x)}</b><small>${esc(x.f.as)}, to ${esc(s.owner || s.name)}</small></span><span class="when">${E.dated(x.m)}</span></div>
-    ${ask.length ? `<h3>Needs your answer</h3><section class="pan list">${ask.map(line).join('')}</section>` : ''}${know.length ? `<h3>Worth knowing</h3><section class="pan list">${know.map(line).join('')}</section>` : ''}${an ? `<h3>From your analyst</h3><section class="pan list">${(an.list.length ? an.list.map(y => y.t) : [an.s]).map(t => `<button class="row" data-a="mail" data-id="${an.id}"><span class="t">${esc(t)}</span>${ic('go', 'go')}</button>`).join('')}</section>` : ''}${l.length || an ? '' : say(x.b[0])}
+    ${ask.length ? `<h3>Needs your answer</h3><section class="pan list">${ask.map(line).join('')}</section>` : ''}${know.length ? `<h3>Worth knowing</h3><section class="pan list">${know.map(line).join('')}</section>` : ''}${an ? `<h3>From FP&A</h3><section class="pan list">${(an.list.length ? an.list.map(y => y.t) : [an.s]).map(t => `<button class="row" data-a="mail" data-id="${an.id}"><span class="t">${esc(t)}</span>${ic('go', 'go')}</button>`).join('')}</section>` : ''}${l.length || an ? '' : say(x.b[0])}
     ${rest.length ? `<section class="pan list">${fold(`${rest.length > 1 ? `${rest.length} more emails` : 'One more email'}`, rest.map(line).join(''), 'Less important')}</section>` : ''}
     ${now ? `<section class="pan list">${row({ a: 'meeting', id: '1', t: 'Hold the meeting', sub: 'Everyone goes through their own area' })}</section>` : ''}
     ${x.a ? `<button class="sec" data-a="mailput" data-id="${x.id}">Move to the inbox</button>` : Mail.waits(s, x) ? '' : `<button class="sec" data-a="mailput" data-id="${x.id}" data-v="1">Archive</button>`}`);
 }
 /* One thing the analyst found: what and why, the figures a tap down, and the page that shows it. */
-const insight = (x, y, i) => `<section class="pan list ins"><div class="row"><span class="t"><b class="fb">${esc(y.t)}</b><p>${esc(y.b)}</p></span></div>${fold('The figures', y.rows.map(f => fig(f[0], f[1])).join(''))}${x.m === s.month ? `<button class="row" data-a="mailsee" data-id="${x.id}" data-v="${i}"><span class="t">${esc(y.l[0])}</span>${ic('go', 'go')}</button>` : ''}</section>`;
+const stepf = l => v => (Math.max(...l.map(Math.abs)) >= 1e6 && Math.abs(v) < 1e6 ? short(v) : short2(v));
+const drawing = c => `${c.t ? `<p class="mut sm">${esc(c.t)}</p>` : ''}${c.k === 'steps' ? steps(c, stepf([c.from[1], c.to[1]])) : fewBars(c, c.k === 'pairs' ? fmt : short2)}`;
+const insight = (x, y, i) => `<section class="pan list ins"><div class="row"><span class="t"><b class="fb">${esc(y.t)}</b><p>${esc(y.b)}</p></span></div>${y.c ? `<div class="insc">${drawing(y.c)}</div>` : ''}${fold('The figures', y.rows.map(f => fig(f[0], f[1])).join(''))}${x.m === s.month ? `<button class="row" data-a="mailsee" data-id="${x.id}" data-v="${i}"><span class="t">${esc(y.l[0])}</span>${ic('go', 'go')}</button>` : ''}</section>`;
 function mailSheet(id) {
   const x = Mail.read(s, id); if (!x) return inboxSheet(); if (x.k === 'sum') { save(); return sumSheet(x); } const from = x.c && s.mail.find(y => y.parts?.includes(x.id) || y.an === x.id); const live = Mail.open(s, x), o = live && E.offerInfo(s); save();
   open(`<div class="top"><button class="round" ${from ? `data-a="mail" data-id="${from.id}" aria-label="Back to the summary"` : `data-a="${x.a ? 'archive' : 'inbox'}" aria-label="Back to the ${x.a ? 'archive' : 'inbox'}"`}>${ic('back')}</button><button class="round" data-a="shut" aria-label="Close">${ic('x')}</button></div>
@@ -809,8 +812,8 @@ function refuseSheet() {
 }
 function budgetView() {
   const y = E.yearOf(s.month), fresh = !s.history.length, mode = fresh ? 'set' : ui.budget;
-  const top = `${reportTop()}${fresh ? '' : seg('mode', [['follow', 'Follow-up'], ['set', `${E.fy(y)} budget`]], mode, 'View')}`;
-  return top + askCard() + (mode === 'set' ? setView() : followView());
+  const top = `${reportTop()}${fresh ? '' : seg('mode', [['follow', 'Follow-up'], ['set', `${E.fy(y)}`], ['ahead', 'Forecast']], mode, 'View')}`;
+  return top + askCard() + (mode === 'set' ? setView() : mode === 'ahead' ? aheadView() : followView());
 }
 function growthCard(now, before, label) {
   if (!before) return '';
@@ -824,11 +827,59 @@ function followView() {
   const { actual: a, budget: b } = f;
   const line = (k, name, sum) => `<div class="row ${sum ? 'sum' : ''}"><span class="t">${name}</span><span class="a ${sum && a[k] < 0 ? 'neg' : ''}">${num('f-' + k, a[k])}</span><span class="bd">${num('fb-' + k, b[k])}</span></div>`;
   return `${nav}${f.from > from ? `<p class="mut sm" style="padding-inline:16px">Counted from ${E.monthName(f.from)}, when the budget starts.</p>` : ''}
-    ${growthCard(a.sales, B.yearBefore(s, f.from, at), 'Sales growth')}
+    ${gapCard(from, at)}${growthCard(a.sales, B.yearBefore(s, f.from, at), 'Sales growth')}
     <div class="cols bcols"><span></span><span>Result</span><span>Budget</span></div>
     ${B.LEVELS.map((L, i) => `<h3>${i + 1}. ${L.name}</h3><section class="pan list">${L.lines.map(k => (a[k] || b[k] ? line(k, B.LINES[k].name) : '') + (L.sums?.[k] ? line(L.sums[k], B.SUMS[L.sums[k]], true) : '')).join('')}${line(L.id, L.result, true)}
       <button class="lvl" data-a="level" data-id="${L.id}">${marginBar('f', L, a, b.sales ? `, budget ${pctf(B.margin(b[L.id], b.sales))}` : ', no sales budget yet')}${ic('go', 'go')}</button></section>`).join('')}
     <h3>Tax and result</h3><section class="pan list">${line('tax', 'Tax')}${line('net', 'Net profit', true)}<div class="lvl"><div class="mg"><div><span>Net margin</span><b>${num('fm-net', B.margin(a.net, a.sales), 'pct')}</b></div><p>${b.sales ? `Budget ${pctf(B.margin(b.net, b.sales))}` : 'No sales budget yet'}</p></div></div></section>`;
+}
+/* FP&A: what made the result differ from the budget, in parts that add up. */
+const way = v => `${v < 0 ? '\u2212' : '+'}${short2(Math.abs(v))}`;
+function gapCard(from, at) {
+  if (!s.analyst) return ''; const x = Fp.gap(s, from, at); if (!x || !x.show.length) return ''; const d = x.d, n = v => `${kr(Math.round(v))}`;
+  return `<section class="pan gapc"><p class="mut sm">Profit before tax</p><h2>${Math.abs(d) < Math.max(1000, Math.abs(x.budget) * 0.02) ? 'In line with the budget' : `${n(Math.abs(d))} ${d < 0 ? 'below' : 'above'} the budget`}</h2>${steps({ from: ['Budget', x.budget], rows: [...x.show.map(y => [y.t, y.v]), ...(Math.abs(x.rest) >= 1 ? [['The rest', x.rest]] : [])], to: ['Result', x.result] }, stepf([x.budget, x.result]))}</section>
+    <section class="pan list">${fold('Behind the steps', x.parts.map(y => `<div class="row"><span class="t">${y.t}<small>${y.unit === 'pairs' ? `${fmt(Math.round(y.was))} ${NB}\u2192 ${fmt(Math.round(y.now))} pairs` : `${kr(Math.round(y.was))} \u2192 ${kr(Math.round(y.now))}`}</small></span><span class="a">${way(Math.round(y.v))}</span></div>`).join(''), 'Budget and result for each part')}</section>`;
+}
+/* FP&A: twelve months ahead as a range, if nothing more is decided. */
+const span2 = l => { const [a, b] = Fp.loose(l), top = Math.max(Math.abs(a), Math.abs(b)), f = v => (top >= 1e6 ? (Math.abs(v) / 1e6).toFixed(2).replace(/\.?0+$/, '') : fmt(Math.abs(v))), m = v => (v < 0 ? '\u2212' : ''); return `${m(a)}${f(a)} to ${m(b)}${f(b)}${top >= 1e6 ? 'M' : ''}`; }, aheadKinds = [['rev', 'Revenue'], ['net', 'Profit'], ['cash', 'Cash']];
+function aheadView() {
+  if (!s.analyst) return `<section class="pan"><h2>Nobody looks ahead yet</h2><p class="mut" style="margin-top:4px">FP&A works out where revenue, profit and cash are heading over the next twelve months, and looks back at how well it held.</p></section><section class="pan list icons">${row({ a: 'helper', id: 'analyst', icon: 'bars', t: 'FP&A', sub: helperWord('analyst') || `${kr(helperPay('analyst'))} a month` })}</section>`;
+  const l = Fp.outlook(s); if (!l.length) return `<section class="pan"><h2>Too early to say</h2><p class="mut" style="margin-top:4px">It takes three closed months before there is anything to go by.</p></section>`;
+  const h = Fp.held(s, ui.ahead), low = Fp.lowest(l), m = (s.mail || []).find(x => x.k === 'an' && x.list?.some(y => y.c));
+  return `<section class="pan trend">${seg('ahead', aheadKinds, ui.ahead, 'Figure')}<div class="vo" style="display:block"><div style="text-align:left"><p class="mut sm" id="ah-t"></p><b id="ah-n"></b></div></div><div class="chart" id="ah-c"></div><p class="mut sm" id="ah-m" style="margin-top:10px"></p></section>
+    ${low.v < 0 ? `<section class="pan list">${fig('The account may go below zero', E.dated(low.m), `As low as ${kr(Fp.loose([low.v, 0, low.v])[0])} if the year turns out weak`)}</section>` : ''}
+    <section class="pan list icons">${row({ a: 'whatif', icon: 'gauge', t: 'What if', sub: 'Compare before you decide' })}${h ? row({ a: 'heldsheet', icon: 'check', t: 'How it held', sub: `${h.hit} of ${h.rows.length} ${h.rows.length > 1 ? 'months' : 'month'} inside the range` }) : ''}${m ? row({ a: 'mail', id: m.id, icon: 'mail', t: 'The latest email', sub: esc(m.s) }) : ''}</section>
+    ${say('If nothing more is decided: today\u2019s price, staff, ads and loans. Updated every month.')}`;
+}
+const past3 = (k, n = 6) => s.history.slice(-n).map(h => ({ m: h.m, y: k === 'cash' ? h.b.cash : k === 'net' ? h.pl.net : h.pl.revenue }));
+function drawAhead() {
+  if (!$('ah-c')) return; const k = ui.ahead, l = Fp.outlook(s), w = Fp.whole(l, k), old = past3(k);
+  $('ah-t').textContent = k === 'cash' ? `In the account, ${E.dated(l[l.length - 1].m)}` : 'The next twelve months'; $('ah-n').innerHTML = `${span2(w)}<small> kr</small>`;
+  const rest = `Bars: closed months. The area: where ${k === 'cash' ? 'the account' : 'a month'} most likely ends up.`;
+  band($('ah-c'), { past: old.map(x => ({ x: mlabel(x.m), y: x.y })), next: l.map(x => ({ x: mlabel(x.m), lo: x[k][0], hi: x[k][2] })), label: `${Fp.KINDS[k]}, twelve months ahead: ${l.map(x => `${E.monthName(x.m)} ${span2(x[k])}`).join(', ')}`, onPick: i => { slot('ah-m', i === null ? rest : i < old.length ? `${E.dated(old[i].m)}: ${kr(old[i].y)}` : `${E.dated(l[i - old.length].m)}: ${span2(l[i - old.length][k])} kr`); } });
+}
+/* How an earlier forecast held, month by month. */
+function heldSheet() {
+  const k = ui.ahead, h = Fp.held(s, k); if (!h) return; const off = h.over > h.under ? 'It was too careful.' : h.under > h.over ? 'It was too hopeful.' : '';
+  open(`${title('How it held')}${seg('held', aheadKinds, k, 'Figure')}<section class="pan trend"><h2>${h.hit === h.rows.length ? 'All months were inside the range' : h.hit ? `${h.hit} of ${h.rows.length} months were inside the range` : 'No month was inside the range'}</h2><p class="mut sm" style="margin:4px 0 8px">The forecast from ${E.dated(h.m)}. ${off}</p><div class="chart" id="hd-c"></div><p class="mut sm" id="hd-m" style="margin-top:10px"></p></section>${say(Coach.help(s) === 'real' ? 'FP&A only knows what the company knows, and the decisions since then weren\u2019t in it.' : 'The decisions made since then weren\u2019t in it. FP&A learns from every miss and widens or narrows the range.')}<button class="pri" data-a="shut">Done</button>`);
+  sheet = { ...sheet, held: 1 }; band($('hd-c'), { past: [], next: h.rows.map(x => ({ x: mlabel(x.m), lo: x.lo, hi: x.hi, y: x.v })), label: 'The forecast and what happened', onPick: i => slot('hd-m', i === null ? 'The area is what was said, the dots what happened.' : `${E.dated(h.rows[i].m)}: ${kr(h.rows[i].v)}, forecast ${span2([h.rows[i].lo, 0, h.rows[i].hi])}`) });
+}
+/* What if: the same twelve months with other decisions. Nothing changes in the company until it is used. */
+function whatSheet() {
+  const own = s.plan.place === 'factory', ads = Ads.total(s.plan.ads), x = { price: s.plan.price, ads, orders: 100, lines: 0 }, top = Math.max(AD_TOTAL, ads * 2);
+  const r1 = (id, t, sub, min, max, step, v) => `<div class="wr"><div class="ch"><span class="t">${t}<small>${sub}</small></span><b id="wi-${id}"></b></div><input type="range" data-what="${id}" aria-label="${t}" min="${min}" max="${max}" step="${step}" value="${v}"></div>`, p = s.plan.price;
+  open(`${title('What if')}${seg('whatk', aheadKinds, ui.ahead, 'Figure')}<section class="pan trend"><div class="chart" id="wi-c" style="margin-bottom:0"></div><div class="wcmp" id="wi-t"></div></section>
+    <section class="pan wis">${r1('price', 'Price', 'Your customers react as they have before', Math.round(p * 0.7 / 10) * 10, Math.round(p * 1.3 / 10) * 10, 10, p)}${r1('ads', 'Ads a month', 'Divided as today', 0, top, 5000, ads)}${r1('orders', 'Orders', 'A weak or a strong year', 50, 150, 5, 100)}${own ? r1('lines', 'More lines', `With ${C.line.seats} people on each`, 0, 3, 1, 0) : ''}</section>
+    <button class="pri" data-a="whatuse" id="wi-use">Use in the plan</button><button class="sec" data-a="shut">Done</button>`);
+  sheet = { ...sheet, what: x }; paintWhat();
+}
+function paintWhat() {
+  const x = sheet?.what; if (!x) return; const k = ui.ahead, a = Fp.outlook(s), b = Fp.what(s, { price: x.price, lines: x.lines, orders: x.orders / 100, ...(x.ads === Ads.total(s.plan.ads) ? {} : { ads: x.ads }) }), same = x.price === s.plan.price && x.ads === Ads.total(s.plan.ads) && !x.lines;
+  dlg.querySelectorAll('input[data-what]').forEach(r => r.style.setProperty('--p', (r.value - r.min) / (r.max - r.min) * 100 + '%'));
+  slot('wi-price', kr(x.price)); slot('wi-ads', kr(x.ads)); slot('wi-orders', x.orders === 100 ? 'As expected' : `${x.orders > 100 ? '+' : '\u2212'}${Math.abs(x.orders - 100)}%`); slot('wi-lines', x.lines ? `+${x.lines}` : 'None');
+  band($('wi-c'), { past: past3(k, 3).map(y => ({ x: mlabel(y.m), y: y.y })), next: b.map(y => ({ x: mlabel(y.m), lo: y[k][0], hi: y[k][2] })), then: a.map(y => ({ lo: y[k][0], hi: y[k][2] })), label: 'With and without the changes' });
+  const line = (t, f) => `<div><span>${t}</span><span>${f(a)}</span><b>${f(b)}</b></div>`; $('wi-t').innerHTML = `<div class="hd1"><span>Twelve months</span><span>As planned</span><span>What if</span></div>${line('Revenue', l => span2(Fp.whole(l, 'rev')))}${line('Net profit', l => span2(Fp.whole(l, 'net')))}${line('Cash at the end', l => span2(Fp.whole(l, 'cash')))}`;
+  $('wi-use').disabled = same; $('wi-use').textContent = same ? 'Change a price, ads or lines to use it' : 'Use in the plan';
 }
 function setView() {
   const g = budgetNow(); if (!g) return '';
@@ -1099,7 +1150,7 @@ function orgView() {
   return `<div class="org"><button class="node own" data-a="owner"><span class="tile">${ic('person')}</span><b>${esc(s.owner || 'You')}</b><small>Owner of ${esc(s.name)}</small>${E.ownerCost(s) ? `<small>${fmt(E.ownerCost(s))} kr a month</small>` : ''}</button>
     ${employed('ceo') ? `<div class="team one"><div class="cell">${bossNode('ceo')}</div></div>` : ''}${cells.length ? `<div class="team${cells.length === 1 ? ' one' : ''}">${cells.map(c => `<div class="cell">${c.join('')}</div>`).join('')}</div>` : ''}</div>
     <p class="mut sm" style="text-align:center">${n ? `${people(n)} on the payroll, ${kr(pay)} a month.` : cells.length ? 'Nobody is employed yet.' : 'You have no employees, so you do everything yourself.'}</p>
-    <section class="pan list icons">${row({ a: 'gohire', icon: 'people', t: 'Hire people', sub: s.plan.place === 'home' ? 'Needs a small warehouse' : 'Managers, an analyst and staff, in Plan' })}${lost ? row({ a: 'alone', icon: 'info', t: 'What nobody looked after', sub: `About ${kr(Math.round(lost.sum / 1000) * 1000)} a month got lost` }) : ''}</section>`;
+    <section class="pan list icons">${row({ a: 'gohire', icon: 'people', t: 'Hire people', sub: s.plan.place === 'home' ? 'Needs a small warehouse' : 'Managers, FP&A and staff, in Plan' })}${lost ? row({ a: 'alone', icon: 'info', t: 'What nobody looked after', sub: `About ${kr(Math.round(lost.sum / 1000) * 1000)} a month got lost` }) : ''}</section>`;
 }
 /* One manager: who they are, what they have done, and what they may decide. Hiring and letting go have their own sheets. */
 const low = id => inText(E.role(s, id).name), who = id => P.get(s, id), styleChip = t => `<span class="chip sty">${P.STYLES[P.kind(t)].name}</span>`;
@@ -1138,7 +1189,7 @@ function bossSheet(id) {
 const applicants = id => `${P.candidates(s, id).map((c, i) => `${persona(id, c, E.wageOf(s, id, c))}<button class="row act" data-a="hire" data-id="${id}" data-v="${i}"><span class="t">Hire ${c.name}</span>${ic('go', 'go')}</button></section>`).join('')}${say('Nobody is right for every situation. A bold manager can win more, and lose more. How somebody works can also change with results, the economy and how they are treated.')}`;
 /* The analyst explains and the M&A manager compares. Neither decides, so there is nobody to choose between and no free rein. */
 const HELPER = {
-  analyst: { info: () => C.analyst, cost: x => E.analystCost(s, x), mail: 'an', early: 'The first emails are short, until the books are familiar.', now: 'You get an email when a month has closed.', first: 'The first email comes a month after that.', free: 'It doesn\u2019t earn you anything by itself. What you do with it can.', lock: () => null },
+  analyst: { info: () => C.analyst, cost: x => E.analystCost(s, x), mail: 'an', early: 'The first emails are short, until the books are familiar.', now: 'You get an email when a month has closed. The outlook is in Reports, under Budget.', first: 'The first email comes a month after that.', free: 'It doesn\u2019t earn you anything by itself. What you do with it can.', lock: () => null },
   mna: { info: () => C.mna, cost: x => E.mnaCost(s, x), mail: 'mna', now: 'You get an email when a company is worth a look, and when it is time to see if a purchase kept its promise.', first: 'The first email comes a month after that.', free: 'It costs money every month, and only pays if you buy.', lock: () => (Mn.ready(s) ? null : ['Needs a larger company', `Sales of ${short(C.mna.sales)}${NB}kr a year, or there is nothing to buy others with.`]) },
 };
 const helperPay = k => HELPER[k].cost(s[k] || {}), helperWord = k => s[k] ? s.plan[k] ? esc(s[k].name) : 'Leaves next month' : s.plan[k] ? 'Starts next month' : '';
@@ -1208,7 +1259,7 @@ function planView() {
       last() && row({ a: 'detail', id: 'ads', icon: 'bars', t: 'Results from the ads', sub: 'Clicks, orders and sales per krona' }),
       row({ ...LINK.research(), sub: watchSub() })])}
     ${g('Other countries', [...lands().map(x => row(landRow(x.id))), p.enter && row(landRow(p.enter)), lands().length + (p.enter ? 1 : 0) < C.markets.length && row({ a: 'markets', id: '', icon: 'globe', t: 'Sell in a new country', sub: lands().length ? 'Own customers and rivals' : 'Four countries to choose from' })])}
-    ${g('Managers and analyst', [...C.managers.map(x => manager(x.id)), helperRow('mna'), helperRow('analyst')])}
+    ${g('Managers and FP&A', [...C.managers.map(x => manager(x.id)), helperRow('mna'), helperRow('analyst')])}
     ${g('Salaries', [
       row({ a: 'edit', id: 'raise', icon: 'people', t: 'Pay review', sub: january() ? `${pctf(Pay.raise(s))} more from February` : 'Every January', v: raiseWord() }),
       row({ a: 'edit', id: 'bonus', icon: 'target', t: 'Bonus', sub: d.bonus ? d.bonusAll ? 'For everyone' : 'For managers' : 'By results', v: bonusWord() }),
@@ -1253,7 +1304,7 @@ function draw(enter) {
   $('tabs').querySelectorAll('button').forEach((b, i) => { const on = b.dataset.id === tab; if (on) { b.setAttribute('aria-current', 'page'); $('tabs').style.setProperty('--i', i); } else b.removeAttribute('aria-current'); });
   $('close').hidden = tab !== 'home';
   if (!busy) $('close').firstChild.textContent = s.over ? 'See how it ended' : `Close ${E.monthName(s.month)}`;
-  if (tab === 'home') { paintAreas(); paintAds(); } else if (tab === 'money') drawTrend(); else if (tab === 'strategy') { drawShare(); openTheories(); }
+  if (tab === 'home') { paintAreas(); paintAds(); } else if (tab === 'money') { drawTrend(); drawAhead(); } else if (tab === 'strategy') { drawShare(); openTheories(); }
   tip(place(), v.querySelector('h1 + .segs') || v.querySelector('h1'));
 }
 
@@ -2089,8 +2140,10 @@ const A = {
   fireyes: id => { delete s.people.picks[id]; s.plan.managers[id] = false; changed(); bossSheet(id); }, unfire: id => { s.plan.managers[id] = true; changed(); bossSheet(id); },
   lastresult: () => { $('closed')?.remove(); result(); },
   rein: id => { const r = s.people.rein; if (id === 'ceo') { if (r.ceo === undefined) Run.start(s); else { Run.stop(s); delete r.ceo; } changed(); stay(() => bossSheet(id)); return; } if (r[id] === undefined) { const [lo, hi, st] = LIMITS[id]; r[id] = id === 'marketing' ? Math.min(hi, Math.max(lo, Math.round(adsCost() * 1.5 / st) * st)) : id === 'production' ? 1500000 : id === 'ceo' ? 1000000 : 300000; } else delete r[id]; save(); const y = dlg.scrollTop; bossSheet(id); dlg.scrollTop = y; draw(); },
-  autoyes: i => { Ord.yes(s, +i); changed(); autoSheet(); draw(); }, autoback: (i, v) => { Ord.back(s, +i); changed(); if (v) meetingSheet(+v); else autoSheet(); draw(); }, gohire: () => { tab = 'plan'; draw(true); [...document.querySelectorAll('main h3')].find(e => e.textContent === 'Managers and analyst')?.scrollIntoView({ block: 'start' }); },
+  autoyes: i => { Ord.yes(s, +i); changed(); autoSheet(); draw(); }, autoback: (i, v) => { Ord.back(s, +i); changed(); if (v) meetingSheet(+v); else autoSheet(); draw(); }, gohire: () => { tab = 'plan'; draw(true); [...document.querySelectorAll('main h3')].find(e => e.textContent === 'Managers and FP&A')?.scrollIntoView({ block: 'start' }); },
   target: id => targetSheet(id), dept: id => deptSheet(id), owner: () => ownerSheet(),
+  whatif: () => whatSheet(), heldsheet: () => heldSheet(), goahead: () => { ui.budget = 'ahead'; ui.report = 'budget'; tab = 'money'; draw(true); shut(); toTop(); }, togap: () => { ui.budget = 'follow'; ui.report = 'budget'; ui.span = 'year'; ui.at = null; tab = 'money'; draw(true); shut(); toTop(); },
+  whatuse: () => { const x = sheet?.what; if (!x) return; s.plan.price = x.price; if (x.ads !== Ads.total(s.plan.ads)) Ads.budget(s, x.ads); if (x.lines) { s.plan.lines = (s.plan.lines || 0) + x.lines; s.plan.workers += x.lines * C.line.seats; } changed(); draw(); shut(); },
   gobudget: () => { ui.budget = 'set'; ui.report = 'budget'; tab = 'money'; draw(true); shut(); toTop(); },
   want: k => budgetEdit(k, true), line2: k => budgetEdit(k), level: id => levelSheet(id),
   refill: () => { const y = E.yearOf(s.month); ui.undo = structuredClone(s.budgets[y]); B.newBudget(s); save(); draw(); },
@@ -2131,6 +2184,7 @@ const A = {
     else if (id.startsWith('bid-')) { sheet.bid[id.slice(4)] = +v; paintBid(); }
     else if (id === 'owns') { ui.owns = v; turn(id, () => { if (sheet?.deal) dealSheet(sheet.deal); }); }
     else if (id === 'show' || id === 'long') { ui[id] = v; drawTrend(); }
+    else if (id === 'ahead') { ui.ahead = v; drawAhead(); } else if (id === 'held') { ui.ahead = v; turn(id, heldSheet); } else if (id === 'whatk') { ui.ahead = v; paintWhat(); }
     else if (id === 'runkeep' || id === 'runloan') { s.people.run[id.slice(3)] = +v; changed(); }
     else if (id === 'runcalm') { s.people.calm = v === 'calm'; changed(); stay(() => bossSheet('ceo')); }
     else if (id === 'set-results') { set.results = v; store.set('manager-settings', set); }
@@ -2194,6 +2248,7 @@ const A = {
 document.addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (sliding && dlg.contains(e.target)) return; if (el && !el.disabled) A[el.dataset.a]?.(el.dataset.id, el.dataset.v, el); });
 document.addEventListener('input', e => {
   if (sliding && dlg.contains(e.target)) return;
+  if (e.target.dataset.what) { const x = sheet?.what; if (x) { x[e.target.dataset.what] = +e.target.value; paintWhat(); } return; }
   const k = e.target.dataset.k;
   if (k === 'try') { ui.pairs = +e.target.value; paintTool(); }
   else if (k === 'tryp') { ui.tp = +e.target.value; paintTool(); }

@@ -18,7 +18,7 @@ test('orders and missed orders are kept apart for online and shops, also in mont
 });
 import * as Post from '../docs/mail.js';
 import * as Sa from '../docs/shares.js';import * as Af from '../docs/after.js';import * as Mn from '../docs/mna.js';
-test('the analyst explains the month from the books, costs a wage and repeats nothing', () => {
+test('FP&A explains the month from the books, costs a wage and repeats nothing', () => {
   let s = newGame({ seed: 134, level: 'hard', setup: { place: 'factory', position: 'value', sales: 'both' } }); s.b.cash += 3e6; s.b.capital += 3e6; const letters = [], told = {}; let without = null;
   for (let i = 0; i < 30; i++) {
     s.plan.analyst = i >= 2; s.plan.managers = i > 12 ? { ceo: true, production: true } : {}; s.plan.ads = { social: 25000 + (i > 9 ? 30000 : 0), creators: 40000 }; if (i === 8) s.plan.price += 100; s.plan.workers = Math.max(2, Math.min(s.lines * 4, Math.ceil(En.expected(s) * 1.1 / En.output(s)))); En.cleanPlan(s); s.plan.make = i ? Math.max(0, Math.round(En.expected(s) * 1.1 - s.units)) : 300;
@@ -26,10 +26,10 @@ test('the analyst explains the month from the books, costs a wage and repeats no
     s = step(s); Post.collect(s, () => []); const m = s.mail.find(x => x.k === 'an' && x.m === s.month); if (i < 3) { assert(!m); continue; } assert(m, String(i)); letters.push(m); assert(!/NaN|undefined|Infinity|null|should|recommend/.test(JSON.stringify(m)), JSON.stringify(m));
     assert(m.list.length <= Math.min(4, s.month - s.analyst.start)); for (const x of m.list) { assert(x.rows.length && x.l.length === 3); if (told[x.t]) assert(s.month - told[x.t] > 1, x.t); told[x.t] = s.month; }
     const parts = m.list.find(x => /^Profit (rose|fell)/.test(x.t)); if (parts) { const v = parts.rows.map(x => +x[1].replace('\u2212', '-').replace(/[^\d-]/g, '')), end = v.pop(); assert(Math.abs(v.reduce((a, x) => a + x, 0) - end) <= v.length + 1, 'the parts add up'); }
-    if (En.has(s, 'ceo')) { const sum = Post.list(s).find(x => x.k === 'sum' && x.m === s.month); assert.equal(sum.an, m.id); assert.equal(m.c, 1); assert(!sum.parts.includes(m.id)); }
+    if (En.has(s, 'ceo') && m.a) assert(!Post.list(s).some(x => x.an === m.id)); else if (En.has(s, 'ceo')) { assert(m.list.some(x => x.c)); const sum = Post.list(s).find(x => x.k === 'sum' && x.m === s.month); assert.equal(sum.an, m.id); assert.equal(m.c, 1); assert(!sum.parts.includes(m.id)); }
   }
   assert(letters.reduce((a, m) => a + m.list.length, 0) > letters.length); assert(!s.over);
-  s.plan.analyst = false; const paid = step(s); assert(!paid.analyst && paid.history.at(-1).notes.some(n => /analyst/.test(n))); const old = structuredClone(s); delete old.analyst; delete old.plan.analyst; assert(!step(old).analyst);
+  s.plan.analyst = false; const paid = step(s); assert(!paid.analyst && paid.history.at(-1).notes.some(n => /FP&A/.test(n))); const old = structuredClone(s); delete old.analyst; delete old.plan.analyst; assert(!step(old).analyst);
 });
 import * as Cap from '../docs/capital.js';
 import * as Ads from '../docs/ads.js';
@@ -94,7 +94,7 @@ test('findings and what works read only closed months and always make sense',()=
  while(s.month<30&&!s.over){bots[b](s);s=step(s);const c=JSON.stringify(s);for(const n of[1,6,12]){const f=I.findings(s,n);assert.equal(new Set(f.map(x=>x.id)).size,f.length);for(const x of f){seen.add(x.id);assert(Number.isFinite(x.weight));assert(!/NaN|undefined|Infinity|null/.test(JSON.stringify([x.title,x.text,x.figures,x.links])),x.text);assert(x.links.length)}assert(!/NaN|undefined/.test(JSON.stringify(I.works(s,n))))}assert.equal(JSON.stringify(s),c)}}
  for(let i=0;i<8;i++){let s=newGame({seed:i,level:'easy'});while(s.month<12&&!s.over){bots.careful(s);s.plan.promo=s.month%2?'sale':'none';s=step(s);for(const f of I.findings(s))seen.add(f.id)}}
  for(const k of['overdraft','breakeven','idle','missed','stock','price','ads','team','promo','rivals','model','sat','interest','cash'])assert(seen.has(k),k);
- assert(!/forecast|E\.demand|project\(/.test(rd(new URL('../docs/app.js',import.meta.url),'utf8')))});
+ assert(!/E\.forecast|forecast\(|E\.demand|project\(/.test(rd(new URL('../docs/app.js',import.meta.url),'utf8')))});
 test('the reports add up group by group, in annual report order',()=>{for(const b of['careful','overmake','rich','random'])for(let i=0;i<5;i++){const s=play(b,i*7+2,'easy',30);for(const m of s.history){const h=R.withYear(m,s.history),v=k=>R.valueOf(h,k),add=g=>g.slice(0,-1).reduce((a,k)=>a+v(k),0);
  for(const g of R.balanceRows)if(g.length>1)assert.equal(add(g),v(g.at(-1)),g.at(-1));assert.equal(v('assets'),v('debts'));assert.equal(v('pretax')+v('wear')+v('cf_tax'),v('before'));assert.equal(v('before')+v('dInventory')+v('dReceivables')+v('dPayables'),v('operating'));assert.equal(add(R.paidRows[0]),v('operating'));assert.equal(add(R.cashRows[2]),v('financing'));assert.equal(v('open')+v('change'),v('close'));assert.equal(v('ebit')+v('interest'),v('pretax'));assert(v('cash')>=0&&v('overdraft')>=0)}
  const y=R.withYear(s.history.at(-1),s.history),t=En.sum(s.history.slice(-(s.history.length%12||12)));assert.equal(R.valueOf(t,'operating')+R.valueOf(t,'investing')+R.valueOf(t,'financing'),t.b.cash-t.open.cash);assert(y)}});
@@ -1087,3 +1087,19 @@ test('a CEO who runs the company closes month after month without the owner, by 
   const c = made(31); Run.start(c); c.people.calm = true; let n = 0; const calm = play(c, 30, s => { const l = Mail.list(s).filter(x => x.m === s.month); n += l.length; assert(l.every(x => x.crit || /-(bank|year|sum)$/.test(x.id)), JSON.stringify(l.map(x => x.id))); }); assert(n >= 2 && n < 8, String(n)); assert(calm.b.cash > 0);
   const old = JSON.parse(JSON.stringify(made(12))); old.people.rein = { ceo: 1000000 }; assert.equal(En.upgrade(old).people.run.keep, 3);
 });
+import * as Fp from '../docs/fpa.js';
+test('FP&A looks ahead as a range from what the company knows, holds most of the time, and splits the budget gap into parts that add up', () => {
+  let hit = 0, all = 0; for (const seed of [5, 12, 19]) {
+    let s = newGame({ seed, level: 'normal', setup: { place: 'factory', position: ['premium', 'value', 'low'][seed % 3], sales: 'both' } }); s.b.cash += 4e6; s.b.capital += 4e6; assert.deepEqual(Fp.outlook(s), []);
+    for (let i = 0; i < 26 && !s.over; i++) {
+      s.plan.workers = 4; s.plan.reps = 1; s.plan.analyst = true; s.plan.ads = { social: 50000, creators: 20000 }; s.plan.make = i ? Math.max(30, Math.min(En.capacity(s), Math.round(En.expected(s) * 1.15) - s.units)) : 300; En.cleanPlan(s); Mail.collect(s); s = step(s); if (!s.analyst || i < 4) continue;
+      const before = JSON.stringify(s), l = Fp.outlook(s); assert.equal(l.length, 12); for (const x of l) for (const k of Object.keys(Fp.KINDS)) { assert(x[k].every(Number.isFinite)); assert(x[k][0] < x[k][1] && x[k][1] < x[k][2], k + x[k]); } assert(l[11].cash[2] - l[11].cash[0] > l[0].cash[2] - l[0].cash[0], 'less certain further away');
+      const low = Fp.whole(Fp.what(s, { orders: 0.7 }), 'net')[1], dear = Fp.what(s, { price: Math.round(s.plan.price * 1.3) }); assert(low <= Fp.whole(l, 'net')[1]); assert(dear[3].rev.every(Number.isFinite)); assert.equal(JSON.stringify(s), before, 'changes nothing');
+      const h = Fp.held(s, 'net'); if (h) { hit += h.hit; all += h.rows.length; }
+      const at = s.month - 1, y = at - at % 12, b = s.budgets[En.yearOf(at)]; if (b) { b.plan.sales = b.plan.sales || 3e6; const g = Fp.gap(s, y, at); assert(Math.abs(g.parts.reduce((a, x) => a + x.v, 0) - g.d) < 12, [g.parts.reduce((a, x) => a + x.v, 0), g.d].join()); assert(Math.abs(g.show.reduce((a, x) => a + x.v, g.rest) - g.d) < 1); }
+    }
+  }
+  assert(all > 100 && hit / all > 0.7, `${hit} of ${all}`);
+  assert.equal(Co.analyst.name, 'FP&A');
+});
+
