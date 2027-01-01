@@ -59,9 +59,10 @@ import * as Sh from './stores.js';
 import * as Up from './upcoming.js';
 import * as Ch from './change.js';
 import * as Fp from './fpa.js';
+import * as Ah from './ahead.js';
 import * as Fa from './analyst.js';
 
-export const VERSION = '0.84.1';
+export const VERSION = '0.85.0';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -73,7 +74,7 @@ const share = (a, b) => (b ? a / b * 100 : 0);
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } } };
 const set = { theme: 'auto', tips: true, toured: false, seen: {}, ...store.get('manager-settings') };
 let s, tab = 'home', busy = false, sheet = null;
-const ui = { hero: 'profit', report: 'pl', show: 'revenue', long: '12', span: 'month', at: null, budget: 'follow', ahead: 'rev', undo: null, page: 'aims', rank: 'share', areas: new Set(), theory: new Set() };
+const ui = { hero: 'profit', report: 'pl', show: 'revenue', long: '12', span: 'month', at: null, budget: 'follow', ahead: 'net', undo: null, page: 'aims', rank: 'share', areas: new Set(), theory: new Set() };
 // stored: how the company was found when the page opened. online: the one in the preview's database, when it isn't the one shown
 let stored = 'none', online = null, looking = false;
 const save = () => { if (!s.begun) return; if (Keep.save(s) || Keep.lost()) Keep.send(s); };
@@ -412,11 +413,10 @@ function pairNow(price = E.shelfPrice(s)) {
   const fixed = Math.round(Up.settled(s)), adds = price - goods - ship, shop = Math.round(p.price * C.wholesaleShare);
   return { price, goods, ship, left: adds, adds, shop, shopAdds: shop - goods, fixed, even: adds > 0 ? Math.ceil(fixed / adds) : null };
 }
-/* What the month costs, and the pairs it takes not to lose money. The variable cost is counted on those pairs, so the total is also what has to be sold for. Shops count too, as in the cost chart. */
+/* What the month costs, and the pairs in all countries it takes not to lose money. The variable cost is counted on those pairs, so the total is also what has to be sold for. */
 function monthNow() {
-  const x = pairNow(), c = last() && Price.costs(s), y = c ? pairAhead(c) : { price: x.price, avc: x.goods + x.ship }, left = y.price - y.avc, fixed = Up.month(s), need = left > 0 ? Math.max(1, Math.ceil(fixed / left)) : null;
-  const have = E.drop(s) === 'all' ? null : E.buys(s) && E.supplier(s).lead ? s.units : s.units + s.plan.make, q = need ?? Math.round(last()?.sold || have || 0), vc = Math.round(q * y.avc);
-  return { ...x, fixed, need, q, vc, total: fixed + vc, have, sold: last()?.sold };
+  const x = pairNow(), y = Price.even(s), have = E.drop(s) === 'all' ? null : E.buys(s) && E.supplier(s).lead ? s.units : s.units + s.plan.make, q = y.need ?? Math.round(y.sold || have || 0), vc = Math.round(q * y.avc);
+  return { ...x, fixed: y.fixed, need: y.need, q, vc, total: y.fixed + vc, have, sold: y.sold };
 }
 /* One line on how it stands: what is missing if there are too few pairs, otherwise what was sold last month. The bar shows the same, and is full when it is enough. */
 const lacks = x => x.need !== null && x.have !== null && x.have < x.need, needHead = x => x.need === null ? 'Each pair loses money at this price' : `Sell in ${E.monthName(s.month)} to avoid a loss`;
@@ -586,8 +586,8 @@ const lands = () => Mk.list(s), opensIn = x => E.monthName(s.month + x.wait), ab
 const labWord = () => { const r = Lab.running(s), p = Lab.planned(s); return r.length ? `${Lab.name(r[0].key)}${r.length > 1 ? ` and ${r.length - 1} more` : ''}` : p.length ? `${Lab.name(p[0])}, next month` : s.rd ? 'No project now' : s.plan.rd ? 'Starts next month' : 'Customers, competitors and improvements'; };
 const helpers = of => ['analyst', 'mna', 'rd'].filter(k => of === 'plan' ? s.plan[k] : of === 'now' ? s[k] : s[k] || s.plan[k]), latest = k => (s.mail || []).find(x => (k === 'analyst' ? x.k === 'an' : x.id.endsWith('-' + k)) && x.m >= s[k].start), post = k => { const x = latest(k); return x ? [[x.id, 'The latest email', '', esc(x.s), 'mail']] : []; }, page = k => [k, esc(s[k].name), '', `Your ${HELPER[k].info().name.replace(/^Head/, 'head')}`, 'helper'];
 const yearGap = () => { const z = last(); return z ? Fp.gap(s, z.m - z.m % 12, z.m) : null; }, gapWord = () => { const x = yearGap(); return !x ? 'No sales budget yet' : Math.abs(x.d) < Math.max(1000, Math.abs(x.budget) * 0.02) ? 'In line with the budget' : `${short2(Math.abs(Math.round(x.d)))} ${x.d < 0 ? 'below' : 'above'} budget`; };
-const netAhead = () => { const l = Fp.outlook(s); return l.length ? span2(Fp.whole(l, 'net')) : ''; };
-AREAS.fpa = { name: 'FP&A', icon: 'bars', v: () => (x => (x ? `${x} kr<small>12-month profit</small>` : ''))(netAhead()), sub: gapWord, ctl: () => [], rows: () => [['', 'Forecast', '', 'Revenue, profit and cash, 12 months ahead', 'goahead'], ['', 'What if', '', 'Try a price, ads or a weak year', 'whatif'], ...(yearGap() ? [['', 'Budget in steps', '', 'What made the difference this year', 'togap']] : []), ...post('analyst'), page('analyst')] };
+const netAhead = () => { const x = Fp.ahead(s); return x ? about2(x.y.net) : ''; };
+AREAS.fpa = { name: 'FP&A', icon: 'bars', v: () => (x => (x ? `${x} kr<small>12-month profit, likely</small>` : ''))(netAhead()), sub: gapWord, ctl: () => [], rows: () => [['', 'Forecast', '', 'Revenue, profit and cash, 12 months ahead', 'goahead'], ['', 'What if', '', 'Try a price, ads or a weak year', 'whatif'], ...(yearGap() ? [['', 'Budget in steps', '', 'What made the difference this year', 'togap']] : []), ...post('analyst'), page('analyst')] };
 let ideas = {}; const dealIdea = () => { const key = [s.month, s.b.cash, s.plan.loan, JSON.stringify(s.shares || 0), s.name].join(); if (ideas.key !== key) { const l = Mn.all(s), x = l.find(y => y.best && y.left >= 0) || l.find(y => y.go === 'sell'); ideas = { key, x: x && { id: x.v.id, name: M.about(x.v).name, word: x.go === 'sell' ? 'Sell' : x.go === 'join' ? 'Buy all of' : `Buy ${x.best.to}% of`, price: x.go === 'sell' ? x.sell.price : x.best.price } }; } return ideas.x; };
 AREAS.mna = { name: 'M&A', get icon() { return C.mna.icon; }, v: () => s.b.shares ? `${short2(s.b.shares)} kr<small>in shares</small>` : '', sub: () => (x => (x ? `${x.word} ${x.name}` : 'Nothing worth its price now'))(dealIdea()), ctl: () => [], rows: () => [...(x => (x ? [[x.id, `${x.word} ${x.name}`, `${short2(Math.round(x.price))} kr`, 'What your M&A manager would do', 'deal']] : []))(dealIdea()), ['', 'Companies and shares', '', 'How they compare', 'companies'], ...post('mna'), page('mna')] };
 AREAS.rd = { name: 'R&D', icon: 'pen', v: () => `${short2(Lab.monthly(s))} kr<small>a month</small>`, sub: labWord, ctl: () => [], rows: () => [...Lab.running(s).map(x => ['research', Lab.name(x.key), '', left2(x), 'edit']), ...Lab.results(s).slice(-1).map(x => [foundId(x), 'The latest result', '', Lab.tell(s, x).title, 'found']), ['research', 'Projects and results', '', 'What they work on, and what you know', 'edit'], page('rd')] };
@@ -813,10 +813,11 @@ const upcoming = () => Up.lines(s).map(x => wline(x.name, kr(x.v), x.from === nu
 /* The costs of a pair with the choices as they stand now. The volume is what was sold in the closed months. */
 function pairAhead(c) {
   const v = { ...s, place: s.plan.place, lines: s.lines + s.plan.lines, workers: s.plan.workers }, all = E.drop(v) === 'all', goods = all ? E.dropPrice(v) : E.materialCost(v), ship = all ? E.dropSend(v) : S.choice(s, 'delivery').cost, on = c.web?.units || 0, off = c.shop?.units || 0, n = on + off || 1;
-  const web = c.web && { ...c.web, price: E.shelfPrice(s), avc: goods + ship, left: E.shelfPrice(s) - goods - ship }, sp = Math.round(s.plan.price * C.wholesaleShare), shop = c.shop && { ...c.shop, price: sp, avc: goods, left: sp - goods }, price = ((web ? web.price * on : 0) + (shop ? sp * off : 0)) / n, avc = goods + ship * on / n, fixed = Up.settled(s);
+  const web = c.web && { ...c.web, price: E.shelfPrice(s), avc: goods + ship, left: E.shelfPrice(s) - goods - ship }, sp = Math.round(s.plan.price * C.wholesaleShare), shop = c.shop && { ...c.shop, price: sp, avc: goods, left: sp - goods }, price = ((web ? web.price * on : 0) + (shop ? sp * off : 0)) / n, avc = goods + ship * on / n, fixed = Math.max(0, Up.settled(s) - Price.help(s));
   return { ...c, web, shop, price, avc, fixed, afc: fixed / c.q, atc: avc + fixed / c.q, room: Math.max(1, E.flow(v), all ? Math.ceil(c.q * 1.5) : 0) };
 }
-const costList = () => { const x = pairNow(); return `<h3>Variable costs, a pair</h3><section class="pan list">${wline(buys() ? 'From the supplier' : 'Material', kr(x.goods), buys() ? 'Freight and customs included' : '')}${wline('Delivery', kr(x.ship), 'Only pairs sold online')}</section><h3>Fixed costs, a month</h3><section class="pan list">${upcoming()}${wline('Together', kr(Up.settled(s)), '', 'sum')}</section>`; }, numbersRow = () => `<section class="pan list icons">${row({ a: 'numbers', icon: 'bars', t: 'Your numbers', sub: 'Capacity, season and every month' })}</section>`;
+const abroadPays = () => (v => (v ? wline('Paid by the other countries', `\u2212${kr(v)}`, 'What they bring in after goods, freight and duty') : ''))(Price.help(s));
+const costList = () => { const x = pairNow(); return `<h3>Variable costs, a pair</h3><section class="pan list">${wline(buys() ? 'From the supplier' : 'Material', kr(x.goods), buys() ? 'Freight and customs included' : '')}${wline('Delivery', kr(x.ship), 'Only pairs sold online')}</section><h3>Fixed costs, a month</h3><section class="pan list">${upcoming()}${abroadPays()}${wline('Together', kr(Math.max(0, Up.settled(s) - Price.help(s))), '', 'sum')}</section>`; }, numbersRow = () => `<section class="pan list icons">${row({ a: 'numbers', icon: 'bars', t: 'Your numbers', sub: 'Capacity, season and every month' })}</section>`;
 function pricingSheet() {
   const x = last() && Price.advice(s), c = x?.c && pairAhead(x.c), old = x?.c?.past, mc = c && c.avc + (s.plan.place === 'factory' ? x.mc - x.c.avc : 0); if (!c) return open(`${toolTop('costs')}${costList()}${say('When you have sold something, you also see how the cost of a pair changes with the volume.')}${numbersRow()}`);
   const w = seller() && Price.words(s, x), want = seller() && Price.wants(s, x), el = seller() && x.el, q = Math.round(c.q), two = c.web && c.shop, own = s.plan.place === 'factory';
@@ -831,14 +832,14 @@ function pricingSheet() {
   open(`${toolTop('costs')}${w ? `<section class="pan"><p class="mut sm">Your sales manager\u2019s view</p><h2>${w.title}</h2><p style="margin-top:4px">${w.why}</p>${want ? `<button class="sec" data-a="useprice" data-id="${want.to}" style="margin-top:12px">Set the price to ${kr(want.to)}</button>` : ''}</section>` : ''}
     <h3>Costs for a pair, with your choices now</h3><section class="pan"><p class="mut sm" id="pr-t"></p><p class="val" id="pr-n" style="text-align:left"></p><div class="chart" id="pr-c"></div><div id="pr-s" style="margin-top:14px"></div></section>
     <h3>Points on the curve</h3><section class="pan list" style="--in:50px">${marks.map(m => `<button class="row" data-a="prpoint" data-id="${m.id}" aria-pressed="false"><span class="ptn ${m.n ? '' : 'dot'}">${m.n || ''}</span><span class="t">${m.name}<small>${m.sub}</small></span><span class="a">${m.v}</span></button>`).join('')}</section>
-    ${say('Touch a point to see it in the chart, or drag along the curve. The shaded box is what you earn before tax: the pairs times the distance between price and ATC. It turns red when that is a loss.')}
+    ${Price.help(s) ? say(`The chart is for ${C.country}. The other countries pay ${kr(Price.help(s))} of the shared costs a month.`) : ''}${say('Touch a point to see it in the chart, or drag along the curve. The shaded box is what you earn before tax: the pairs times the distance between price and ATC. It turns red when that is a loss.')}
     <h3>What a pair costs</h3>
     <section class="pan list">${fig('Average fixed cost (AFC)', kr(c.afc), `${kr(c.fixed)} a month over ${fmt(q)} pairs`)}${fig('Average variable cost (AVC)', kr(c.avc), 'Goods and delivery', own ? 'Your staff are paid by the month whatever they make, so their wages count as fixed here.' : '')}${fig('Average total cost (ATC)', kr(c.atc), c.price ? `You get ${kr(c.price)} on average` : '', '', 'sum')}</section>
     ${say(c.price < c.avc ? 'The price is below the average variable cost. Every pair makes the loss larger.' : c.price < c.atc ? 'The price is between AVC and ATC. Each pair helps to pay the fixed costs, but not enough to cover them. That works for a while, not for years.' : 'The price is above ATC, so there is a profit before tax.')}
     <h3>One more pair</h3><section class="pan list">${el?.clear ? fig('Marginal revenue', span([0.8, 1.25].map(k => G.round2(Math.max(0, c.price * (1 - 1 / (x.el.e * k)))))), `At an elasticity of about ${x.el.e.toFixed(1)}`) : ''}${fig('Marginal cost', kr(mc), own && x.wage ? 'If you grow for good, with the staff and line it takes' : 'Goods and delivery')}</section>
-    ${say(!seller() ? 'A sales manager weighs the marginal cost against the marginal revenue, and suggests a price.' : el?.clear ? `The elasticity comes from ${x.el.n === 1 ? 'your last price change' : `your last ${x.el.n} price changes`}, weighed with what is usual for shoes, about 2.3. Customers need time to come and go, so the manager counts on them reacting somewhat more over the years.` : 'The marginal revenue needs a price elasticity, and that is measured from your own price changes.')}
+    ${say(!seller() ? 'A sales manager weighs the marginal cost against the marginal revenue, and suggests a price.' : el?.clear ? `The elasticity comes from ${x.el.n === 1 ? 'your last price change' : `your last ${x.el.n} price changes`}, weighed with what is usual for a company that sells like yours, about ${Price.trade(s).toFixed(1)}. Customers need time to come and go, so the manager counts on them reacting somewhat more over the years.` : 'The marginal revenue needs a price elasticity, and that is measured from your own price changes.')}
     ${two ? `<h3>Online and to shops</h3><div class="cols bcols"><span></span><span>Online</span><span>Shops</span></div>` : ''}${two ? `<section class="pan list">${pair('Price', y => y.price)}${pair('Variable cost', y => y.avc)}${sum(y => y.left)}</section>${say(`Shops pay ${Math.round(C.wholesaleShare * 100)}% of your price, but there is no delivery to a customer. One price list decides both.`)}` : ''}
-    <section class="pan list">${fold('Fixed costs, one by one', upcoming(), `${kr(c.fixed)} a month with your choices now`)}${fold(`Closed months, ${old.months > 1 ? `${E.monthName(old.from)} to ${E.monthName(old.to)}` : E.monthName(old.to)}`, wline('Fixed costs a month', kr(old.fixed), 'Before interest') + wline('Average variable cost', kr(old.avc)) + wline('Average total cost', kr(old.atc), `At ${pcs(q)} a month`) + wline('What you got for a pair', kr(old.price)), 'To compare with')}</section>${numbersRow()}`);
+    <section class="pan list">${fold('Fixed costs, one by one', upcoming() + abroadPays(), `${kr(c.fixed)} a month with your choices now`)}${fold(`Closed months, ${old.months > 1 ? `${E.monthName(old.from)} to ${E.monthName(old.to)}` : E.monthName(old.to)}`, wline('Fixed costs a month', kr(old.fixed), 'Before interest') + wline('Average variable cost', kr(old.avc)) + wline('Average total cost', kr(old.atc), `At ${pcs(q)} a month`) + wline('What you got for a pair', kr(old.price)), 'To compare with')}</section>${numbersRow()}`);
   const at = Math.max(1, Math.min(c.room, c.q)), more = mc > c.avc + 1, name = id => dlg.querySelectorAll('[data-a=prpoint]').forEach(e => e.setAttribute('aria-pressed', e.dataset.id === id));
   let chosen = null; const light = n => dlg.querySelectorAll('.pt').forEach(e => e.classList.toggle('on', +e.dataset.n === n));
   const move = costPicture($('pr-c'), { of: v => Price.atc(c, v), price: c.price, room: c.room, at, even: pt.even, unit: pcs, label: `Average total cost against volume. You sell ${fmt(q)} pairs at an average cost of ${kr(c.atc)} and a price of ${kr(c.price)}. ${marks.map(m => `${m.name}: ${m.v}`).join('. ')}.`,
@@ -934,28 +935,51 @@ function gapCard(from, at) {
 const span2 = l => { const [a, b] = Fp.loose(l), top = Math.max(Math.abs(a), Math.abs(b)), f = v => (top >= 1e6 ? (Math.abs(v) / 1e6).toFixed(2).replace(/\.?0+$/, '') : fmt(Math.abs(v))), m = v => (v < 0 ? '\u2212' : ''); return `${m(a)}${f(a)} to ${m(b)}${f(b)}${top >= 1e6 ? 'M' : ''}`; }, aheadKinds = [['rev', 'Revenue'], ['net', 'Profit'], ['cash', 'Cash']];
 function aheadView() {
   if (!s.analyst) return `<section class="pan"><h2>Nobody looks ahead yet</h2><p class="mut" style="margin-top:4px">FP&A works out where revenue, profit and cash are heading over the next twelve months, and looks back at how well it held.</p></section><section class="pan list icons">${row({ a: 'helper', id: 'analyst', icon: 'bars', t: 'FP&A manager', sub: helperWord('analyst') || `${kr(helperPay('analyst'))} a month` })}</section>`;
-  const l = Fp.outlook(s); if (!l.length) return `<section class="pan"><h2>Too early to say</h2><p class="mut" style="margin-top:4px">It takes three closed months before there is anything to go by.</p></section>`;
-  const h = Fp.held(s, ui.ahead), low = Fp.lowest(l), m = (s.mail || []).find(x => x.k === 'an' && x.list?.some(y => y.c));
-  return `<section class="pan trend">${seg('ahead', aheadKinds, ui.ahead, 'Figure')}<div class="vo" style="display:block"><div style="text-align:left"><p class="mut sm" id="ah-t"></p><b id="ah-n"></b></div></div><div class="chart" id="ah-c"></div><p class="mut sm" id="ah-m" style="margin-top:10px"></p></section>
-    ${low.v < 0 ? `<section class="pan list">${fig('The account may go below zero', E.dated(low.m), `As low as ${kr(Fp.loose([low.v, 0, low.v])[0])} if the year turns out weak`)}</section>` : ''}
-    <section class="pan list icons">${row({ a: 'whatif', icon: 'gauge', t: 'What if', sub: 'Compare before you decide' })}${h ? row({ a: 'heldsheet', icon: 'check', t: 'How it held', sub: `${h.hit} of ${h.rows.length} ${h.rows.length > 1 ? 'months' : 'month'} inside the range` }) : ''}${m ? row({ a: 'mail', id: m.id, icon: 'mail', t: 'The latest email', sub: esc(m.s) }) : ''}</section>
-    ${say('If nothing more is decided: today\u2019s price, staff, ads and loans. Updated every month.')}`;
+  if (!Fp.ready(s)) return `<section class="pan"><h2>Too early to say</h2><p class="mut" style="margin-top:4px">It takes three closed months before there is anything to go by.</p></section>`;
+  const z = Fp.ahead(s); if (!z) { lookAhead(); return `<section class="pan" id="ah-wait" aria-live="polite"><h2>Working it out</h2><p class="mut" style="margin-top:4px">FP&A goes through the next twelve months several times over. It takes a few seconds.</p></section>`; }
+  const h = Fp.held(s, ui.ahead), low = z.low, m = (s.mail || []).find(x => x.k === 'an' && x.list?.some(y => y.c));
+  return `<section class="pan trend">${seg('ahead', aheadKinds, ui.ahead, 'Figure')}<div class="vo" style="display:block"><div style="text-align:left"><p class="mut sm" id="ah-t"></p><b id="ah-n"></b><p class="mut sm" id="ah-r"></p></div></div><div class="chart" id="ah-c"></div><p class="mut sm" id="ah-m" style="margin-top:10px"></p></section>
+    ${low.v < 0 ? `<section class="pan list">${fig('The account may go below zero', E.dated(low.m), `As low as ${kr(Fp.loose([low.v, 0, low.v])[0])} in a bad year`)}</section>` : ''}
+    <section class="pan list icons">${row({ a: 'years', icon: 'bars', t: 'A bad and a good year', sub: 'And what it depends on' })}${row({ a: 'whatif', icon: 'gauge', t: 'What if', sub: 'Compare before you decide' })}${h ? row({ a: 'heldsheet', icon: 'check', t: 'How it held', sub: `${h.hit} of ${h.rows.length} ${h.rows.length > 1 ? 'months' : 'month'} inside the range` }) : ''}${m ? row({ a: 'mail', id: m.id, icon: 'mail', t: 'The latest email', sub: esc(m.s) }) : ''}</section>
+    ${say('From today\u2019s plan, with the managers deciding as they usually do. Updated every month.')}`;
 }
 const past3 = (k, n = 6) => s.history.slice(-n).map(h => ({ m: h.m, y: k === 'cash' ? h.b.cash : k === 'net' ? h.pl.net : h.pl.revenue }));
 function drawAhead() {
-  if (!$('ah-c')) return; const k = ui.ahead, l = Fp.outlook(s), w = Fp.whole(l, k), old = past3(k);
-  $('ah-t').textContent = k === 'cash' ? `In the account, ${E.dated(l[l.length - 1].m)}` : 'The next twelve months'; $('ah-n').innerHTML = `${span2(w)}<small> kr</small>`;
-  const rest = `Bars: closed months. The area: where ${k === 'cash' ? 'the account' : 'a month'} most likely ends up.`;
-  band($('ah-c'), { past: old.map(x => ({ x: mlabel(x.m), y: x.y })), next: l.map(x => ({ x: mlabel(x.m), lo: x[k][0], hi: x[k][2] })), label: `${Fp.KINDS[k]}, twelve months ahead: ${l.map(x => `${E.monthName(x.m)} ${span2(x[k])}`).join(', ')}`, onPick: i => { slot('ah-m', i === null ? rest : i < old.length ? `${E.dated(old[i].m)}: ${kr(old[i].y)}` : `${E.dated(l[i - old.length].m)}: ${span2(l[i - old.length][k])} kr`); } });
+  if (!$('ah-c')) return; const k = ui.ahead, z = Fp.ahead(s); if (!z) return; const l = z.l, w = z.y[k], old = past3(k);
+  $('ah-t').textContent = k === 'cash' ? `In the account, ${E.dated(l[l.length - 1].m)}` : 'The next twelve months'; $('ah-n').innerHTML = `${about2(w)}<small> kr</small>`; $('ah-r').textContent = `Likely ${span2(w.slice(1, 4))}`;
+  const rest = `Bars: closed months. The line: what we expect. The area: where about half of the months end up.`;
+  band($('ah-c'), { past: old.map(x => ({ x: mlabel(x.m), y: x.y })), next: l.map(x => ({ x: mlabel(x.m), lo: x[k][0], hi: x[k][2], mid: x[k][1] })), label: `${Fp.KINDS[k]}, twelve months ahead: ${l.map(x => `${E.monthName(x.m)} ${span2(x[k])}`).join(', ')}`, onPick: i => { slot('ah-m', i === null ? rest : i < old.length ? `${E.dated(old[i].m)}: ${kr(old[i].y)}` : `${E.dated(l[i - old.length].m)}: ${span2(l[i - old.length][k])} kr`); } });
 }
+/* FP&A works out the forecast once when a month begins: beside the page where that is possible, otherwise a little at a time. */
+let looking2 = null;
+function lookAhead() {
+  if (!s.analyst || s.over || !Fp.ready(s) || s.analyst.sim?.m === s.month || looking2?.s === s) return; looking2?.end?.();
+  const me = looking2 = { s }, j = Ah.begin(s), done = k => { me.end?.(); if (looking2 !== me) return; looking2 = null; if (s.month !== k.m || !s.analyst) return; Ah.finish(s, k); Fp.note(s); save(); if ($('ah-wait') || tab === 'home' && !busy) draw(); };
+  const slow = async () => { for (;;) { await new Promise(r => setTimeout(r, busy || up() ? 250 : 60)); if (looking2 !== me) return; try { if (Ah.work(j)) return done(j); } catch (e) { console.error(e); return; } } };
+  try { const w = new Worker(new URL('./ahead-worker.js', import.meta.url), { type: 'module' }); let on = true; me.end = () => { on = false; w.terminate(); }; w.onmessage = e => done(e.data); w.onerror = e => { e.preventDefault?.(); if (!on) return; me.end(); slow(); }; w.postMessage(j); setTimeout(() => { if (on && looking2 === me) { me.end(); slow(); } }, 60000); } catch { slow(); }
+}
+/* One figure, as exact as the forecast is. */
+const about2 = y => { const v = y[2], gap = Math.max(1, y[3] - y[1]), step = Math.max(1000, 10 ** Math.floor(Math.log10(gap / 2))), n = Math.round(v / step) * step; return `${n < 0 ? '\u2212' : ''}${Math.abs(n) >= 1e6 ? `${(Math.abs(n) / 1e6).toFixed(step >= 1e6 ? 0 : step >= 1e5 ? 1 : 2)}M` : fmt(Math.abs(n))}`; };
+/* A bad and a good year: how far apart, what makes the difference, and what the managers would do. */
+const DEPENDS = { sales: ['Pairs sold', 'And what each pair leaves'], people: ['Staff', 'Wages, bonuses and new people'], ads: ['Ads', 'The managers spend more when they work'], one: ['Single large costs', 'Shops that can\u2019t pay, sold equipment'], rest: ['Everything else', 'Rent, wear, interest and the like'] };
+function yearsSheet() {
+  const z = Fp.ahead(s); if (!z) return; const k = ui.ahead, y = z.y[k], f = z.f, n = f.now, ends = [['price', 'Price', v => fmt(Math.round(v / 10) * 10)], ['ads', 'Ads a month', v => short2(Math.round(v / 1000) * 1000)], ...(E.buys(s) ? [] : [['workers', 'Production staff', fmt]]), ['reps', 'Sales team', fmt]].filter(x => Math.max(...[f.bad, f.good].map(y => Math.abs(y[x[0]] - n[x[0]]))) > n[x[0]] * 0.04), by = f.by.filter(x => x[1] >= 5), one = f.by.find(x => x[0] === 'one')?.[1] || 0, seen = Fp.aim(s), run = Object.keys(s.people?.rein || {}).length > 0;
+  const clear = [one >= 15 && !s.strategy.insure && E.onCredit(s) ? 'Credit insurance would take away most of what a shop that can\u2019t pay costs.' : '', seen.n ? `${seen.n} ${seen.n > 1 ? 'forecasts have' : 'forecast has'} a whole year behind ${seen.n > 1 ? 'them' : 'it'}, and the range is ${seen.k > 1.1 ? 'wider' : seen.k < 0.9 ? 'narrower' : 'as wide as'}${seen.k > 1.1 || seen.k < 0.9 ? ' because of how they held' : ' they say it should be'}.` : 'After a year the range is set by how our own forecasts held.'].filter(Boolean).join(' ');
+  open(`${title('A bad and a good year')}${seg('years', aheadKinds, k, 'Figure')}<section class="pan list">${fig('Good year', `${cut2(y[4])} kr`, 'One year in ten is better')}${fig('Expected', `${about2(y)} kr`, `Half of all years: ${span2(y.slice(1, 4))}`)}${fig('Bad year', `${cut2(y[0])} kr`, 'One year in ten is worse')}</section>
+    <h3>What makes the difference</h3><section class="pan list">${by.map(([id, v]) => fig(DEPENDS[id][0], `${v}%`, DEPENDS[id][1])).join('')}</section>
+    ${ends.length && run ? `<h3>What the managers would do</h3><section class="pan"><div class="wcmp" style="margin-top:0"><div class="hd1"><span>In a year</span><span>Weak</span><span>Strong</span></div>${ends.map(([id, t, g]) => `<div><span>${t}<small class="mut" style="display:block">Now ${g(n[id])}</small></span><span>${g(f.bad[id])}</span><span>${g(f.good[id])}</span></div>`).join('')}</div></section>` : ''}
+    ${say(clear)}<button class="pri" data-a="shut">Done</button>`);
+}
+const cut2 = v => { const a = Math.abs(v), n = a >= 1e7 ? 1e6 : a >= 1e6 ? 1e5 : a >= 1e5 ? 1e4 : 1e3, x = Math.round(v / n) * n; return `${x < 0 ? '\u2212' : ''}${a >= 1e6 ? `${(Math.abs(x) / 1e6).toFixed(a >= 1e7 ? 0 : 1)}M` : fmt(Math.abs(x))}`; };
 /* How an earlier forecast held, month by month. */
 function heldSheet() {
   const k = ui.ahead, h = Fp.held(s, k); if (!h) return; const off = h.over > h.under ? 'It was too careful.' : h.under > h.over ? 'It was too hopeful.' : '';
-  open(`${title('How it held')}${seg('held', aheadKinds, k, 'Figure')}<section class="pan trend"><h2>${h.hit === h.rows.length ? 'All months were inside the range' : h.hit ? `${h.hit} of ${h.rows.length} months were inside the range` : 'No month was inside the range'}</h2><p class="mut sm" style="margin:4px 0 8px">The forecast from ${E.dated(h.m)}. ${off}</p><div class="chart" id="hd-c"></div><p class="mut sm" id="hd-m" style="margin-top:10px"></p></section>${say(Coach.help(s) === 'real' ? 'FP&A only knows what the company knows, and the decisions since then weren\u2019t in it.' : 'The decisions made since then weren\u2019t in it. FP&A learns from every miss and widens or narrows the range.')}<button class="pri" data-a="shut">Done</button>`);
+  open(`${title('How it held')}${seg('held', aheadKinds, k, 'Figure')}<section class="pan trend"><h2>${h.hit === h.rows.length ? 'All months were inside the range' : h.hit ? `${h.hit} of ${h.rows.length} months were inside the range` : 'No month was inside the range'}</h2><p class="mut sm" style="margin:4px 0 8px">The forecast from ${E.dated(h.m)}. Eight in ten should be. ${off}</p><div class="chart" id="hd-c"></div><p class="mut sm" id="hd-m" style="margin-top:10px"></p></section>${say(Coach.help(s) === 'real' ? 'FP&A only knows what the company knows, and the decisions since then weren\u2019t in it.' : 'The decisions made since then weren\u2019t in it. FP&A learns from every miss and widens or narrows the range.')}${(l => l.length ? `<h3>Whole years</h3><section class="pan list">${l.slice(0, 6).map(x => fig(`From ${E.dated(x.m)}`, cut2(x.v), `Said about ${about2(x.y)}, likely ${span2(x.y.slice(1, 4))}`)).join('')}</section>` : '')(Fp.past(s, k))}<button class="pri" data-a="shut">Done</button>`);
   sheet = { ...sheet, held: 1 }; band($('hd-c'), { past: [], next: h.rows.map(x => ({ x: mlabel(x.m), lo: x.lo, hi: x.hi, y: x.v })), label: 'The forecast and what happened', onPick: i => slot('hd-m', i === null ? 'The area is what was said, the dots what happened.' : `${E.dated(h.rows[i].m)}: ${kr(h.rows[i].v)}, forecast ${span2([h.rows[i].lo, 0, h.rows[i].hi])}`) });
 }
 /* What if: the same twelve months with other decisions. Nothing changes in the company until it is used. */
 function whatSheet() {
+  if (!Fp.ahead(s)) { lookAhead(); return toast('The forecast is being worked out'); }
   const own = s.plan.place === 'factory', ads = Ads.total(s.plan.ads), x = { price: s.plan.price, ads, orders: 100, lines: 0 }, top = Math.max(adTop(), ads * 2);
   const r1 = (id, t, sub, min, max, step, v) => `<div class="wr"><div class="ch"><span class="t">${t}<small>${sub}</small></span><b id="wi-${id}"></b></div><input type="range" data-what="${id}" aria-label="${t}" min="${min}" max="${max}" step="${step}" value="${v}"></div>`, p = s.plan.price;
   open(`${title('What if')}${seg('whatk', aheadKinds, ui.ahead, 'Figure')}<section class="pan trend"><div class="chart" id="wi-c" style="margin-bottom:0"></div><div class="wcmp" id="wi-t"></div></section>
@@ -964,11 +988,11 @@ function whatSheet() {
   sheet = { ...sheet, what: x }; paintWhat();
 }
 function paintWhat() {
-  const x = sheet?.what; if (!x) return; const k = ui.ahead, a = Fp.outlook(s), b = Fp.what(s, { price: x.price, lines: x.lines, orders: x.orders / 100, ...(x.ads === Ads.total(s.plan.ads) ? {} : { ads: x.ads }) }), same = x.price === s.plan.price && x.ads === Ads.total(s.plan.ads) && !x.lines;
+  const x = sheet?.what; if (!x) return; const k = ui.ahead, a = Fp.ahead(s), b = a && Fp.ahead(s, { price: x.price, lines: x.lines, orders: x.orders / 100, ...(x.ads === Ads.total(s.plan.ads) ? {} : { ads: x.ads }) }), same = x.price === s.plan.price && x.ads === Ads.total(s.plan.ads) && !x.lines; if (!a) return;
   dlg.querySelectorAll('input[data-what]').forEach(r => r.style.setProperty('--p', (r.value - r.min) / (r.max - r.min) * 100 + '%'));
   slot('wi-price', kr(x.price)); slot('wi-ads', kr(x.ads)); slot('wi-orders', x.orders === 100 ? 'As expected' : `${x.orders > 100 ? '+' : '\u2212'}${Math.abs(x.orders - 100)}%`); slot('wi-lines', x.lines ? `+${x.lines}` : 'None');
-  band($('wi-c'), { past: past3(k, 3).map(y => ({ x: mlabel(y.m), y: y.y })), next: b.map(y => ({ x: mlabel(y.m), lo: y[k][0], hi: y[k][2] })), then: a.map(y => ({ lo: y[k][0], hi: y[k][2] })), label: 'With and without the changes' });
-  const line = (t, f) => `<div><span>${t}</span><span>${f(a)}</span><b>${f(b)}</b></div>`; $('wi-t').innerHTML = `<div class="hd1"><span>Twelve months</span><span>As planned</span><span>What if</span></div>${line('Revenue', l => span2(Fp.whole(l, 'rev')))}${line('Net profit', l => span2(Fp.whole(l, 'net')))}${line('Cash at the end', l => span2(Fp.whole(l, 'cash')))}`;
+  band($('wi-c'), { past: past3(k, 3).map(y => ({ x: mlabel(y.m), y: y.y })), next: b.l.map(y => ({ x: mlabel(y.m), lo: y[k][0], hi: y[k][2], mid: y[k][1] })), then: a.l.map(y => ({ lo: y[k][0], hi: y[k][2] })), label: 'With and without the changes' });
+  const line = (t, f) => `<div><span>${t}</span><span>${f(a)}</span><b>${f(b)}</b></div>`; $('wi-t').innerHTML = `<div class="hd1"><span>Twelve months</span><span>As planned</span><span>What if</span></div>${line('Revenue', l => about2(l.y.rev))}${line('Net profit', l => about2(l.y.net))}${line('Cash at the end', l => about2(l.y.cash))}`;
   $('wi-use').disabled = same; $('wi-use').textContent = same ? 'Change a price, ads or lines to use it' : 'Use in the plan';
 }
 function setView() {
@@ -2065,7 +2089,7 @@ async function closeMonth() {
   busy = $('view').inert = true; $('closed')?.remove(); const b = $('close'), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   for (const id of ui.areas) Voice.hear(s, id);
   Ord.settle(s); Mail.answer(s); const before = s;
-  const todo = J.jobs(before); s = E.step(s); Ord.rein(s); save(); ui.at = null; delete ui.pairs; delete ui.tp;
+  const todo = J.jobs(before); s = E.step(s); Ord.rein(s); save(); lookAhead(); ui.at = null; delete ui.pairs; delete ui.tp;
   b.firstChild.innerHTML = `<span style="display:flex;gap:8px;align-items:center">${ck()}<span>${E.monthName(before.month)} closed</span></span>`;
   requestAnimationFrame(() => requestAnimationFrame(() => b.querySelector('.ck')?.classList.add('on')));
   const wait = new Promise(r => setTimeout(r, calm ? 100 : 720)); weigh(before, todo); await wait;
@@ -2363,7 +2387,7 @@ const A = {
   rein: id => { const r = s.people.rein; if (id === 'ceo') { if (r.ceo === undefined) { Run.start(s); Ord.answer(s); } else { Run.stop(s); delete r.ceo; } changed(); stay(() => bossSheet(id)); return; } if (r[id] === undefined) { P.allow(s, id); if (id === 'marketing') P.allow(s, id, Math.max(r[id], Math.round(adsCost() * 1.5 / 10000) * 10000)); } else delete r[id]; save(); const y = dlg.scrollTop; bossSheet(id); dlg.scrollTop = y; draw(); },
   autoyes: i => { Ord.yes(s, +i); changed(); autoSheet(); draw(); }, autoback: (i, v) => { Ord.back(s, +i); changed(); if (v) meetingSheet(+v); else autoSheet(); draw(); }, gohire: () => { tab = 'plan'; draw(true); [...document.querySelectorAll('main h3')].find(e => e.textContent === 'Managers')?.scrollIntoView({ block: 'start' }); },
   target: id => targetSheet(id), dept: id => deptSheet(id), owner: () => ownerSheet(),
-  whatif: () => whatSheet(), heldsheet: () => heldSheet(), goahead: () => { ui.budget = 'ahead'; ui.report = 'budget'; tab = 'money'; draw(true); shut(); toTop(); }, togap: () => { leave(); ui.budget = 'follow'; ui.report = 'budget'; ui.span = 'year'; ui.at = null; tab = 'money'; draw(true); shut(); toTop(); },
+  whatif: () => whatSheet(), years: () => yearsSheet(), heldsheet: () => heldSheet(), goahead: () => { ui.budget = 'ahead'; ui.report = 'budget'; tab = 'money'; draw(true); shut(); toTop(); }, togap: () => { leave(); ui.budget = 'follow'; ui.report = 'budget'; ui.span = 'year'; ui.at = null; tab = 'money'; draw(true); shut(); toTop(); },
   whatuse: () => { const x = sheet?.what; if (!x) return; s.plan.price = x.price; if (x.ads !== Ads.total(s.plan.ads)) Ads.budget(s, x.ads); if (x.lines) { s.plan.lines = (s.plan.lines || 0) + x.lines; s.plan.workers += x.lines * C.line.seats; } changed(); draw(); shut(); },
   gobudget: () => { $('closed')?.remove(); leave(); ui.budget = 'set'; ui.report = 'budget'; tab = 'money'; draw(true); shut(); toTop(); },
   want: k => budgetEdit(k, true), line2: k => budgetEdit(k), level: id => levelSheet(id),
@@ -2410,7 +2434,7 @@ const A = {
     else if (id.startsWith('bid-')) { sheet.bid[id.slice(4)] = +v; paintBid(); }
     else if (id === 'owns') { ui.owns = v; turn(id, () => { if (sheet?.deal) dealSheet(sheet.deal); }); }
     else if (id === 'show' || id === 'long') { ui[id] = v; drawTrend(); }
-    else if (id === 'ahead') { ui.ahead = v; drawAhead(); } else if (id === 'held') { ui.ahead = v; turn(id, heldSheet); } else if (id === 'whatk') { ui.ahead = v; paintWhat(); }
+    else if (id === 'ahead') { ui.ahead = v; drawAhead(); } else if (id === 'held') { ui.ahead = v; turn(id, heldSheet); } else if (id === 'years') { ui.ahead = v; turn(id, yearsSheet); } else if (id === 'whatk') { ui.ahead = v; paintWhat(); }
     else if (id === 'how') { ui.how = v; turn(id, () => { if (sheet?.boss) bossSheet(sheet.boss); else if (sheet?.helper) helperSheet(sheet.helper); else if (sheet?.fire) fireSheet(sheet.fire); else if (sheet?.land) landSheet(sheet.land); }); }
     else if (id.startsWith('pol_')) { s.strategy.policy = { ...Ld.policy(s), [id.slice(4)]: +v }; changed(); }
     else if (id === 'runkeep' || id === 'runloan') { s.people.run[id.slice(3)] = +v; changed(); }
@@ -2526,7 +2550,7 @@ function boot(kept) {
     if (s.begun && !online) Keep.send(s, true); rewelcome();
   });
   theme(); draw(true); if (!kept || kept.hi || !s.begun) welcome(true); if (kept?.w) { w = kept.w; wizard(); }
-  document.documentElement.dataset.up = '1'; try { sessionStorage.removeItem('manager-again'); } catch { /* private mode */ } // the page works, so index.html needn't fetch it again
+  lookAhead(); document.documentElement.dataset.up = '1'; try { sessionStorage.removeItem('manager-again'); } catch { /* private mode */ } // the page works, so index.html needn't fetch it again
 }
 // Two tabs: the one you come back to goes on from what was saved last, instead of saving its own older company over it
 function rejoin() { if (document.hidden || busy || w || !Keep.moved()) return; const x = Keep.load(); if (x.state === 'ok') { if (up()) shut(); s = x.s; stored = 'ok'; E.cleanPlan(s); draw(); if (!$('welcome').hidden) welcome(false); } else if (x.state === 'newer') Keep.refresh(); }

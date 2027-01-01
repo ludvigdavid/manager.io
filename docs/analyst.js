@@ -163,7 +163,7 @@ export function insights(s, told = {}) {
 }
 /** This month's email, or a short one when nothing stood out. */
 export function letter(s) {
-  Fp.note(s); const h = s.history[s.history.length - 1]; if (!h || !s.analyst || months(s) < 1) return null; const told = {}, l = insights(s, told), n = name(h.m), p = s.history[s.history.length - 2];
+  const h = s.history[s.history.length - 1]; if (!h || !s.analyst || months(s) < 1) return null; const told = {}, l = insights(s, told), n = name(h.m), p = s.history[s.history.length - 2];
   s.analyst.said = { ...(s.analyst.said || {}), ...Object.fromEntries(l.map(x => [x.key || x.id, { m: s.month, v: r(x.worth), ...(x.sig === undefined ? {} : { s: r(x.sig * 1000) / 1000 }) }])) };
   const pic = l.findIndex(x => x.chart); // one small chart a month, for the most important point that has one
   if (!l.length) return { quiet: 1, title: told.n ? `Nothing new in ${n}` : `${n} was an ordinary month`, text: `${told.n ? 'What stood out is what I have already written about.' : 'Nothing stood out from the months before.'} You sold ${pairs(Mk.all(h).sold)}${p ? `, against ${E.fmt(Mk.all(p).sold)} in ${name(p.m)}` : ''}, and profit before tax was ${kr(h.pl.pretax)}.`, list: [] };

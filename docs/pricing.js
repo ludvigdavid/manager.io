@@ -10,6 +10,8 @@ import * as Eco from './economics.js';
 import * as Pc from './prices.js';
 import * as M from './rivals.js';
 import * as Up from './upcoming.js';
+import * as S from './strategy.js';
+import * as St from './staff.js';
 import * as After from './after.js';
 
 const r = Math.round, sum = (l, f) => l.reduce((a, x) => a + f(x), 0), kr = n => E.fmt(n) + '\u00a0kr', step = v => r(v / C.price.step) * C.price.step;
@@ -31,8 +33,10 @@ export function costs(s) {
   return { months: n, from: l[0].m, to: l[n - 1].m, q, web, shop, price, avc, fixed, afc: fixed / q, atc: avc + fixed / q, room, use: q / room, list: l[0].price,
     missed: sum(l, h => h.missed) / Math.max(1, sum(l, h => h.want)) };
 }
+/** What the other countries bring in a month after goods, freight and duty, which helps to pay the costs that are shared. */
+export const help = s => { const l = s.history.slice(-3), on = Mk.open(s).filter(x => x.id !== s.plan.exit).map(x => x.id); return l.length ? Math.max(0, r(sum(l, h => sum((h.abroad || []).filter(x => on.includes(x.id)), x => x.left + (x.adCost || 0) + (x.office || 0))) / l.length)) : 0; };
 /** The same with the fixed costs from now on, so that a line that was sold or people who have left don't count. past keeps what the closed months were. */
-export const ahead = (s, c = costs(s)) => { if (!c) return null; const fixed = Up.settled(s); return { ...c, fixed, afc: fixed / c.q, atc: c.avc + fixed / c.q, past: c }; };
+export const ahead = (s, c = costs(s)) => { if (!c) return null; const fixed = Math.max(0, Up.settled(s) - help(s)); return { ...c, fixed, afc: fixed / c.q, atc: c.avc + fixed / c.q, past: c }; };
 /** Average total cost at another volume, with the same fixed costs. */
 export const atc = (c, q) => c.avc + c.fixed / q;
 
@@ -117,3 +121,16 @@ export function words(s, x) {
 }
 /** Is the sales manager ready to act? */
 export const wants = (s, x = advice(s)) => x && ['raise', 'lower', 'try'].includes(x.act) && s.plan.price !== x.to && !After.failed(s, 'price', x.to, s.plan.price) ? x : null;
+
+/** What it takes not to lose money this month, as the income statement will count it. Every pair in every country helps, and staff time in pairs that are only put in stock waits there until they are sold.
+ * need: pairs, null when a pair leaves nothing. fixed and avc: what there is to pay whatever is sold, and for each pair. */
+export function even(s) {
+  const c = costs(s), all = E.drop(s) === 'all', goods = all ? E.dropPrice(s) : E.materialCost(s), ship = all ? E.dropSend(s) : S.choice(s, 'delivery').cost, shelf = E.shelfPrice(s), shop = r(s.plan.price * C.wholesaleShare), last = s.history[s.history.length - 1];
+  const on = last?.online ?? 1, off = last?.wholesale || 0, groups = [], add = (n, price, avc) => { if (n > 0) groups.push({ n, price, avc }); }, wages = St.wages(s, 'workers'), made = E.buys(s) ? 0 : Math.min(s.plan.make, E.makes(s)), used = E.buys(s) ? 0 : Math.min(wages, made * E.labour(s)), stock = s.units + made;
+  // A pair costs what it says in the books: what is in stock already, mixed with what is made now
+  const each = !all && stock > 0 && s.units > 0 ? (s.b.inventory + made * goods + used) / stock : goods + (made ? used / made : 0);
+  if (on + off) { add(on, shelf, each + ship); add(off, shop, each); } else add(1, shelf, each + ship);
+  for (const mk of Mk.open(s)) { if (s.plan.exit === mk.id) continue; const h = last?.abroad?.find(x => x.id === mk.id); if (!h?.sold) continue; const k = Mk.inKr(s, mk) / (h.shelf || Mk.inKr(s, mk)), rev = h.rev / h.sold * k; add(h.sold, rev, each + h.sent / h.sold + h.back / h.sold + (h.duty + h.agent) / h.sold * k); }
+  const n = sum(groups, x => x.n), price = sum(groups, x => x.n * x.price) / n, avc = sum(groups, x => x.n * x.avc) / n, l = s.history.slice(-3), bonus = l.length ? -sum(l, h => h.pl.bonus || 0) / l.length : 0;
+  const fixed = Math.max(0, r(Up.month(s) - used + bonus)), left = price - avc; return { price, avc, fixed, left, need: left > 0 ? Math.max(1, Math.ceil(fixed / left)) : null, sold: last ? Mk.all(last).sold : undefined, abroad: groups.length > 0 && !!last?.abroad?.length };
+}

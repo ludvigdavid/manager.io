@@ -1,5 +1,6 @@
 // FP&A, financial planning and analysis: the budget against the result, and twelve months ahead as a range. Pure functions, except note() that keeps what was said.
-// Looks ahead with what the company itself can know: closed months, the usual season, what has already been decided and how far off it was before. Never with the real demand in engine.js.
+// The forecast itself is made in ahead.js. outlook() is the simple sum next to it, only used for what a change of plan would mean. It
+// looks ahead with what the company itself can know: closed months, the usual season, what has already been decided and how far off it was before. Never with the real demand in engine.js.
 import * as E from './engine.js';
 import * as B from './budget.js';
 import * as Ads from './ads.js';
@@ -28,7 +29,7 @@ function pair(s) {
 }
 /** How far off the orders have been, learned from the company's own months: what was said against what happened. */
 function miss(s) {
-  const own = (s.analyst?.out || []).flatMap(o => o.rev.slice(0, 3).map((v, i) => { const h = s.history[o.m + i]; return h && v ? Math.abs(h.pl.revenue / (v * 1000) - 1) : null; })).filter(x => x !== null);
+  const own = (s.analyst?.out || []).filter(o => o.rev).flatMap(o => o.rev.slice(0, 3).map((v, i) => { const h = s.history[o.m + i]; return h && v ? Math.abs(h.pl.revenue / (v * 1000) - 1) : null; })).filter(x => x !== null);
   return clamp((F.off * 6 + sum(own, x => Math.min(x, 0.6))) / (6 + own.length), 0.05, 0.3);
 }
 const goodsOf = (rev, p) => p.each > 0 ? rev * (p.goods + p.send) / p.each : 0;
@@ -51,17 +52,36 @@ export function outlook(s, how = {}, n = AHEAD) {
   }
   return out;
 }
+/** How much further off than expected the forecasts have been, from those whose twelve months have passed. 1 to begin with. */
+export function aim(s) {
+  const l = (s.analyst?.out || []).filter(o => o.y && o.m + AHEAD <= s.month).map(o => { const h = s.history.filter(x => x.m >= o.m && x.m < o.m + AHEAD), [bad, , mid, , good] = o.y.net, half = (good - bad) / 2 / F.wide8 / (o.k || 1); return h.length === AHEAD && half > 0 ? { m: o.m, e: Math.min(3, Math.abs(sum(h, x => x.pl.net) / 1000 - mid) / half) } : null; }).filter(Boolean);
+  const n = l.length / 3; return { k: clamp(Math.sqrt((4 + sum(l, x => x.e * x.e) / 3) / (4 + n)), 0.7, 2), n: l.length }; // forecasts a month apart are nearly the same one, so three count as one
+}
+const TIMES = ['rev', 'net', 'cash'];
+/** The forecast for this month, or null when it isn't ready. l: each month as [low, middle, high]. y: the year as [bad, low, middle, high, good]. x: other decisions, see what(). */
+export function ahead(s, x = null) {
+  const f = s.analyst?.sim; if (!f || f.m !== s.month) return null; const same = !x && JSON.stringify(f.plan) === JSON.stringify(s.plan), was = same ? [] : outlook({ ...s, plan: f.plan }), now = same ? [] : x ? what(s, x) : outlook(s), k = aim(s).k, more = 1 + 1 / f.n, size = f.size * 1000;
+  const shift = (i, q) => (was[i] && now[i] ? now[i][q][1] - was[i][q][1] : 0), off = (sd, floor) => k * Math.sqrt((sd * 1000) ** 2 * more + floor * floor);
+  const l = Array.from({ length: AHEAD }, (_, i) => ({ m: f.m + i, ...Object.fromEntries(TIMES.map(q => { const [mid, sd] = f.l[q][i], v = mid * 1000 + shift(i, q), e = off(sd, F.floor * size * (q === 'cash' ? Math.sqrt((i + 1) / AHEAD) : 1 / Math.sqrt(AHEAD))); return [q, [v - e * F.likely, v, v + e * F.likely]]; })) }));
+  const y = Object.fromEntries(TIMES.map(q => { const v = f.y[q][0] * 1000 + (q === 'cash' ? shift(AHEAD - 1, q) : l.reduce((a, z, i) => a + shift(i, q), 0)), e = off(f.y[q][1], F.floor * size); return [q, [v - e * F.wide8, v - e * F.likely, v, v + e * F.likely, v + e * F.wide8]]; }));
+  return { l, y, k, f, low: l.reduce((a, z) => { const v = z.cash[1] - (z.cash[1] - z.cash[0]) / F.likely * F.wide8; return v < a.v ? { v, m: z.m } : a; }, { v: Infinity, m: 0 }) };
+}
+/** What was forecast for a whole year and what it became, newest first. */
+export const past = (s, q) => (s.analyst?.out || []).filter(o => o.y && o.m + AHEAD <= s.month).map(o => { const h = s.history.filter(x => x.m >= o.m && x.m < o.m + AHEAD); return { m: o.m, y: o.y[q].map(v => v * 1000), v: q === 'cash' ? h[h.length - 1]?.b.cash : sum(h, x => (q === 'net' ? x.pl.net : x.pl.revenue)) }; }).reverse();
 /** The whole period as a range. For cash, the last month. */
 export const whole = (l, k) => { const t = i => sum(l, x => x[k][i]); if (k === 'cash') return l[l.length - 1].cash; const mid = t(1), part = F.sum; return [mid - (mid - t(0)) * part, mid, mid + (t(2) - mid) * part]; };
 /** The lowest the account may reach, and when. */
 export const lowest = l => l.reduce((a, x) => x.cash[0] < a.v ? { v: x.cash[0], m: x.m } : a, { v: Infinity, m: 0 });
 /** Rounded so that it never looks more certain than it is. */
 export const loose = ([a, , b]) => { const size = Math.max(Math.abs(a), Math.abs(b), Math.abs(b - a)), step = 10 ** Math.max(3, Math.floor(Math.log10(size || 1)) - 1); return [Math.floor(a / step) * step, Math.ceil(b / step) * step]; };
-/** Once a month: keeps what was said, in thousands, so that it can be looked back at. */
-export function note(s) { if (!s.analyst || !ready(s)) return; const out = outlook(s); if (!out.length) return; const k = v => r(v / 1000); s.analyst.out = [...(s.analyst.out || []).filter(o => o.m < s.month && o.m >= s.month - AHEAD), { m: s.month, rev: out.map(x => k(x.rev[1])), ...Object.fromEntries(Object.keys(KINDS).flatMap(q => [[q + 'L', out.map(x => k(x[q][0]))], [q + 'H', out.map(x => k(x[q][2]))]])) }]; }
+/** When the forecast is ready: keeps what was said, in thousands, so that it can be looked back at. */
+export function note(s) {
+  const a = ahead(s); if (!a) return; const k = v => r(v / 1000), w = F.wide8 / F.likely;
+  s.analyst.out = [...(s.analyst.out || []).filter(o => o.m < s.month && (o.m >= s.month - AHEAD || o.y && o.m >= s.month - 48)).map(o => (o.m >= s.month - AHEAD ? o : { m: o.m, y: o.y, k: o.k })), { m: s.month, k: r(a.k * 100) / 100, rev: a.l.map(x => k(x.rev[1])), ...Object.fromEntries(TIMES.flatMap(q => [[q + 'L', a.l.map(x => k(x[q][1] - (x[q][1] - x[q][0]) * w))], [q + 'H', a.l.map(x => k(x[q][1] + (x[q][2] - x[q][1]) * w))]])), y: Object.fromEntries(TIMES.map(q => [q, a.y[q].map(k)])) }];
+}
 /** How an earlier outlook held: the closed months since then with the range that was given. The one from half a year ago when there is one. */
 export function held(s, kind = 'rev') {
-  const l = (s.analyst?.out || []).filter(o => o.m < s.month), o = l.filter(x => x.m <= s.month - 6).pop() || l[0]; if (!o) return null;
+  const l = (s.analyst?.out || []).filter(o => o.rev && o.m < s.month), o = l.filter(x => x.m <= s.month - 6).pop() || l[0]; if (!o) return null;
   const of = h => (kind === 'cash' ? h.b.cash : kind === 'net' ? h.pl.net : h.pl.revenue), rows = s.history.slice(o.m).slice(0, AHEAD).map((h, i) => ({ m: h.m, v: of(h), lo: o[kind + 'L'][i] * 1000, hi: o[kind + 'H'][i] * 1000 })).map(x => ({ ...x, in: x.v >= x.lo - 1000 && x.v <= x.hi + 1000 }));
   return { m: o.m, rows, hit: rows.filter(x => x.in).length, over: rows.filter(x => x.v > x.hi + 1000).length, under: rows.filter(x => x.v < x.lo - 1000).length };
 }
