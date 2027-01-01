@@ -18,6 +18,7 @@ import * as Price from './pricing.js';
 import * as Ch from './change.js';
 import * as After from './after.js';
 import * as Meet from './meeting.js';
+import * as Run from './running.js';
 import { copy } from './copy.js';
 
 const r = Math.round, kr = n => E.fmt(n) + '\u00a0kr', of = (k, id) => C[k].find(x => x.id === id);
@@ -41,6 +42,12 @@ export const KEYS = {
   loan: { name: 'Bank loan', get: s => s.b.loan + s.plan.loan, put: (s, v) => { s.plan.loan = v - s.b.loan; }, show: kr, edit: 'loan' },
   ads: { name: 'Ad spend', get: s => Ads.total(s.plan.ads), put: (s, v) => Ads.budget(s, v), show: kr, edit: 'channels' },
 };
+KEYS.quality = plan('quality', 'The shoe', v => of('qualities', v).name);
+KEYS.make = plan('make', 'Pairs', E.fmt);
+KEYS.enter = plan('enter', 'New country', v => (v ? Mk.info(v).name : 'None'), { edit: 'no', go: 'markets', later: true });
+KEYS.payout = plan('payout', 'Extra dividend to you', kr, { edit: 'dividend' });
+KEYS.offer = { name: 'The offer', get: s => !!s.accepted, put: (s, v) => { if (!s.offer) return; const o = s.offer; if (v && !s.accepted) o.was = s.plan.make; s.accepted = v; if (!s.plan.follow) { if (v && o.min) s.plan.make = Math.max(s.plan.make, o.min); else if (!v && s.plan.make === o.set) s.plan.make = o.was; } o.set = s.plan.make; }, show: v => (v ? 'Yes' : 'No'), edit: '', go: 'advice' };
+for (const x of C.managers) KEYS['hire_' + x.id] = { name: x.name, get: s => !!s.plan.managers[x.id], put: (s, v) => { s.plan.managers[x.id] = v; }, show: v => (v ? 'Employed' : 'Not employed'), edit: x.id, go: 'boss', later: true };
 for (const x of C.markets) {
   const at = s => Mk.get(s, x.id);
   KEYS['ads_' + x.id] = { name: `Ads in ${x.in}`, get: s => at(s)?.ads, put: (s, v) => { if (at(s)) at(s).ads = v; }, show: v => v === undefined ? '\u2013' : kr(v), edit: x.id, go: 'country' };
@@ -61,10 +68,20 @@ export function mad(s) {
 export function rein(s) {
   const free = s.people?.rein || {}; if (s.auto?.m === s.month || !s.history.length || s.over) return null;
   // The CEO has the others under them, and one limit for everything
-  if (E.has(s, 'ceo') && s.plan.managers.ceo && free.ceo !== undefined) return s.auto = lead(s, C.managers.map(x => x.id).filter(id => id !== 'ceo' && E.has(s, id) && s.plan.managers[id]), { limit: free.ceo, focus: Ceo.FOCUS });
+  if (E.has(s, 'ceo') && s.plan.managers.ceo && free.ceo !== undefined) {
+    const all = Run.on(s); s.auto = lead(s, C.managers.map(x => x.id).filter(id => id !== 'ceo' && E.has(s, id) && s.plan.managers[id]), all ? { limit: Infinity, focus: Infinity, keep: s.people.run.keep } : { limit: free.ceo, focus: Ceo.FOCUS });
+    if (Run.handles(s)) beyond(s, s.auto); return s.auto;
+  }
+  if (Run.calm(s)) { const x = act(copy(s), []); s.auto = { ...x, by: [CEO(s)], done: [], held: [], notes: [], ceo: { used: 0, limit: null, yes: 0, no: 0 } }; beyond(s, s.auto); return s.auto; }
   const ids = C.managers.map(x => x.id).filter(id => id !== 'ceo' && E.has(s, id) && s.plan.managers[id] && free[id] !== undefined);
   if (!ids.length) return null;
   return s.auto = act(s, ids);
+}
+/** What the CEO decides outside the managers' areas. */
+function beyond(s, o) {
+  const rest = P.get(s, 'ceo')?.rest || {};
+  Run.decide(s, (who, key, to, why) => { const k = KEYS[key], from = k.get(s); if (from === to || rest[key] > s.month) return; const had = o.done.findIndex(x => x.key === key); k.put(s, to); E.cleanPlan(s); const now = k.get(s); if (now === from) return; if (had >= 0) o.done[had] = { ...o.done[had], to: now, why }; else o.done.push({ who, key, from, to: now, why, cost: 0 }); }, t => o.notes.push(['ceo', t]));
+  if (s.plan.follow) s.plan.make = E.followed(s); E.cleanPlan(s);
 }
 /** The owner says yes to what a manager wasn't allowed to do, with what belongs to it. What is missing in the account is borrowed if there is a CFO to see to it. */
 export function yes(s, i) {
@@ -116,7 +133,7 @@ function act(s, only, under = null, no = {}) {
   const keep = { ads: copy(s.plan.ads), total: s.plan.adTotal, make: s.plan.make };
   const said = (who, ...ids) => list.some(x => x.id === who && (x.bad.some(b => ids.includes(b.id)) || x.heard.some(v => ids.some(k => v.id === `${who}-${k}` || v.id.startsWith(`${who}-${k}-`)))));
   // What is left when this month's bills are paid, with what the bank still lends. The CFO wants a month of fixed costs on top
-  const due = () => E.due(s), booked = Adv.booked(s), free = () => Adv.afford(s) - booked + s.plan.loan + Math.max(0, E.loanLimit(s) - s.b.loan - s.plan.loan) - spent;
+  const due = () => E.due(s), booked = Adv.booked(s), free = () => Adv.afford(s) - booked + s.plan.loan + Math.max(0, P.lends(s, E.loanLimit(s)) - s.b.loan - s.plan.loan) - spent;
   let spent = 0;
   const stop = (who, key, to, why, reason, cost, more, ask) => held.push({ who, key, to, why: reason, for: why, cost, more, name: Ceo.name(s, Ceo.bundle([{ who, key, from: KEYS[key].get(s), to, cost }]).map(g => ({ ...g, dir: typeof to === 'number' ? to > KEYS[key].get(s) ? 'Up' : 'Down' : '' }))[0]), ...(ask ? { ask: 1 } : {}) });
   const set = (who, key, to, why, cost = 0, more = []) => {
@@ -145,7 +162,7 @@ function act(s, only, under = null, no = {}) {
   };
 
   if (has('cfo')) {
-    const need = bills(s) * Math.max(0, -0.4 * P.style(s, 'cfo')) - Adv.afford(s), room = E.loanLimit(s) - s.b.loan, a = Cap.advice(s);
+    const need = bills(s) * Math.max(0, -0.4 * P.style(s, 'cfo')) - Adv.afford(s), room = P.lends(s, E.loanLimit(s)) - s.b.loan, a = Cap.advice(s);
     if (said('cfo', 'over', 'due', 'cash', 'overdraft')) {
       if (s.strategy.dividend && !only) set('cfo', 'dividend', 0, 'The company needs the money more than you do right now.');
       if (need > 0 && room >= 10000) set('cfo', 'loan', s.b.loan + Math.min(room, Math.ceil(need / 10000) * 10000), `With the usual sales the account wouldn\u2019t cover the bills. A loan costs ${(E.rate(s) * 100).toFixed(1)}%, the overdraft ${E.OVERDRAFT_RATE * 100}%.`);
@@ -210,7 +227,7 @@ function act(s, only, under = null, no = {}) {
   }
   // What the account can't carry by itself is borrowed, now that there is a use for the money
   if (has('cfo') && spent > 0) {
-    const lack = spent + booked - Adv.afford(s) - s.plan.loan, l = done.find(x => x.key === 'loan'), to = Math.min(E.loanLimit(s), s.b.loan + s.plan.loan + Math.ceil(lack / 10000) * 10000);
+    const lack = spent + booked - Adv.afford(s) - s.plan.loan, l = done.find(x => x.key === 'loan'), to = Math.min(P.lends(s, E.loanLimit(s)), s.b.loan + s.plan.loan + Math.ceil(lack / 10000) * 10000);
     if (lack > 0 && !l) { set('cfo', 'loan', to, 'To pay for what the others want to do. It should earn more than the interest.'); const f = done.find(x => x.key === 'loan'); if (f) f.fund = true; }
     else if (lack > 0 && l.to > l.from) { KEYS.loan.put(s, to); l.to = to; }
   }
@@ -235,7 +252,7 @@ export function settle(s) {
   if (s.orders?.m === s.month) for (const x of s.orders.done) { const v = KEYS[x.key].get(s); if (v !== x.to) x.now = v; }
   // What each one decided and the player let stand goes on their own record
   const told = s.brief?.m === s.month ? { m: s.month, ceo: true, done: s.brief.list.filter(b => b.done).flatMap(b => b.items) } : null;
-  for (const o of [s.auto, s.orders, told]) if (o?.m === s.month) for (const x of o.done) for (const who of o.ceo ? ['ceo', x.who] : [x.who]) { const p = P.get(s, who); if (p && !x.back && KEYS[x.key].get(s) === x.to && !p.log.some(y => y.m === s.month && y.key === x.key)) p.log = [{ m: s.month, key: x.key, from: x.from, to: x.to, why: x.why, auto: o === s.auto, by: x.who }, ...p.log].slice(0, 24); }
+  for (const o of [s.auto, s.orders, told]) if (o?.m === s.month) for (const x of o.done) for (const who of o.ceo ? ['ceo', x.who] : [x.who]) { const p = P.get(s, who); if (p && !x.back && KEYS[x.key].get(s) === x.to && !p.log.some(y => y.m === s.month && y.key === x.key)) p.log = [{ m: s.month, key: x.key, from: x.from, to: x.to, why: x.why, auto: o === s.auto, by: x.who }, ...p.log].slice(0, who === 'ceo' ? 80 : 24); }
 }
 
 const share = h => (a => a.want ? a.sold / a.want * 100 : null)(Mk.all(h)), pct = v => r(v) + '%';

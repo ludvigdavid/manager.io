@@ -28,6 +28,10 @@ const own = (s, id) => { const p = get(s, id); return p ? p.k * (p.start === nul
 export const skill = (s, id) => s?.coach?.[id] ? 0 : own(s, id) * (1 + drive(s, id)) * (id !== 'ceo' && s?.managers?.ceo ? 1 + C.managers.find(x => x.id === 'ceo').lead * own(s, 'ceo') : 1);
 /** Whether they decide by themselves in their own area. With a CEO who has free rein, everyone they lead does, within the CEO’s limit. */
 export const free = (s, id) => { const f = s.people?.rein || {}, in_ = x => !!s.managers?.[x] && !!s.plan.managers?.[x] && !s.coach?.[x]; return in_(id) && (in_('ceo') && f.ceo !== undefined || f[id] !== undefined); };
+/** The CEO runs the whole company within the owner's rules (people.run). */
+export const runs = s => free(s, 'ceo') && !!s.people.run && !s.coach?.ceo;
+/** What the bank lends, as far as the owner lets the CEO borrow. */
+export const lends = (s, most) => (runs(s) ? Math.max(s.b.loan, Math.round(most * s.people.run.loan / 10000) * 10000) : most);
 export const start = seed => ({ seed: seed | 0, list: {}, round: {}, picks: {}, rein: {} });
 /** For a game saved before managers were people: those employed are balanced and know the job. */
 export function fromBefore(s) { const p = start(s.seed); for (const x of C.managers) if (s.managers?.[x.id]) p.list[x.id] = { ...candidates({ people: p }, x.id)[1], k: 1, w: 1, t: 0, born: 0, start: null, log: [], rest: {} }; return p; }
@@ -48,7 +52,7 @@ export function change(s) {
   const p = s.people; if (!p) return;
   for (const { id } of C.managers) {
     const next = !!s.plan.managers[id], had = !!s.managers[id];
-    if (had && (!next || p.picks[id])) { delete p.list[id]; delete p.rein[id]; if (!next) p.round[id] = (p.round[id] || 0) + 1; }
+    if (had && (!next || p.picks[id])) { delete p.list[id]; delete p.rein[id]; if (id === 'ceo' && !next) { delete p.run; delete p.calm; } if (!next) p.round[id] = (p.round[id] || 0) + 1; }
     if (next && (!had || p.picks[id])) { const x = p.picks[id] || { ...candidates(s, id)[1], k: 1, w: 1 }; p.list[id] = { ...x, h: hours(s), start: s.month, log: [], rest: {} }; p.round[id] = (p.round[id] || 0) + 1; }
   }
   p.picks = {};

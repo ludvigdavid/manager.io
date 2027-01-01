@@ -110,6 +110,7 @@ export function pass(s) {
   if (b.by && E.has(s, 'sales') && s.managers.sales) notes.push(...work(s));
   return notes;
 }
+export const hand = s => { book(s).by = true; };
 /** The sales manager looks after the stores: answers those who want to talk, and writes to the one that fits best. A better one gets closer to what they can pay. */
 export function work(s) {
   const notes = [], skill = clamp(P.skill(s, 'sales'), 0.4, 1.5), pair = E.materialCost(s), name = 'Your sales manager';

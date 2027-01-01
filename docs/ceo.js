@@ -42,8 +42,8 @@ export function bundle(done) {
   return out;
 }
 /** What the CEO says yes and no to, the most important first. limit is what everything together may cost with free rein. */
-export function judge(s, done, { limit = Infinity, focus = Infinity } = {}) {
-  const kind = P.kindOf(s, 'ceo'), miss = behind(s), gap = id => miss.find(x => x.id === id), fixed = bills(s), tight = E.solidity(s.b) < s.want.solidity * { cautious: 1, balanced: 0.6, bold: 0 }[kind], loan = !tight ? Math.max(0, E.loanLimit(s) - s.b.loan - s.plan.loan) : 0, low = s.history[s.history.length - 1];
+export function judge(s, done, { limit = Infinity, focus = Infinity, keep = null } = {}) {
+  const kind = P.kindOf(s, 'ceo'), miss = behind(s), gap = id => miss.find(x => x.id === id), fixed = bills(s), tight = E.solidity(s.b) < s.want.solidity * { cautious: 1, balanced: 0.6, bold: 0 }[kind], loan = !tight ? Math.max(0, P.lends(s, E.loanLimit(s)) - s.b.loan - s.plan.loan) : 0, low = s.history[s.history.length - 1];
   const list = bundle(done).map(g => {
     const { x } = g, dir = typeof x.to === 'number' && typeof x.from === 'number' ? (x.to > x.from ? 'Up' : 'Down') : '', base = g.id.split('_')[0], helps = HELPS[base + dir] || HELPS[base] || [], aim = miss.find(y => helps.includes(y.id));
     return { ...g, dir, aim, score: BASE[base] + (aim ? 12 + 14 * Math.min(1, aim.size) : 0) };
@@ -54,7 +54,7 @@ export function judge(s, done, { limit = Infinity, focus = Infinity } = {}) {
     if (g.id === 'loan' || g.id === 'dividend') { /* the bills come first */ }
     else if (n >= focus) no(`One thing at a time. I put ${['no', 'one', 'two', 'three', 'four'][focus] || focus} other things first this month.`);
     else if (g.cost > 0 && used + g.cost > limit) no(`It costs ${kr(g.cost)}${used ? `, and ${kr(used)} of the ${kr(limit)} you allow is taken` : `, and you allow ${kr(limit)}`}.`);
-    else if (g.cost > 0 && after < KEEP[kind] * fixed) no(`It costs ${kr(g.cost)}, and ${KEEP[kind] ? 'I want a month of fixed costs left in the account' : 'the account can\u2019t carry that'}${loan ? '' : E.solidity(s.b) < s.want.solidity ? ' without a new loan, since the solidity is under your target' : ''}.`);
+    else if (g.cost > 0 && after < (keep ?? KEEP[kind]) * fixed) no(`It costs ${kr(g.cost)}, and ${keep ? `you want ${keep} months of fixed costs left in the account` : KEEP[kind] ? 'I want a month of fixed costs left in the account' : 'the account can\u2019t carry that'}${loan ? '' : E.solidity(s.b) < s.want.solidity ? ' without a new loan, since the solidity is under your target' : ''}.`);
     else if (g.id === 'ads' && g.dir === 'Up' && low.missed > low.want * 0.05 && !list.some(y => ['grow', 'workers'].includes(y.id) && !y.no && y.dir !== 'Down')) no('We already turn customers away. More ads would only add to them.');
     else if (g.id === 'price' && g.dir === 'Down' && gap('l1') && !gap('growth') && kind !== 'bold') no(`You require a gross margin of ${gap('l1').want}, and we are at ${gap('l1').value}. A lower price takes us further away.`);
     if (g.no) continue;

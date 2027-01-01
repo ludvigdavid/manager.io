@@ -20,6 +20,7 @@ import { why as ranOut } from './planning.js';
 import * as Mk from './markets.js';
 import * as De from './deals.js';
 import * as Gr from './growth.js';
+import * as Run from './running.js';
 import * as W from './watch.js';
 import * as Coach from './coach.js';
 import * as Ch from './change.js';
@@ -118,18 +119,23 @@ export function voices(real, help = true, all = false) {
 const YOURS = /^\w+-(outlook|shoe-|buy-|spare|makebuy|hire-|over|limit|budget-(first|year|turn)|far-\w+-loss)/, WAITS = /^(production-(grow-(season|costly|top)|idle|peak-\d+)|sales-late)/;
 /** What needs somebody in another area who doesn't decide by themselves. */
 const OTHERS = [[/^production-(pile|clear|full)/, ['marketing', 'sales']], [/^(production-cost|cfo-lag)/, ['sales']], [/^(cfo|sales|marketing)-grow-/, ['production', 'ceo']]];
+/** What reaches the owner when the CEO runs the company: money that is about to run out, what the owner has kept, and how it went. */
+const KEPT = /-(over|outlook|buy-|spare|course)/;
 function trusted(s, v) {
+  if (Run.handles(s) && /^\w+-(budget-(first|year|turn))/.test(v.id)) return [];
   if (!P.free(s, v.who)) return [v];
+  if (P.runs(s)) return KEPT.test(v.id) && !(s.people.run.abroad && /-outlook/.test(v.id)) && !(s.people.run.payout && /-spare/.test(v.id)) ? [{ ...v, once: /-over/.test(v.id) ? 0 : 1 }] : [];
   if (YOURS.test(v.id) || /-(shift|after)-/.test(v.id)) return [{ ...v, rest: Math.max(12, v.rest || 0) }];
   if (/-course-/.test(v.id)) return [{ ...v, once: 1 }];
   const o = OTHERS.find(x => x[0].test(v.id)); if (o && !o[1].some(id => P.free(s, id))) return [v];
   return WAITS.test(v.id) && !(s.auto?.m === s.month && s.auto.done.some(x => x.who === v.who)) ? [{ ...v, level: Math.min(v.level, 0.3), once: 1 }] : [];
 }
 /** What the limit, the account or the bank stops, with a yes that settles it. */
-const stuck = s => (s.auto?.m !== s.month ? [] : s.auto.held.filter(x => x.ask)).map(x => ({ who: x.who, area: { cfo: 'money', ceo: 'management' }[x.who] || x.who, id: `${x.who}-ask-${x.key}`, level: 0.9, title: `I need your yes: ${x.name[0].toLowerCase()}${x.name.slice(1)}`, text: [x.for, x.why].filter(Boolean).join(' '), link: ['auto', ''], rest: 2 }));
+const stuck = s => (s.auto?.m !== s.month || P.runs(s) ? [] : s.auto.held.filter(x => x.ask)).map(x => ({ who: x.who, area: { cfo: 'money', ceo: 'management' }[x.who] || x.who, id: `${x.who}-ask-${x.key}`, level: 0.9, title: `I need your yes: ${x.name[0].toLowerCase()}${x.name.slice(1)}`, text: [x.for, x.why].filter(Boolean).join(' '), link: ['auto', ''], rest: 2 }));
 const OPENS = { adtips: ['edit', 'channels'], capital: ['edit', 'loan'], assets: ['edit', 'lines'] };
-/** What is new: not said before, or clearly worse than when it was. heard keeps what you have read, and stays silent for half a year. */
-const fresh = (s, x) => { const h = s.heard?.[x.id]; return !h || !x.once && x.level > h.level * 1.5 + 0.05 || s.month - h.m > (x.once ? 36 : x.rest ?? 6); };
+/** What is new: not said before, or clearly worse than when it was. heard keeps what you have read, and stays silent for a year and a half after that: an answer that isn't given is also an answer. */
+const QUIET = 18;
+const fresh = (s, x) => { const h = s.heard?.[x.id]; return !h || !x.once && x.level > h.level * 1.5 + 0.05 || s.month - h.m > (x.once ? 36 : Math.max(QUIET, x.rest || 0)); };
 export const news = (s, area, list = voices(s)) => list.filter(x => (!area || x.area === area) && fresh(s, x));
 /** What an open bar shows: the new things, and those you read this month. At most two. */
 export const shown = (s, area, list = voices(s)) => list.filter(x => x.area === area && (fresh(s, x) || s.heard[x.id].m === s.month)).slice(0, 2);

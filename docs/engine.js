@@ -21,6 +21,7 @@ import * as Pn from './planning.js';
 import * as Change from './change.js';
 import * as After from './after.js';
 import * as Fix from './repair.js';
+import * as Run from './running.js';
 import * as Mk from './markets.js';
 import * as Life from './model.js';
 import * as De from './deals.js';
@@ -143,6 +144,7 @@ export function upgrade(s) {
   if (s?.v === SAVE_VERSION) for (const m of [s.rivals, ...(s.markets || []).map(x => x.rivals)]) if (m?.list.some(v => !v.books)) M.oldBooks(m); // 0.55: no yearly reports
   if (s?.v === SAVE_VERSION && !s.know) Rs.start(s); // 0.53: everything about the competitors was known
   if (s?.v === SAVE_VERSION) M.fit(s); // 0.64: customers didn't choose between the companies
+  if (s?.people?.rein?.ceo !== undefined && !s.people.run) Run.start(s); // until 0.74 a CEO with free rein had a limit a month, and left the rest to the owner
   if (s?.v === SAVE_VERSION) { Fix.repair(s); Fix.letters(s); } // 0.70 to 0.72.0: shares with a price under zero lost the books
   return s?.v === SAVE_VERSION ? s : null;
 }
