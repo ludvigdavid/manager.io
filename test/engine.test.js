@@ -1297,3 +1297,6 @@ test('the sales manager knows that shops care less about the price than people w
   const s = grown(5, 14), web = structuredClone(s), shop = structuredClone(s); for (const h of web.history) h.wholesale = 0; for (const h of shop.history) { h.wholesale = h.sold; h.online = 0; } assert(Pr.trade(shop) < 1 && Pr.trade(web) > 1.5);
   const t = structuredClone(s); t.life = { age: 0, flop: false, peak: 1.1, m: t.month }; t.fresh = 1.02; t.history.at(-1).fresh = 0.7; assert(!I.findings(t).some(x => x.id === 'model')); const n = Adv.team(s); assert(Number.isInteger(n.n) && n.n >= 1);
 });
+test('FP&A, the M&A manager and the head of R&D can retire in a company that the CEO runs', () => {
+  for (const id of ['analyst', 'mna', 'rd']) { let s = grown(5, 14); s.plan.managers = { ceo: true, sales: true }; s = step(s); s = step(s); s.people.rein = { ceo: 1e9 }; s.people.run ??= { keep: 3, loan: 0 }; s.gone = [...(s.gone || []), { id, n: 'X', m: s.month, why: 'retired', log: [], t: 0 }]; Ord.rein(s); assert(s.auto); assert(!s.auto.done.some(x => x.key === 'hire_' + id)); }
+});
