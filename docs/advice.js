@@ -109,6 +109,10 @@ const JUDGE = {
       figures: [['The fee', kr(o.fee)], ['As a yearly rate', r(year * 100) + '%', true], ['Your bank loan costs', (E.rate(s) * 100).toFixed(1) + '%'], ['Overdraft', E.OVERDRAFT_RATE * 100 + '%'], ['Cash after the bills, with usual sales', kr(cash)], ['The bank still lends', kr(loan)]] };
   },
 };
+/** The sums behind an offer, whoever does them, and the cash that would be left. */
+export function sums(s, who) { const o = s.offer, u = JUDGE[o?.id] && (believes(s, who) || usual(s)); if (!u) return null; const x = JUDGE[o.id]({ ...s, accepted: false }, o, u); return { ...x, cash: after(s, u, o.cost || (o.id === 'surplus' ? o.price * o.units : o.id === 'prepay' ? Math.max(o.min || 0, u.want) * E.materialCost(s) : 0)) }; }
+/** How a person misjudges this month: between -1 and 1, mostly little, and always the same for the same month. */
+export const luck = (s, who) => { let n = Math.imul((s.seed ^ s.month * 7919 ^ who.length * 104729) | 0, 0x9E3779B1); const one = () => { n = Math.imul(n ^ (n >>> 15), 0x85EBCA6B); n ^= n >>> 13; return (n >>> 0) / 4294967296; }; return (one() + one() + one()) / 1.5 - 1; };
 /** The advice on the offer that is open now, or null when the manager who knows about it isn't employed. */
 export function advise(s) {
   const o = s.offer, who = o && ABOUT[o.id]; if (!who || !E.has(s, who)) return null;

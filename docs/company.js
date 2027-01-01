@@ -135,6 +135,8 @@ export const COMPANY = {
   // runs: how many times the next year is worked out. floor: what nobody can know, as a part of a year's sales. likely and wide8: how many spreads on each side hold half of the years and eight years in ten, measured on simulated companies
   // The outlook twelve months ahead. least: closed months before there is one. off: how far off the orders are at first, before the company's own months say more. hard: times that in Real world. grow: how the range widens by the month.
   // slack: the same for the fixed costs. fade: growth goes on, a little less each month. cash and sum: not every month is off in the same direction
+  // Who answers an offer. owner: larger than this part of a month's sales goes to the owner when the manager has no free rein. ceo: larger than this, a CEO who runs the company takes it. miss: how far off a manager's sums can be
+  offers: { owner: 0.6, ceo: 0.25, miss: 1.5 },
   fpa: { least: 3, runs: 8, floor: 0.015, likely: 0.65, wide8: 1.3, off: 0.13, hard: 1.5, grow: 0.35, wide: 1.5, supply: 0.7, late: 0.15, slack: 0.03, fade: 0.85, cash: 0.6, sum: 0.7 },
   // Following up a new price, ad budget or supplier. looks: months after it, price and ads: how large a change is worth following (at least so many kronor, and a part of the old budget), good and bad: how much more or less the pairs have to leave, again: months before the same thing is suggested once more
   after: { looks: [3, 6], price: 0.04, ads: [10000, 0.25], good: 0.04, bad: 0.08, again: 12 },
@@ -159,7 +161,7 @@ export const COMPANY = {
   // Companies you control that work together. cost: of its yearly sales, months: until all of it is there, alone: how far it gets without anybody whose job it is, near: how much is the same with the same kind of shoe, the next one and the one after, shops: the part of its shops that take your shoes, office: the part of its office that isn't needed
   together: { cost: 0.02, months: 6, alone: 0.55, near: [1, 0.5, 0.2], shops: 0.3, office: 0.25 },
   // Another shoe as one plan. months: how far the managers count, prices: the ones they try against what the shoe is worth, half: how wide their range is, gain: what it has to add a month as a share of sales, cheaper: the same for a simpler shoe, which wears on the name, edge: how much better it has to be than a new price for the same shoe, back: the months within which it has paid for itself, looks: when they follow it up, rest: months before they suggest another
-  change: { months: 18, prices: [0.8, 0.9, 1, 1.12], half: 0.15, gain: 0.02, cheaper: 0.05, edge: 0.1, back: 11, wait: 6, rest: 12, looks: [2, 4, 7] },
+  change: { months: 18, prices: [0.8, 0.9, 1, 1.12], half: 0.15, gain: 0.02, cheaper: 0.05, edge: 0.1, back: 11, wait: 6, rest: 12, looks: [2, 4, 7], calm: 6 },
   // How much a manager works: a part of full time while the company sells for less than this in a year. Set when they are hired, and each January.
   hours: [{ under: 4000000, h: 0.4 }, { under: 8000000, h: 0.6 }, { under: 14000000, h: 0.8 }],
   managers: [

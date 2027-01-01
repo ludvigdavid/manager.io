@@ -994,9 +994,27 @@ test('the pairs follow the new shoe at once, and the managers plan the whole cha
     const first = l.slice(0, 3).reduce((t, h) => t + h.want, 0) / 3; near += first > x.orders.first[0] * 0.85 && first < x.orders.first[1] * 1.15; assert.equal(a.shift.to, 'premium'); assert.equal(a.shift.first.length, 2); }
   assert(wins >= 2 && near >= 2, `${wins} ${near} of ${n}`);
 });
+test('another shoe: what is counted is what a yes sets, and nobody pulls in another direction while it is young', () => {
+  const s = grown(4); s.plan.promo = 'members'; s.plan.model = true; const x = Chg.plan(s, 'premium'); assert(x.path.length === 18 && x.stay.length === 18 && x.path[x.deep.i] === x.deep.v); assert(x.poor.low <= x.deep.v + 1e5 && x.poor.v <= x.path.reduce((a, v) => a + v, 0) * 1.5 + 1e6);
+  assert(Math.abs(x.why.rev + x.why.goods + x.why.idle + x.why.rest - x.why.all) < 2); const c = structuredClone(s); Chg.apply(c, x); assert.equal(c.plan.promo, 'none'); assert.equal(c.plan.model, false); assert.equal(c.plan.price, x.price); assert.equal(c.plan.workers, x.staff); assert(c.plan.follow);
+  c.plan.follow = true; const e = En.expected(c); assert(Math.abs(e / (x.start * En.expected({ ...s, plan: { ...s.plan, turn: null } })) - 1) < 0.02, 'the pairs are for the new shoe');
+  let t = step(c); assert.equal(Chg.age(t), 1); assert.deepEqual(t.shift.path, x.path); for (const k of ['price', 'model', 'quality', 'hire_cfo']) assert(Chg.holds(t, k), k); assert(!Chg.holds(t, 'ads')); t.people.rein = { sales: 1e9, production: 1e9 }; const p = t.plan.price; Ord.rein(t); assert.equal(t.plan.price, p);
+  // Half done: too few in production and a promotion that still runs. One yes sets the rest
+  t = step(c); t.plan.workers = 1; t.plan.promo = 'members'; const r = Chg.rest(t); assert(r.list.some(y => y.key === 'promo')); const h = Chg.hands(t).to; if (h > 2) assert(r.list.some(y => y.key === 'workers' && y.to === h)); Chg.apply(t, r.x); assert.equal(Chg.rest(t), null);
+  for (let i = 0; i < 6; i++) t = step(t); assert.equal(Chg.rest(t), null); assert(!Chg.holds(t, 'price'));
+});
+test('a plan for another shoe counts the customers abroad, and sets the price there', () => {
+  const s = grown(4); s.b.cash += 5e7; s.b.capital += 5e7; s.plan.enter = 'no'; let t = step(s); for (let i = 0; i < 8; i++) { const mk = Mk.get(t, 'no'); if (mk) mk.ads = 300000; t.plan.follow = true; En.cleanPlan(t); t = step(t); }
+  const h = t.history.at(-1); assert(h.abroad?.[0]?.sold > 50); const x = Chg.plan(t, 'premium'), y = Chg.steps(t, x).find(z => z.key === 'price_no'); assert(y && y.to > Mk.get(t, 'no').price); Chg.apply(t, x); assert.equal(Mk.get(t, 'no').price, y.to);
+});
+test('the CEO lets nobody go because of a new shoe, and never two in half a year', () => {
+  const s = grown(4, 16); s.managers.cfo = s.plan.managers.cfo = true; assert.equal(Run.lean(s), null, 'no loss'); for (const h of s.history) { h.pl.pretax = -1e6; h.pl.odd = 0; h.pl.design = 0; } for (const p of Object.values(s.people.list)) p.start = -20; s.b.cash = 1e9; const x = Run.lean(s);
+  if (x) { s.shift = { m: s.month - 2, to: s.plan.quality }; assert.equal(Run.lean(s), null); delete s.shift; s.gone = [{ id: 'cfo', why: 'ceo', m: s.month - 2, n: 'A' }]; assert.equal(Run.lean(s), null); }
+
+});
 test('managers with free rein see to their own areas, and the change is followed up', () => {
   const s = grown(4); s.people.rein = { sales: 300000 }; const x = Chg.plan(s, 'premium'), c = structuredClone(s); c.plan.quality = 'premium'; const done = Chg.apply(c, x, true); assert.deepEqual(done.map(y => y.key), ['price']); assert.equal(c.plan.workers, s.plan.workers);
-  let z = c, said = 0; for (let i = 0; i < 8; i++) { z.plan.make = En.followed(z); z = step(z); const f = Chg.follow(z), v = Voice.voices(z).find(y => /-shift-/.test(y.id)); if (f) { said++; assert(v, String(i) + Voice.voices(z).map(y => y.id)); assert(!/NaN|undefined/.test(v.title + v.text)); assert(['shoe', 'edit'].includes(v.link[0])); } else assert(!v); } assert.equal(said, 3); const older = grown(4); older.plan.quality = 'premium'; const y = step(older); delete y.shift; const f = Chg.follow(y); assert(f.plain && f.n === 1); assert(Voice.voices(y).some(v => /-shift-/.test(v.id) && !/Infinity|NaN/.test(v.text)));
+  let z = c, said = 0; for (let i = 0; i < 8; i++) { z.plan.make = En.followed(z); z = step(z); const f = Chg.follow(z), v = Voice.voices(z).find(y => /-shift-/.test(y.id)); if (f) { said++; assert(v, String(i) + Voice.voices(z).map(y => y.id)); assert(!/NaN|undefined/.test(v.title + v.text)); assert(['shoe', 'edit'].includes(v.link[0])); } else assert(!v); } assert(said >= 3 && said <= 6, String(said)); const older = grown(4); older.plan.quality = 'premium'; const y = step(older); delete y.shift; const f = Chg.follow(y); assert(f.plain && f.n === 1); assert(Voice.voices(y).some(v => /-shift-/.test(v.id) && !/Infinity|NaN/.test(v.text)));
 });
 test('shares in a competitor: bought and sold in steps, booked by how much is owned, and the group adds up', () => {
   let trades = 0, controlled = 0, kinds = new Set();
@@ -1111,7 +1129,7 @@ test('an offer already in the inbox is answered by a CEO who takes over the same
   let seen = 0; for (const seed of [31, 32, 33]) { let s = newGame({ seed, level: 'normal', setup: { place: 'factory', position: 'premium', sales: 'both' } }); s.b.cash += 5e6; s.b.capital += 5e6;
   for (let i = 0; i < 40; i++) {
     s.plan.workers = 4; s.plan.reps = 1; s.plan.managers = { cfo: true, production: true, sales: true, ceo: true }; s.plan.make = i ? Math.max(30, Math.min(En.capacity(s), Math.round(En.expected(s) * 1.1) - s.units)) : 200; En.cleanPlan(s);
-    if (s.offer && s.history.length && En.has(s, 'ceo')) { const t = structuredClone(s), yes = Adv.advise(t)?.yes; Ord.answer(t); assert(!t.accepted, 'not without free rein'); Run.start(t); Ord.answer(t); if (t.accepted) assert(yes); if (t.accepted) { seen++; t.accepted = false; Ord.answer(t); assert(!t.accepted, 'the owner can change it'); } }
+    if (s.offer && s.history.length && En.has(s, 'ceo')) { const t = structuredClone(s), yes = Adv.advise(t)?.yes; Run.start(t); Ord.answer(t); assert(!Ord.taker(t) || t.took?.m === t.month); if (t.accepted) assert(t.took.yes); if (t.accepted) { seen++; t.accepted = false; Ord.answer(t); assert(!t.accepted, 'the owner can change it'); } }
     s = step(s); if (s.over) break;
   } }
   assert(seen > 0);
@@ -1306,4 +1324,12 @@ test('the pairs on Home and the result never contradict each other, with or with
   let right = 0, all = 0, far = 0; for (const seed of [3, 8]) { let s = grown(seed, 16); s.b.cash += 2e7; s.b.capital += 2e7; s.plan.managers = { cfo: true, production: true, sales: true, marketing: true }; s = step(s); s.people.rein = { cfo: 1e7, production: 1e7, sales: 1e7, marketing: 1e7 };
     for (let i = 0; i < 30 && !s.over; i++) { if (i === 8) s.plan.enter = 'no'; Ord.rein(s); const e = Pr.even(s); s = step(s); if (e.need === null) continue; const h = s.history.at(-1), sold = Mk.all(h).sold, pre = h.pl.pretax - (h.pl.odd || 0) - (h.pl.losses || 0) - (h.pl.other || 0); if (h.abroad?.length) far++; if (Math.abs(sold / e.need - 1) < 0.1) continue; all++; if ((sold >= e.need) === (pre >= 0)) right++; } }
   assert(all > 25 && far > 20 && right >= all * 0.9, [right, all, far].join());
+});
+test('offers go to the manager whose job it is, who decides for better or worse, and only reach the owner when nobody can take them', () => {
+  let took = 0, mine = 0, yes = 0, wrong = 0; const who = {}; for (const seed of [3, 6, 9, 12, 15]) { let s = grown(seed, 14); s.b.cash += 1e7; s.b.capital += 1e7; s.plan.managers = { cfo: true, production: true, sales: true }; s = step(s);
+    for (let i = 0; i < 24 && !s.over; i++) { s.plan.make = Math.max(200, Math.round(En.expected(s))); En.cleanPlan(s); const o = s.offer, x = o && Adv.advise(s); Ord.rein(s); Mail.collect(s);
+      if (o) { const t = s.took?.m === s.month && s.took; if (t) { took++; who[o.id] = t.who; assert(['cfo', 'production', 'sales'].includes(t.who)); assert(!Mail.list(s).some(y => Mail.open(s, y)), 'no email'); assert(Mail.archive(s).some(y => y.by === t.who)); if (t.yes) yes++; if (x && x.yes !== t.yes) wrong++; const was = JSON.stringify(s); Ord.answer(s); assert.equal(JSON.stringify(s), was, 'once'); } else { mine++; assert(Mail.list(s).some(y => Mail.open(s, y))); } }
+      Ord.settle(s); const t = s.took?.m === s.month && s.accepted && s.took; if (t) assert(P.get(s, t.who).log.some(y => y.key === 'offer' && y.m === s.month)); s = step(s); assert(balances(s.b)); } }
+  assert(took > 15 && yes > 2 && wrong > 0 && wrong < took * 0.35, [took, mine, yes, wrong, JSON.stringify(who)].join());
+  const s = grown(4, 14); s.offer = { id: 'fair', cost: 20000, retailers: 5 }; s.managers.sales = s.plan.managers.sales = false; assert.equal(Ord.taker(s), null); s.managers.sales = s.plan.managers.sales = true; assert.equal(Ord.taker(s), 'sales'); s.people.asks = { sales: true }; assert.equal(Ord.taker(s), null); delete s.people.asks; s.offer.cost = 1e8; assert.equal(Ord.taker(s), null, 'very large');
 });

@@ -24,18 +24,26 @@ export function stop(s) { delete s.people.run; }
 export const calm = s => !!s.people?.calm && E.has(s, 'ceo') && !!s.plan.managers.ceo;
 export const handles = s => on(s) || calm(s);
 
+/** A manager the company is better off without, or null. Only after a year of losses that don't come from a new shoe or a new model, one at a time, and when the saving is clearly more than the notice costs. */
+export function lean(s) {
+  const year = s.history.slice(-12), run = l => sum(l, h => h.pl.pretax - (h.pl.odd || 0) - (h.pl.design || 0)), young = Ch.age(s); if (year.length < 12 || run(year) >= 0 || run(year.slice(-6)) >= 0 || young !== null && young < 12 || (s.gone || []).some(g => g.why === 'ceo' && g.m > s.month - 6)) return null;
+  const l = year.slice(-3), missed = sum(l, h => Mk.all(h).missed) / Math.max(1, sum(l, h => Mk.all(h).want)), rev = sum(year, h => h.pl.revenue) / 12;
+  return ['marketing', 'sales', 'cfo'].filter(id => E.has(s, id) && s.plan.managers[id] && (s.people.list[id]?.start ?? 0) <= s.month - 12 && (id === 'cfo' ? E.role(s, id).wage > rev * 0.015 : missed < 0.05)).map(id => { const wage = E.role(s, id).wage, adds = Hire.gives(s, id)?.sum ?? 0, n = P.notice(s, id); return { id, wage, adds, n, gain: (wage - adds) * 18 - wage * n }; })
+    .filter(x => x.adds < x.wage * 0.5 && x.gain > x.wage * 3 && s.b.cash > x.wage * x.n).sort((a, b) => b.gain - a.gain).map(x => ({ ...x, why: `We have lost money for a year. The job adds about ${kr(r(x.adds / 1000) * 1000)} a month and costs ${kr(x.wage)}, so it pays for the notice within a year and a half.` }))[0] || null;
+}
+
 /** What the managers' own areas don't cover. set: the way a decision is carried out and kept, from orders.js. */
 export function decide(s, set, log) {
-  const all = on(s), o = s.offer && Adv.advise(s);
+  const all = on(s);
   if (Prop.due(s)) { Prop.answer(s, 'yes'); log('I approved the CFO\u2019s budget.'); }
-  if (o?.yes) set('ceo', 'offer', true, o.why);
   if (!all) return;
   if (E.has(s, 'sales') && !s.stores?.by) Sh.hand(s);
   // A job that became empty by itself is filled again
   for (const g of s.gone || []) if (g.m === s.month && ['retired', 'pay'].includes(g.why) && C.managers.some(x => x.id === g.id) && g.id !== 'ceo' && !E.has(s, g.id) && !s.plan.managers[g.id]) { s.people.picks[g.id] = P.pick(s, g.id); set('ceo', 'hire_' + g.id, true, `${P.farewell(g)}, and ${s.people.picks[g.id].name} starts next month.`); if (!s.plan.managers[g.id]) delete s.people.picks[g.id]; }
   const ask = Hire.asks(s); if (ask?.can && !ask.soft) set('ceo', 'hire_' + ask.id, true, `By the CFO\u2019s sums it adds about ${kr(r(ask.sum / 1000) * 1000)} a month, against ${kr(ask.wage)} in wages.`.replace('By the CFO\u2019s sums it', 'It'));
-  // While the company loses money, a manager who adds less than half their wage has to go. One at a time
-  const six = s.history.slice(-6), shops = sum(six, h => h.pl.wholesale) / Math.max(1, sum(six, h => h.pl.revenue)); if (six.length > 5 && sum(six, h => h.pl.pretax - (h.pl.odd || 0)) < 0) { const x = ['marketing', 'sales', 'cfo'].filter(id => E.has(s, id) && s.plan.managers[id] && (s.people.list[id]?.start ?? 0) < s.month - 8).map(id => ({ id, wage: E.role(s, id).wage, adds: Hire.gives(s, id)?.sum ?? 0 })).filter(y => y.id !== 'sales' || shops < 0.3).filter(y => y.adds < y.wage * 0.5 && s.b.cash > y.wage * P.notice(s, y.id)).sort((a, b) => b.wage - b.adds - a.wage + a.adds)[0]; if (x) set('ceo', 'hire_' + x.id, false, `We lose money, and the wage of ${kr(x.wage)} gives too little back.`); }
+  // Managers who were let go by a rule that only looked at six months of losses (until 0.85) are asked back once
+  if (!s.people.fair) { s.people.fair = 1; for (const g of s.gone || []) if (g.why === 'ceo' && g.m > s.month - 24 && C.managers.some(x => x.id === g.id) && !E.has(s, g.id) && !s.plan.managers[g.id]) { s.people.picks[g.id] = P.pick(s, g.id); set('ceo', 'hire_' + g.id, true, `I let ${g.n} go because we lost money, but the job wasn\u2019t what we lost it on. ${s.people.picks[g.id].name} takes it over.`); if (!s.plan.managers[g.id]) delete s.people.picks[g.id]; } }
+  { const x = lean(s); if (x) set('ceo', 'hire_' + x.id, false, x.why); }
   // Whoever retires gets a successor in time. The CEO's own is for the owner to choose
   for (const { id } of C.managers) if (id !== 'ceo' && E.has(s, id) && s.plan.managers[id] && P.retires(s, id) && !P.heir(s, id)) { const x = P.pick(s, id); set('ceo', 'heir_' + id, x.name, `${P.get(s, id).name} retires after ${E.dated(P.get(s, id).till - 1)}, and they work side by side for the last months.`); }
   const shoe = s.month % 3 === 1 && !s.model && Ch.advice(s); if (shoe && Adv.afford(s) > shoe.cost) for (const x of Ch.steps(s, shoe)) set('ceo', x.key, x.to, x.key === 'quality' ? `I count on about ${kr(r(shoe.gain / 1000) * 1000)} more a month once people believe in it.` : 'It belongs to the new shoe.');

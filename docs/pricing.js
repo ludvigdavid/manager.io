@@ -95,6 +95,9 @@ export function advice(s) {
 }
 
 const pc = v => (v * 100).toFixed(0) + '%', e1 = v => v.toFixed(1);
+/** Does a lower price pay when nothing has been measured? Shops order the shoes their customers ask for, so there a lower price mostly gives money away. */
+export const cheaper = (s, x = advice(s)) => !!x && trade(s) * CUT * (x.c.price - x.c.avc) / x.c.price > 1;
+
 /** The advice in words: a title and the reason with its figures. */
 export function words(s, x) {
   const c = x.c, num = x.el?.clear ? `One more pair adds about ${kr(x.mr)} in sales and costs ${kr(x.mc)}.` : '', one = x.el?.n === 1 ? ' It is measured from one price change only, so I may be wrong.' : '';

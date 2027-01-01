@@ -113,9 +113,9 @@ export function byMarket(months) {
 /** The orders a manager counts on abroad in month m: last month's in each country, moved to its season. A new country gets a careful first order. */
 export function expected(s, m) {
   const h = s.history[s.history.length - 1]; let n = 0;
-  for (const mk of list(s)) { if (s.plan.exit === mk.id && m > s.month) continue; if (mk.wait > m - s.month) continue; const x = info(mk.id), l = h?.abroad?.find(y => y.id === mk.id), g = s.history[s.history.length - 2]?.abroad?.find(y => y.id === mk.id); const plan = l ? clamp((1 + 0.35 * (mk.ads - l.adCost) / Math.max(l.adCost, 20000 * x.size)) * Math.pow(mk.price / l.price, -2.3), 0.4, 2) : 1; // the ads and the price that are planned there
+  for (const mk of list(s)) { if (s.plan.exit === mk.id && m > s.month) continue; if (mk.wait > m - s.month) continue; const x = info(mk.id), l = h?.abroad?.find(y => y.id === mk.id), g = s.history[s.history.length - 2]?.abroad?.find(y => y.id === mk.id); const plan = l && !E.turning(s) ? clamp((1 + 0.35 * (mk.ads - l.adCost) / Math.max(l.adCost, 20000 * x.size)) * Math.pow(mk.price / l.price, -2.3), 0.4, 2) : 1; // the ads and the price that are planned there
     n += l ? plan * l.want * x.season[m % 12] / x.season[h.m % 12] * (g?.want ? clamp(l.want / g.want / (x.season[h.m % 12] / x.season[(h.m + 11) % 12]), 1, 1.4) : 1.2) : 40 * x.size + mk.ads / 1500; }
-  return n;
+  return n * E.turned(s);
 }
 /** What is paid every month for the countries, whatever is sold. */
 export const fixed = s => sum(list(s), mk => mk.wait ? 0 : running(s, mk.id) + mk.ads);

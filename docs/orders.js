@@ -81,8 +81,10 @@ export function mad(s, who = null) {
 }
 /** What one manager would do if they were allowed to, for a meeting with them alone. Changes nothing. */
 export const wants = (s, who) => act(copy(s), [who], {});
+/** A new month begins: those with free rein do their job, and somebody answers the offer. */
+export function rein(s) { const x = begin(s); answer(s); return x; }
 /** Free rein: the managers who have it carry out their own suggestions as a new month begins, within the limit. Once a month. */
-export function rein(s) {
+function begin(s) {
   const free = s.people?.rein || {}; Ld.act(s); if (s.auto?.m === s.month || !s.history.length || s.over) return null;
   // The CEO has the others under them, and one limit for everything
   if (E.has(s, 'ceo') && s.plan.managers.ceo && free.ceo !== undefined) {
@@ -94,16 +96,30 @@ export function rein(s) {
   if (!ids.length) return null;
   return s.auto = act(s, ids);
 }
-/** An offer that came before the CEO got to answer offers, in the same month. Once: what the owner changes after that stands. */
-export function answer(s) {
-  if (!Run.handles(s) || !s.offer || s.over || s.offered === s.month) return; s.offered = s.month; if (s.accepted) return; const x = Adv.advise(s); if (!x?.yes) return;
-  KEYS.offer.put(s, true); E.cleanPlan(s); if (!KEYS.offer.get(s)) return; if (s.auto?.m === s.month) s.auto.done.push({ who: 'ceo', key: 'offer', from: false, to: true, why: x.why, cost: 0 }); if (s.plan.follow) s.plan.make = E.followed(s); E.cleanPlan(s);
+// Who an offer belongs to, and who takes it when nobody has that job
+const TAKES = { bulk: ['sales', 'production'], fair: ['sales', 'marketing'], surplus: ['production'], prepay: ['production', 'cfo'], machine: ['production', 'cfo'], factoring: ['cfo'] };
+const worth = o => o.cost || o.fee || (o.price || 0) * (o.units || 0) + (o.extra || 0);
+/** The one who answers the offer that is open now, or null when it is the owner's: nobody can take it, the owner wants to answer, or it is very large and they have no free rein. */
+export function taker(s) {
+  if (!s.offer || s.over || !s.history.length) return null; const here = id => E.has(s, id) && !!s.plan.managers[id], runs = Run.handles(s), month = mean12(s), o = s.offer, size = worth(o);
+  if (runs && here('ceo') && size > month * C.offers.ceo) return 'ceo';
+  const who = [...(TAKES[o.id] || []), 'ceo'].find(here); if (!who) return null; if (runs) return who;
+  return s.people.asks?.[who] || size > month * C.offers.owner && !P.free(s, who) ? null : who;
 }
+const mean12 = s => { const l = s.history.slice(-12); return l.reduce((a, h) => a + h.pl.revenue, 0) / l.length; };
+/** They answer once, by themselves. How sure their sums are depends on how good they are, so now and then it turns out wrong. What the owner changes after that stands. */
+export function answer(s) {
+  if (!s.offer || s.offered === s.month) return; const who = taker(s); if (!who) return; s.offered = s.month; if (s.accepted) return; const x = Adv.sums(s, who); if (!x) return;
+  const o = s.offer, slip = Adv.luck(s, who) * C.offers.miss * Math.max(0.3, 1.4 - P.skill(s, who)) * Math.max(Math.abs(x.gain), worth(o) * 0.3), think = x.gain + slip + P.style(s, who) * worth(o) * 0.02, last = o.id === 'factoring', yes = x.yes ? last || think > 0 : !last && x.cash > 0 && x.gain <= 0 && think > 0; // without the money, or the room, nobody is in doubt
+  const why = yes === x.yes ? x.why : yes ? 'By my sums it was close, but I think it pays.' : 'By my sums it was close, and I didn\u2019t think it was worth it.';
+  if (yes) { KEYS.offer.put(s, true); E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s); E.cleanPlan(s); }
+  s.took = { m: s.month, who, yes: !!s.accepted, why }; if (s.accepted && s.auto?.m === s.month) s.auto.done.push(taken(s));
+}
+const taken = s => ({ who: s.took.who, key: 'offer', from: false, to: true, why: s.took.why, cost: 0 });
 /** What the CEO decides outside the managers' areas. */
 function beyond(s, o) {
-  s.offered = s.month;
   const rest = P.get(s, 'ceo')?.rest || {};
-  Run.decide(s, (who, key, to, why) => { const k = KEYS[key], from = k.get(s); if (from === to || rest[key] > s.month) return; const had = o.done.findIndex(x => x.key === key); k.put(s, to); E.cleanPlan(s); const now = k.get(s); if (now === from) return; if (had >= 0) o.done[had] = { ...o.done[had], to: now, why }; else o.done.push({ who, key, from, to: now, why, cost: 0 }); }, t => o.notes.push(['ceo', t]));
+  Run.decide(s, (who, key, to, why) => { const k = KEYS[key], from = k.get(s); if (from === to || rest[key] > s.month || to === false && Ch.holds(s, key)) return; const had = o.done.findIndex(x => x.key === key); k.put(s, to); E.cleanPlan(s); const now = k.get(s); if (now === from) return; if (had >= 0) o.done[had] = { ...o.done[had], to: now, why }; else o.done.push({ who, key, from, to: now, why, cost: 0 }); }, t => o.notes.push(['ceo', t]));
   if (s.plan.follow) s.plan.make = E.followed(s); E.cleanPlan(s);
 }
 /** The owner says yes to what a manager wasn't allowed to do, with what belongs to it. What is missing in the account is borrowed if there is a CFO to see to it. */
@@ -163,10 +179,10 @@ function act(s, only, under = null, no = {}) {
   const said = (who, ...ids) => list.some(x => x.id === who && (x.bad.some(b => ids.includes(b.id)) || x.heard.some(v => ids.some(k => v.id === `${who}-${k}` || v.id.startsWith(`${who}-${k}-`)))));
   // What is left when this month's bills are paid, with what the bank still lends. The CFO wants a month of fixed costs on top
   const due = () => E.due(s), booked = Adv.booked(s), free = () => Adv.afford(s) - booked + s.plan.loan + Math.max(0, P.lends(s, E.loanLimit(s)) - s.b.loan - s.plan.loan) - spent;
-  let spent = 0;
+  let spent = 0; const lock = {}; // what a plan that is being carried out decides
   const stop = (who, key, to, why, reason, cost, more, ask, need = cost) => held.push({ need, who, key, to, why: reason, for: why, cost, more, name: Ceo.name(s, Ceo.bundle([{ who, key, from: KEYS[key].get(s), to, cost }]).map(g => ({ ...g, dir: typeof to === 'number' ? to > KEYS[key].get(s) ? 'Up' : 'Down' : '' }))[0]), ...(ask ? { ask: 1 } : {}) });
   const set = (who, key, to, why, cost = 0, more = []) => {
-    const k = KEYS[key], from = k.get(s); if (to === undefined || to === from || done.some(x => x.key === key)) return;
+    const k = KEYS[key], from = k.get(s); if (to === undefined || to === from || lock[key] || Ch.holds(s, key) || done.some(x => x.key === key)) return;
     if (no[key]) { const limit = under?.limit && cost > under.limit; stop(who, key, to, why, limit ? `It costs ${kr(cost)}, and you allow ${kr(under.limit)} a month.` : `The CEO said no. ${no[key]}`, cost, more, limit); if (!limit) held.at(-1).ceo = true; return; }
     if (only && under) { if (P.get(s, who)?.rest?.[key] > s.month) return; }
     else if (only) {
@@ -181,7 +197,7 @@ function act(s, only, under = null, no = {}) {
     if (t && t.get(s) !== temp) done.push({ who, key: 'temps_' + key, with: key, from: temp, to: t.get(s), why: 'Those on contract can leave at once.', cost: 0 });
   };
   // How many are employed and how many are on contract is one decision
-  const crew = (x, why, more, cost) => { const was = s.plan.workers, had = St.temps(s, 'workers'); set('production', 'workers', x.all, why, cost, [['temps_workers', x.temp]]); if (s.plan.workers !== x.all || St.temps(s, 'workers') === x.temp || no.workers) return; if (was !== x.all) { const i = done.findIndex(y => y.key === 'temps_workers'); if (i >= 0) done.splice(i, 1); } KEYS.temps_workers.put(s, x.temp); E.cleanPlan(s); done.push({ who: 'production', key: 'temps_workers', with: 'workers', from: had, to: x.temp, why: more, cost: 0 }); };
+  const crew = (x, why, more, cost) => { if (lock.workers) return; const was = s.plan.workers, had = St.temps(s, 'workers'); set('production', 'workers', x.all, why, cost, [['temps_workers', x.temp]]); if (s.plan.workers !== x.all || St.temps(s, 'workers') === x.temp || no.workers) return; if (was !== x.all) { const i = done.findIndex(y => y.key === 'temps_workers'); if (i >= 0) done.splice(i, 1); } KEYS.temps_workers.put(s, x.temp); E.cleanPlan(s); done.push({ who: 'production', key: 'temps_workers', with: 'workers', from: had, to: x.temp, why: more, cost: 0 }); };
   const wage = n => n * 3;
 
   const room = (who, g) => {
@@ -210,6 +226,7 @@ function act(s, only, under = null, no = {}) {
   }
   // Room for the orders. Without somebody in production the CEO sees to it, and anyone else can only say so
   const doer = has('production') ? 'production' : !E.has(s, 'production') && E.has(s, 'ceo') && s.plan.managers.ceo && (!only || under) ? 'ceo' : null, limit = !only ? Infinity : under ? under.limit ?? Infinity : P.limit(s, doer) ?? Infinity, g = Adv.growth(s, limit);
+  { const x = Ch.hands(s); if (x) { if (has('production')) { set('production', 'workers', x.to, 'That is what the plan for the new shoe takes, with every country counted.', wage(Math.max(0, x.to - s.plan.workers) * Pay.worker(s))); set('production', 'follow', true, 'The pairs follow the orders for the new shoe.'); } if (has('sales') && s.plan.promo !== 'none' && Ch.age(s) < 3) done.push({ who: 'sales', key: 'promo', from: s.plan.promo, to: 'none', why: 'The plan for the new shoe counts on the full price.', cost: 0 }), s.plan.promo = 'none'; lock.workers = lock.lines = lock.promo = 1; } }
   if (doer) room(doer, g);
   else if (g && g.who !== 'production' && list.some(x => x.id === g.who) && g.kind !== 'near') notes.push([g.who, `${g.title}. Production isn\u2019t my area, so that one is yours, or for somebody you hire.`]);
   // What didn't work is taken back first, so that nothing else is decided on top of it
@@ -317,7 +334,8 @@ export function settle(s) {
   if (s.orders?.m === s.month) for (const x of s.orders.done) { const v = KEYS[x.key].get(s); if (v !== x.to) x.now = v; }
   // What each one decided and the player let stand goes on their own record
   const told = s.brief?.m === s.month ? { m: s.month, ceo: true, done: s.brief.list.filter(b => b.done).flatMap(b => b.items) } : null;
-  for (const o of [s.auto, s.orders, told]) if (o?.m === s.month) for (const x of o.done) for (const who of o.ceo ? ['ceo', x.who] : [x.who]) { const p = P.get(s, who); if (p && !x.back && KEYS[x.key].get(s) === x.to && !p.log.some(y => y.m === s.month && y.key === x.key)) (p.made = (p.made ?? p.log.length) + 1, p.log = [{ m: s.month, key: x.key, from: x.from, to: x.to, why: x.why, auto: o === s.auto, by: x.who }, ...p.log].slice(0, who === 'ceo' ? 80 : 24)); }
+  const took = s.took?.m === s.month && s.took.yes ? { m: s.month, ceo: s.auto?.m === s.month && s.auto.ceo && s.took.who !== 'ceo', done: [taken(s)] } : null;
+  for (const o of [s.auto, s.orders, told, took]) if (o?.m === s.month) for (const x of o.done) for (const who of o.ceo ? ['ceo', x.who] : [x.who]) { const p = P.get(s, who); if (p && !x.back && KEYS[x.key].get(s) === x.to && !p.log.some(y => y.m === s.month && y.key === x.key)) (p.made = (p.made ?? p.log.length) + 1, p.log = [{ m: s.month, key: x.key, from: x.from, to: x.to, why: x.why, auto: o === s.auto, by: x.who }, ...p.log].slice(0, who === 'ceo' ? 80 : 24)); }
 }
 
 const share = h => (a => a.want ? a.sold / a.want * 100 : null)(Mk.all(h)), pct = v => r(v) + '%';

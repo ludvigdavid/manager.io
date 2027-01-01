@@ -255,8 +255,10 @@ export const output = s => r((C.worker.output + (has(s, 'production') ? manager(
 export const expected = (s, m = s.month) => {
   const h = s.history[s.history.length - 1]; return h ? atHome(s, h, m) + Sh.promised(s, m) + Mk.expected(s, m) : 0;
 };
+// Another shoe from this month: last month's orders were for the old one, so the managers go by what their plan for the change says
+export const turning = (s, h = s.history.at(-1)) => !!h?.quality && h.quality !== s.plan.quality && s.plan.turn?.q === s.plan.quality, turned = (s, h) => (turning(s, h) ? s.plan.turn.k : 1);
 const atHome = (s, h, m) => {
-  const shops = Sh.part(h); return Math.max(0, h.want - Sh.single(h)) / Y.seasonOf(h.m, shops) * Y.seasonOf(m, shops) * Y.lean(s) * Pn.shifts(s).all;
+  const shops = Sh.part(h); return turned(s, h) * Math.max(0, h.want - Sh.single(h)) / Y.seasonOf(h.m, shops) * Y.seasonOf(m, shops) * Y.lean(s) * (turning(s, h) ? 1 : Pn.shifts(s).all); // the plan for another shoe has the new price in it
 };
 /** The number of pairs the production manager asks for: the expected orders and a safety stock, less what is in stock. Before a month with more orders than can be made or stored, a part is made early. */
 /** The safety stock in percent. What the owner has set is what applies, whatever the manager would have chosen. */
