@@ -77,8 +77,14 @@ export function rein(s) {
   if (!ids.length) return null;
   return s.auto = act(s, ids);
 }
+/** An offer that came before the CEO got to answer offers, in the same month. Once: what the owner changes after that stands. */
+export function answer(s) {
+  if (!Run.handles(s) || !s.offer || s.over || s.offered === s.month) return; s.offered = s.month; if (s.accepted) return; const x = Adv.advise(s); if (!x?.yes) return;
+  KEYS.offer.put(s, true); E.cleanPlan(s); if (!KEYS.offer.get(s)) return; if (s.auto?.m === s.month) s.auto.done.push({ who: 'ceo', key: 'offer', from: false, to: true, why: x.why, cost: 0 }); if (s.plan.follow) s.plan.make = E.followed(s); E.cleanPlan(s);
+}
 /** What the CEO decides outside the managers' areas. */
 function beyond(s, o) {
+  s.offered = s.month;
   const rest = P.get(s, 'ceo')?.rest || {};
   Run.decide(s, (who, key, to, why) => { const k = KEYS[key], from = k.get(s); if (from === to || rest[key] > s.month) return; const had = o.done.findIndex(x => x.key === key); k.put(s, to); E.cleanPlan(s); const now = k.get(s); if (now === from) return; if (had >= 0) o.done[had] = { ...o.done[had], to: now, why }; else o.done.push({ who, key, from, to: now, why, cost: 0 }); }, t => o.notes.push(['ceo', t]));
   if (s.plan.follow) s.plan.make = E.followed(s); E.cleanPlan(s);

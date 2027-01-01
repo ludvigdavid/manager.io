@@ -1102,4 +1102,13 @@ test('FP&A looks ahead as a range from what the company knows, holds most of the
   assert(all > 100 && hit / all > 0.7, `${hit} of ${all}`);
   assert.equal(Co.analyst.name, 'FP&A');
 });
+test('an offer already in the inbox is answered by a CEO who takes over the same month, once', () => {
+  let s = newGame({ seed: 31, level: 'normal', setup: { place: 'factory', position: 'premium', sales: 'both' } }), seen = 0; s.b.cash += 5e6; s.b.capital += 5e6;
+  for (let i = 0; i < 40; i++) {
+    s.plan.workers = 4; s.plan.reps = 1; s.plan.managers = { cfo: true, production: true, sales: true, ceo: true }; s.plan.make = i ? Math.max(30, Math.min(En.capacity(s), Math.round(En.expected(s) * 1.1) - s.units)) : 200; En.cleanPlan(s);
+    if (s.offer && s.history.length && En.has(s, 'ceo')) { const t = structuredClone(s), yes = Adv.advise(t)?.yes; Ord.answer(t); assert(!t.accepted, 'not without free rein'); Run.start(t); Ord.answer(t); if (t.accepted) assert(yes); if (t.accepted) { seen++; t.accepted = false; Ord.answer(t); assert(!t.accepted, 'the owner can change it'); } }
+    s = step(s); if (s.over) break;
+  }
+  assert(seen > 0);
+});
 
