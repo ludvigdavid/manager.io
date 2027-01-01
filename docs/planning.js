@@ -25,7 +25,7 @@ export function shifts(s) {
   // Ads: what a krona has given in orders, a little less for each new one
   const t = Ads.sum(seen), ref = seen.length ? t.spend / seen.length : 40000, each = t.clickSpend > 0 ? seen.reduce((a, x) => a + (x.adsWant || 0), 0) / t.clickSpend : PER, worth = v => each * SEEN * ref * Math.pow(v / ref, 0.75), ads = Math.abs(now - was) < 1000 ? 0 : (worth(now) - worth(was)) / base;
   // Price and promotion: how much orders have moved before when the price did
-  const e = Math.max(0.5, Price.elasticity(s)?.e ?? TRADE), move = (a, b) => a > 0 && b > 0 && a !== b ? Math.pow(b / a, -e) - 1 : 0, cut = id => 1 - C.promos.find(x => x.id === (id || 'none')).cut;
+  const e = Math.max(0.5, Price.elasticity(s)?.e ?? TRADE), move = (a, b) => a > 0 && b > 0 && a !== b ? Math.pow(b / a, -e) - 1 : 0, old = h.online ? (h.again || 0) / h.online : 0, cut = id => { const x = C.promos.find(y => y.id === (id || 'none')); return 1 - x.cut * (x.back ? old : 1); };
   const shoe = belief(s, h), price = shoe && h.quality !== s.plan.quality ? 0 : move(h.price, s.plan.price), promo = move(cut(h.promo), cut(s.plan.promo)) * web;
   // Growth that has gone on for half a year goes on a little more
   const flat = l => l.reduce((a, x) => a + (x.want - single(x)) / Y.seasonOf(x.m, shops(x)), 0) / l.length, a = s.history.slice(-3), b = s.history.slice(-6, -3), trend = b.length === 3 && flat(b) > 10 ? clamp((flat(a) / flat(b) - 1) / 3, 0, 0.05) : 0;

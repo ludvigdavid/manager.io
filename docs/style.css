@@ -197,7 +197,7 @@ input[type=text]{width:100%;min-height:52px;border:0;border-radius:16px;backgrou
 .chip.sty{color:var(--accent);background:var(--tint)}.row.act{color:var(--accent);font-weight:600}.mini{flex:none;min-height:36px;padding:0 12px;border-radius:18px;background:var(--fill);color:var(--accent);font-size:14px;font-weight:600}
 /* A part of a list that opens with a tap */
 .fd>summary{cursor:pointer;list-style:none;width:100%}.fd>summary::-webkit-details-marker{display:none}.fd>summary .go{transition:transform .25s}.fd[open]>summary .go{transform:rotate(90deg)}.fd>div{background:color-mix(in srgb,var(--fill) 45%,transparent)}.fd{border-top:1px solid var(--line)}
-.sumup h2{margin-bottom:4px}.sumup p{color:var(--mute);line-height:1.35}.dec{align-items:center}.dec .t>small:first-child{margin:0}.mini.yes{background:var(--accent);color:#fff}
+.sumup h2{margin-bottom:4px}.sumup p{color:var(--mute);line-height:1.35}.dec{align-items:center}.dec .t>small:first-child{margin:0}.mini.yes{background:var(--accent);color:#fff}.mini.no{background:none;color:var(--mute);padding:0 8px}.dec>button.t{text-align:left;color:inherit;font:inherit;background:none}.yesd{color:var(--accent);font-weight:600}
 .list.icons .row .t{min-width:min-content}
 .row:disabled:not([aria-checked=true]){cursor:default}.row:disabled:not([aria-checked=true])>:first-child{opacity:.4}.row:disabled:not([aria-checked=true])>.t{color:var(--mute)}
 [data-go]{display:contents}

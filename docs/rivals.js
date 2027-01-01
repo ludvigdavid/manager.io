@@ -73,7 +73,7 @@ const worthTo = v => matter(v).ref * lvl(v) * dear(v) * (0.86 + v.brand / 360);
 export function own(v, { grown = 1, strict = 1 } = {}) {
   if (v.closed) return { online: 0, shops: 0, on: Ch.nobody(), sh: Ch.nobody() };
   const x = info[v.id], q = matter(v), p = Ch.prefs(x.land), worth = worthTo(v), feel = Ch.name(v.brand, p) * q.reach * v.fresh * (x.taste?.[q.id] || 1) * grown * Ch.service(v.sat, p);
-  const on = Ch.times(Ch.price(q.id, shelf(v) / worth - 1, p, strict), 760 * Math.pow(v.aware / 50, 0.9) * feel * (x.size || 1)), sh = Ch.times(Ch.price(q.id, v.price / worth - 1, p, strict * C.choice.shops), v.shops * 26 * feel * (0.7 + v.aware / 170));
+  const on = Ch.times(Ch.times(Ch.price(q.id, shelf(v) / worth - 1, p, strict), Ch.cares(v.sat, p)), 760 * Math.pow(v.aware / 50, 0.9) * feel * (x.size || 1)), sh = Ch.times(Ch.price(q.id, v.price / worth - 1, p, strict * C.choice.shops), v.shops * 26 * feel * (0.7 + v.aware / 170));
   return { online: Ch.total(on), shops: Ch.total(sh), on, sh };
 }
 const HABIT = 0.3;

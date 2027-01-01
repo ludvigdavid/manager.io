@@ -19,6 +19,8 @@ export function drive(s, id) {
   const b = s?.bonus; if (!b?.rule.cap || (id === 'staff' && !b.rule.all)) return 0; const x = (b.now || []).find(y => y.id === id);
   return b.rule.cap / 100 * C.bonus[id === 'staff' ? 'staff' : 'managers'] * (x ? x.score : 0.6);
 }
+/** How much a bonus bends what a manager suggests towards what it measures: 0 without one, 1 at 30%. */
+export const pull = (s, id) => (s?.bonus?.rule.cap && !s.coach?.[id] ? Math.min(1, s.bonus.rule.cap / 30) : 0);
 /** How the pay compares with what others pay, in percent. */
 export const gap = s => (own(s) / trade(s) - 1) * 100;
 /** How much people get done: a little more when they are well paid, less when they aren't. */

@@ -18,6 +18,11 @@ const FROM = {
 const boss = (s, id) => { const x = E.role(s, id), p = P.get(s, id)?.name; return { n: p || x.name, as: x.name, i: x.icon }; };
 /** The inbox, and the archive. An archived mail has a = 1. */
 export const list = s => (s.mail || []).filter(x => !x.a && !x.c), archive = s => (s.mail || []).filter(x => x.a && !x.c);
+/** The employed manager who wrote it, if they are still here. 'all' for the analysts, who only take part in the meeting with everybody. */
+export function sender(s, x) {
+  const m = s.history.length && !s.over && C.managers.find(m => E.has(s, m.id) && (f => f.as === x.f.as && f.n === x.f.n)(boss(s, m.id)));
+  return m ? m.id : s.history.length && !s.over && ['analyst', 'mna'].some(k => s[k] && s[k].name === x.f.n) ? 'all' : null;
+}
 export const unread = s => list(s).filter(x => !x.r).length;
 export const find = (s, id) => (s.mail || []).find(x => x.id === id);
 /** With a CEO the month's mail goes to them (c = 1), and the owner gets one that sums it up. These are the ones it is about. */

@@ -89,7 +89,7 @@ export function newGame({ name = C.defaultName, owner = '', level = 'normal', se
     offer: null, accepted: false, news: null, history: [],
     stockLabour: 0, // the part of the stock value that is staff time, the rest is material
     want: { ...B.OWNERS[level], ...S.TARGETS[level] }, budgets: {}, reviews: [],
-    owner, strategy: { ...S.START }, sat: 60, customers: K.none(), lastYear: 0, paidOut: 0, rivals: M.newMarket(seed), eco: Y.start(seed), heard: {}, deals: [], shares: {}, markets: [], know: {}, world: Mk.world(seed),
+    owner, strategy: { ...S.START }, sat: 60, customers: K.none(), lastYear: 0, paidOut: 0, rivals: M.newMarket(seed), eco: Y.start(seed), heard: {}, deals: [], shares: {}, markets: [], know: {}, world: Mk.world(seed), oldLoan: 0, eased: -12,
   };
   Setup.apply(s, setup); s.strategy.bonus = 10;
   s.held = { price: s.plan.price, quality: s.plan.quality, until: 0 }; // price and material, fixed until this month
@@ -149,6 +149,7 @@ export function upgrade(s) {
   if (s?.v === SAVE_VERSION) M.fit(s); // 0.64: customers didn't choose between the companies
   if (s?.people?.rein?.ceo !== undefined && !s.people.run) Run.start(s); // until 0.74 a CEO with free rein had a limit a month, and left the rest to the owner
   if (s?.v === SAVE_VERSION) { Fix.repair(s); Fix.letters(s); } // 0.70 to 0.72.0: shares with a price under zero lost the books
+  if (s?.v === SAVE_VERSION) { s.oldLoan ??= s.b.loan; s.eased ??= s.month; if (s.model) s.design ??= buys(s) ? C.collection : C.model.cost; } // 0.78: the loan, the office and a model under way keep what they cost before
   if (s?.v === SAVE_VERSION) P.ages(s, true); // 0.77: nobody grew older
   if (s?.v === SAVE_VERSION) Cr.named(s); // 0.76: what shops never paid was hidden among the other costs
   return s?.v === SAVE_VERSION ? s : null;
@@ -186,7 +187,8 @@ export const buys = s => placeOf(s).id !== 'factory';
 export const channelsFor = s => C.channels.filter(c => buys(s) || !c.small);
 export const overdraft = (s, level = s.level) => r(LEVELS[level].overdraft * placeOf(s).bank);
 /** A new model costs less when it is picked from the supplier's collection. */
-export const modelCost = s => (buys(s) ? C.collection : C.model.cost);
+/** A large company has more sizes, colours and shops to fill, so a new model costs a part of a year's sales. One that is under way keeps its price. */
+export const modelCost = s => { if (s.model && s.design) return s.design; const l = s.history.slice(-12), year = l.length ? l.reduce((a, h) => a + h.pl.revenue, 0) * 12 / Math.max(6, l.length) : 0, own = !buys(s); return Math.max(own ? C.model.cost : C.collection, r(year * (own ? C.model.part : C.model.picked) / 10000) * 10000); };
 /** Pairs that fit where the company is now, and how many more there is room for. A company that already has more keeps them. */
 /** What a buyer pays for a used line. It falls fastest at first, unlike the book value, and follows the economy. */
 export const age = a => a.left ? Math.max(0, C.line.cost - a.left) / a.monthly : C.line.life + (a.extra || 0);
@@ -293,11 +295,17 @@ export const materialCost = s => pairPrice(s, quality(s));
 /** What is behind the price of a pair, each as a factor, so that a change can be explained. */
 export const costParts = s => ({ q: `${buys(s) ? supplier(s).id : 'own'}-${quality(s).id}`, cost: materialCost(s), market: r(Y.goods(s) * 1000) / 1000, prices: r(Pay.prices(s) * 1000) / 1000, bulk: r((1 - bulkCut(s, quality(s))) * 1000) / 1000, offer: s.materials.factor });
 export const unitCost = s => materialCost(s) + labour(s);
-export const shelfPrice = s => r(s.plan.price * (1 - promo(s).cut));
+export const shelfPrice = s => r(s.plan.price * (1 - (promo(s).back ? 0 : promo(s).cut)));
+/** More in stock when the month begins than an ordinary month and a bit, or an old model that soon has to go: then a sale has a reason. */
+export const clearing = s => { const l = s.history.slice(-3); return l.length > 1 && s.units > l.reduce((a, h) => a + Mk.all(h).want, 0) / l.length * (s.model ? 0.5 : 1.3); };
+/** What those who have bought before pay. */
+export const againPrice = s => r(s.plan.price * (1 - promo(s).cut));
 
 /** Office and management. Grows as the team does. */
 /** Office and bookkeeping. Managers come on top. */
-export const officeCost = s => placeOf(s).admin + Math.max(0, s.workers + s.reps + St.serving(s).people - C.overhead.freeHeads) * Pay.cost(s, C.overhead.perHead);
+export const officeCost = s => placeOf(s).admin + r(Math.max(0, s.workers + s.reps + St.serving(s).people - C.overhead.freeHeads) * Pay.cost(s, C.overhead.perHead) * headCost(s));
+/** The more people, the more meetings, systems and managers of managers each of them takes. 1 in a small company. */
+export const headCost = (s, n = s.workers + s.reps + St.serving(s).people) => 1 + Math.max(0, n - C.overhead.crowd[0]) / C.overhead.crowd[1] * clamp((s.month - (s.eased ?? -12)) / 12, 0, 1);
 /** Retailers a sales team can look after. The easy ones are won first, so each new person adds a little less. */
 /** The shops a team of this size has time for, with the manager's help and those that come through companies you control. And how many people a number of shops takes. */
 export const shopRoom = (s, reps = s.reps) => retailerRoom(reps, has(s, 'sales'), P.skill(s, 'sales')) + r(Mn.shops(s));
@@ -307,9 +315,9 @@ export const retailerRoom = (reps, led, k = 1) => r(C.rep.retailers * Math.pow(r
 /** Equity as a share of all assets, in percent. An overdraft is a debt, not a negative asset. */
 export const solidity = b => { const a = Math.max(0, b.cash) + b.receivables + b.inventory + b.equipment + (b.goodwill || 0) + (b.shares || 0); return a > 0 ? clamp((b.capital + b.retained) / a * 100, -99, 100) : -99; };
 /** The bank charges a strong company less. */
-export const loanRate = b => clamp(0.115 - 0.0008 * solidity(b), 0.05, 0.115);
+export const loanRate = (b, old = 0) => clamp(0.115 - 0.0008 * solidity(b), 0.05, 0.115) + C.bank.dear * clamp(C.bank.solid - solidity(b), 0, C.bank.solid) * (b.loan > 0 ? 1 - Math.min(old, b.loan) / b.loan : 1);
 /** The interest the company pays now. */
-export const rate = s => Math.max(0.02, loanRate(s.b) + Y.interest(s)) - (has(s, 'cfo') ? manager('cfo').rate * P.skill(s, 'cfo') : 0);
+export const rate = s => Math.max(0.02, loanRate(s.b, s.oldLoan) + Y.interest(s)) - (has(s, 'cfo') ? manager('cfo').rate * P.skill(s, 'cfo') : 0);
 
 /** What the bank will lend in total, and how much you can owe without going under your own solidity target.
     Only the bank stops a loan. Going under your own target is allowed and shows in the follow-up. */
@@ -344,13 +352,13 @@ const learns = s => 0.07 + 0.09 * Math.max(0, 1 - s.month / 12);
 function draw(s) {
   const q = quality(s), p = promo(s), at = Ch.prefs(s.abroad), strict = Y.strict(s), level = LEVELS[s.level].demand, year = s.seasons || C.season, trend = s.market.factor * s.fresh, taste = (s.taste?.[q.id] || 1) * (s.rivals ? Ch.interest(s.rivals, s.abroad, q.id, s.month) : 1);
   const many = trend * taste * level * (s.scale || 1) * q.reach, month = year[s.month % 12] * many * Y.lift(s, q.id), order = year[(s.month + 1) % 12] * many * Y.shopLift(s, q.id); // shops order for the month after
-  const worth = Pc.ref(s) * Pay.prices(s) * (s.dear || 1) * (0.86 + standing(s) / 360), aware = clamp(s.awareness + Ads.lift(s.plan.ads, 'aware', adPower(s)) * (1 - s.awareness / 100), 0, 100);
-  const feel = Ch.name(standing(s), at), dear = shelfPrice(s) / worth - 1, web = Ch.price(q.id, dear, at, strict), shop = Ch.price(q.id, s.plan.price / worth - 1, at, strict * C.choice.shops), asked = Ch.total(web) || 1e-9;
+  const worth = Pc.ref(s) * Pc.newer(s) * Pay.prices(s) * (s.dear || 1) * (0.86 + standing(s) / 360), aware = clamp(s.awareness + Ads.lift(s.plan.ads, 'aware', adPower(s)) * (1 - s.awareness / 100), 0, 100);
+  const feel = Ch.name(standing(s), at), dear = shelfPrice(s) / worth - 1, web = Ch.times(Ch.price(q.id, dear, at, strict), Ch.cares(s.sat, at)), shop = Ch.price(q.id, s.plan.price / worth - 1, at, strict * C.choice.shops), asked = Ch.total(web) || 1e-9;
   // New customers have to know the brand. Those who come back care less about the price and about what others do
-  const appeal = feel * month * p.lift * Pc.bargain(s) * Pc.trust(s) * Ch.service(s.sat, at), organic = 760 * C.customers.fresh * C.ads.organic * Math.pow(aware / 50, 0.9) * appeal;
+  const lift = p.back ? 1 : p.old && clearing(s) ? p.old : p.lift, appeal = feel * month * lift * Pc.bargain(s) * Pc.trust(s) * Ch.service(s.sat, at), organic = 760 * C.customers.fresh * C.ads.organic * Math.pow(aware / 50, 0.9) * appeal;
   // A click becomes an order more often when the price feels fair, people speak well of you and the season is right
-  const clicks = Ads.traffic(s.plan.ads, adPower(s), Y.adPrice(s)).map(x => ({ ...x, buy: C.ads.buy * x.buy * feel * month * p.lift * Pc.bargain(s) * Pc.trust(s) * (0.4 + s.sat / 100) })), paid = e => clicks.map(({ buy, ...x }) => ({ ...x, orders: Math.min(x.clicks * 0.2, x.clicks * buy * e) }));
-  const back = K.returning(s.customers) * year[s.month % 12] * many / q.reach / (level * (s.scale || 1)) * Y.lift(s, q.id) * p.lift * Pc.trust(s) * Pc.loyal(s, strict * at.price * dear) * Math.pow(at.habit, 0.5);
+  const clicks = Ads.traffic(s.plan.ads, adPower(s), Y.adPrice(s)).map(x => ({ ...x, buy: C.ads.buy * x.buy * feel * month * lift * Pc.bargain(s) * Pc.trust(s) * (0.4 + Ch.felt(C.choice.mix[q.id], s.sat) / 100) })), paid = e => clicks.map(({ buy, ...x }) => ({ ...x, orders: Math.min(x.clicks * 0.2, x.clicks * buy * e) }));
+  const back = K.returning(s.customers) * year[s.month % 12] * many / q.reach / (level * (s.scale || 1)) * Y.lift(s, q.id) * (p.back ? p.lift : lift) * Pc.trust(s) * Pc.loyal(s, strict * at.price * (againPrice(s) / worth - 1)) * Math.pow(at.habit, 0.5);
   const whole = S.choice(s, 'terms').lift * (has(s, 'sales') ? 1 + (manager('sales').lift - 1) * P.skill(s, 'sales') : 1) * Pay.effort(s) * s.retailers * Sh.alone(s) * C.rep.orders * feel * Pc.trust(s) * (0.7 + aware / 170) * order;
   const first = Ch.times(web, (organic + paid(asked).reduce((a, x) => a + x.orders, 0) / asked)), mix = Pc.crowd(s).mix, inSeason = year[s.month % 12] * s.market.factor * level * Y.lift(s, q.id), ahead = year[(s.month + 1) % 12] * s.market.factor * level * Y.shopLift(s, q.id);
   // The pull is without season and cycle, which are the same for everybody
@@ -492,12 +500,12 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   }
 
   // Dividend to the owner in January, from last year's profit
-  if (s.month && s.month % 12 === 0) { const x = S.dividend(s); if (x) { s.b.retained -= x; cash('dividend', -x); s.paidOut += x; notes.push(`Paid ${fmt(x)} kr in dividend to you`); } }
+  if (s.month && s.month % 12 === 0) { const x = S.dividend(s), all = S.dividend(s, s.lastYear, true); if (x) { s.b.retained -= x; cash('dividend', -x); s.paidOut += x; notes.push(`Paid ${fmt(x)} kr in dividend to you`); } if (x < all) notes.push(`The bank stopped ${fmt(all - x)} kr of the dividend, since solidity would have gone under ${C.bank.solid}%`); }
 
   if (plan.payout) { const x = Math.max(0, Math.floor(Math.min(plan.payout, S.free(s), s.b.cash))); if (x) { s.b.retained -= x; cash('dividend', -x); s.paidOut += x; notes.push(`Paid ${fmt(x)} kr in extra dividend to you`); } }
 
   // 1. Bank
-  if (plan.loan) { cash('loan', plan.loan); s.b.loan += plan.loan; notes.push(plan.loan > 0 ? `Borrowed ${fmt(plan.loan)} kr` : `Paid back ${fmt(-plan.loan)} kr of the loan`); }
+  if (plan.loan) { cash('loan', plan.loan); s.b.loan += plan.loan; s.oldLoan = Math.min(s.oldLoan || 0, s.b.loan); notes.push(plan.loan > 0 ? `Borrowed ${fmt(plan.loan)} kr` : `Paid back ${fmt(-plan.loan)} kr of the loan`); }
 
   // 2. Offer. One that changed the number of pairs only does so this month
   const back = s.accepted && !plan.follow && s.offer?.set === plan.make ? s.offer.was : undefined;
@@ -544,7 +552,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   const sold = bulkSold + online + wholesale + dealt;
   const missed = want.online + want.wholesale - online - wholesale + dealMiss;
 
-  const onlineRev = online * shelfPrice(s);
+  const onlineRev = (online - again) * shelfPrice(s) + again * againPrice(s), paidWeb = online ? r(onlineRev / online) : shelfPrice(s);
   result('online', onlineRev); cash('fromCustomers', onlineRev);
   const whPrice = r(plan.price * C.wholesaleShare), whRev = wholesale * whPrice, bulkRev = bulk ? bulkSold * bulk.price : 0;
   s.due.forEach(x => x.in--);
@@ -563,7 +571,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   spend('shipping', 'running', shelf * S.choice(s, 'delivery').cost + direct * dropSend(s)); if (direct) spend('material', 'toSuppliers', direct * dropPrice(s)); // the supplier is paid for each order
   s.wait = online ? direct / online : 0;
   // Pairs that are too old for the shop go to an outlet for less than they cost
-  const l3 = [...s.history.slice(-2).map(h => Mk.all(h).want), sold + missed + wide], usual = s.history.length > 1 ? l3.reduce((a, x) => a + x, 0) / l3.length : 0, clearing = s.model || (usual > 0 && sellable > usual * C.outlet.months), out = Math.min(s.units, Life.dead(s, usual)); let aged = null;
+  const l3 = [...s.history.slice(-2).map(h => Mk.all(h).want), sold + missed + wide], usual = s.history.length > 1 ? l3.reduce((a, x) => a + x, 0) / l3.length : 0, old_ = clearing(old), out = Math.min(s.units, Life.dead(s, usual)); let aged = null;
   if (out > 0) {
     const all = out === s.units, v = all ? s.b.inventory : Math.min(s.b.inventory, r(s.b.inventory * out / s.units)), w = all ? Math.min(v, s.stockLabour) : Math.min(v, s.stockLabour, r(s.stockLabour * out / s.units)), got = r(v * C.outlet.price);
     s.units -= out; s.b.inventory -= v; s.stockLabour -= w; result('material', got + w - v); result('making', -w); cash('fromCustomers', got); aged = { n: out, lost: v - got, end: s.model === 1 };
@@ -580,7 +588,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   spend('rent', 'running', placeOf(s).rent);
   spend('lineRent', 'running', s.lines * C.line.rent);
   spend('admin', 'running', officeCost(s)); spend('admin', 'staff', managerCost(s) + analystCost(s) + mnaCost(s) + ownerCost(s));
-  if (plan.model && !s.model) { s.model = C.model.months; notes.push('Started work on a new model'); }
+  if (plan.model && !s.model) { s.design = modelCost(s); s.model = C.model.months; notes.push('Started work on a new model'); }
   if (s.model) spend('design', 'running', r(modelCost(s) / C.model.months));
 
 
@@ -625,7 +633,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   const interest = r(open.loan * rate({ ...s, b: open }) / 12) + (s.b.cash < 0 ? r(-s.b.cash * OVERDRAFT_RATE / 12) : 0);
   if (interest) spend('interest', 'interest', interest);
   // Bonuses are a cost as the year goes, and a debt until January
-  { const so = { ...pl }; totals(so); const n = Bon.settle(s, { m: s.month, pl: so, sold, want: sold + missed, units: s.units, b: { ...s.b }, shelf: shelfPrice(old), ads: Ads.share(d.paid, d.fresh, online - again) }); if (n) { result('bonus', -n); s.b.bonusDebt += n; } }
+  { const so = { ...pl }; totals(so); const n = Bon.settle(s, { m: s.month, pl: so, sold, want: sold + missed, units: s.units, b: { ...s.b }, shelf: paidWeb, ads: Ads.share(d.paid, d.fresh, online - again) }); if (n) { result('bonus', -n); s.b.bonusDebt += n; } }
   { const so = { ...pl }; totals(so); const x = De.test(s, so); if (x) { result('impairment', -x.n); s.b.goodwill -= x.n; notes.push(`Wrote down goodwill by ${fmt(x.n)} kr, because the business earns less than the purchase was meant to give`); } }
   const before = PL.reduce((a, k) => a + pl[k], 0);
   s.ytd += before - pl.impairment - pl.shares; // a written down goodwill doesn't lower the tax, and what comes from shares isn't taxed
@@ -638,14 +646,15 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   // 9. Market reactions
   const q = quality(s), p = promo(s);
   const fair = fairness(s, d);
-  s.brand = clamp(s.brand + (q.target + fair - s.brand) * learns(s) + Ads.lift(plan.ads, 'brand', adPower(s)) * (1 - s.brand / 110) + p.brand * (clearing ? 0.4 : 1) - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 0, 100);
+  const fine = more ? fill.target * more / (made + more) : 0; // pairs from a better workshop lift the name by their share
+  s.brand = clamp(s.brand + (q.target + fine + fair - s.brand) * learns(s) + Ads.lift(plan.ads, 'brand', adPower(s)) * (1 - s.brand / 110) + p.brand * (old_ ? C.crowd.calm : 1) - (missed > 0 ? Math.min(3, 5 * missed / (sold + missed)) : 0), 0, 100);
   const parts = S.satisfactionParts(s, fair, missed / Math.max(1, sold + missed));
   s.sat = clamp(s.sat + (S.satisfactionPull(s, fair, missed / Math.max(1, sold + missed)) - s.sat) * 0.25, 0, 100);
   if (bulk) { const short = 1 - bulkSold / bulk.units; if (short > 0) { if (bulk.whole) s.brand = clamp(s.brand - 4 * short, 0, 100); notes.push(`The department store got ${fmt(bulkSold)} of the ${fmt(bulk.units)} pairs it ordered`); } }
   { const x = Pc.mood(s); s.sat = clamp(s.sat + x.sat * 0.25, 0, 100); s.brand = clamp(s.brand + x.brand, 0, 100); if (x.sat <= -1) parts.push(['A price they aren\u2019t used to', Math.round(x.sat)]); }
-  s.brand = clamp(s.brand + (s.sat - 60) * 0.02, 0, 100);
-  const crowd = K.pass(s.customers, { fresh: online - again, again, refused: wantAgain - again, sat: s.sat }), had = K.size(s.customers);
-  s.customers = crowd.base; const left = Pc.month(s, online - again, plan.price);
+  s.brand = clamp(s.brand + (Ch.felt(C.choice.mix[q.id], s.sat) - 60) * 0.02, 0, 100);
+  const crowd = K.pass(s.customers, { fresh: online - again, again, refused: wantAgain - again, sat: Ch.felt(Pc.crowd(s).mix, s.sat) }), had = K.size(s.customers);
+  s.customers = crowd.base; const left = Pc.month(s, online - again, plan.price, old_);
   if (left.lost >= 5) notes.push(`About ${fmt(left.lost)} customers left because the price was ${r(left.jump * 100)}% above what they were used to${left.gone.low > left.lost / 2 ? ', most of them price-conscious' : ''}`);
   s.awareness = clamp(d.aware * 0.85, 5, 100);
   const was = s.fresh, life = Life.pass(s, noise ? () => rnd(s) : null);
@@ -666,7 +675,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
     m: s.month, pl, cf, b: { ...s.b }, open, sold, online, web: want.online, wholesale: wholesale + dealt, bulk: bulkSold, ...(agreed.length ? { deals: dealt + dealMiss, stores: byDeal.map(({ notes, ...x }) => x) } : {}), made: made + more + lot, ...(more ? { bought: more } : {}), ...(late && made || more && fill.lead ? { late: 1 } : {}), missed, units: s.units, use: share, can: can + lot, climate: r(Y.wave(old, plan.quality) * Math.exp(2.5 * (1 - Y.strict(old)) * (shelfPrice(old) / d.worth - 1)) * 1000) / 1000, shops: s.retailers,
     unit: costParts(old), place: s.place, again, base: K.size(s.customers), lost: had + online - again - K.size(s.customers), price: plan.price, brand: r(s.brand), stand: r(standing(s)), aware: r(d.aware), sat: r(s.sat * 10) / 10, want: sold + missed, workers: s.workers, output: output(s), reps: s.reps, lines: s.lines, notes, value: 0,
     fair: r(fair * 10) / 10, parts, ...(left.lost ? { left } : {}), promo: plan.promo, quality: plan.quality, fresh: was, ...(aged ? { aged } : {}), ...(direct ? { direct } : {}),
-    ...(gone.length ? { abroad: gone } : {}), shelf: shelfPrice(old), ads: Ads.share(d.paid, d.fresh, online - again), adsWant: Ads.share(d.paid, d.fresh, want.online - wantAgain).reduce((a, x) => a + x.orders, 0),
+    ...(gone.length ? { abroad: gone } : {}), shelf: paidWeb, ads: Ads.share(d.paid, d.fresh, online - again), adsWant: Ads.share(d.paid, d.fresh, want.online - wantAgain).reduce((a, x) => a + x.orders, 0),
   });
   { const g = Sa.snapshot(s); if (g.length) s.history[s.history.length - 1].group = g; }
   s.history[s.history.length - 1].value = valuation(s);

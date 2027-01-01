@@ -270,7 +270,7 @@ export function leaving(s) {
 /** The same, but not more again when more was tried not long ago and didn't pay. */
 export function adBudget(s) { const b = budgetFor(s); return b && b.act === 'raise' && After.failed(s, 'ads', b.to, b.was) ? { ...b, act: 'keep', to: b.was, title: 'I would keep the ad budget', why: 'By the clicks there is room for more, but we tried that not long ago and it didn\u2019t pay.' } : b; }
 function budgetFor(s) {
-  const bold = P.style(s, 'marketing'), nerve = bold * (bold > 0 ? 0.9 : 0.1); // a bold manager takes larger steps up and waits longer before going down
+  const bold = P.style(s, 'marketing'), nerve = bold * (bold > 0 ? 0.9 : 0.1) - C.bonus.pull.ads * Pay.pull(s, 'marketing'); // a bold manager takes larger steps up and waits longer before going down
   const h = s.history.slice(-3).filter(x => x.ads), l = h[h.length - 1]; if (!l || !E.has(s, 'marketing')) return null;
   const t = Ads.sum(h), was = Ads.sum([l]).spend, round = v => Math.max(0, r(v / 5000) * 5000);
   if (!t.clickSpend || !was) return { act: 'none', was, to: was, title: 'Nothing to go by yet', why: 'You haven\u2019t paid for ads that can be clicked in the last three months. A small budget for a few months would show what they give.', figures: [] };

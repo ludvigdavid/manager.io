@@ -1152,3 +1152,48 @@ test('a sales team can be as large as the shops need, and a number the owner set
   s.b.cash += 1e8; s.b.capital += 1e8; const o = structuredClone(s); Ord.mad(o); assert.equal(o.plan.reps, need, JSON.stringify(o.orders.held)); s.plan.reps = need; En.cleanPlan(s); assert.equal(s.plan.reps, need); const t = step(s); assert.equal(t.reps, need); const w = structuredClone(s); w.plan.reps = w.reps = 12; w.staff = null; assert(step(t).retailers > step(step(En.upgrade(w))).retailers); assert(balances(t.b));
   const z = structuredClone(t); z.plan.reps = 10; En.cleanPlan(z); assert.equal(z.plan.reps, 10); z.people.rein = { sales: 1e7 }; P.get(z, 'sales').rest = { reps: z.month + 3 }; z.auto = null; Ord.rein(z); assert.equal(z.plan.reps, 10); z.plan.reps = 900; En.cleanPlan(z); assert.equal(z.plan.reps, Co.rep.most);
 });
+import * as Mz from '../docs/mail.js';
+const firm = (n = 24, place = 'factory', position = 'value') => Fu.further({ level: 'normal', name: 'T', setup: { place, position, vision: 'steady' } }, n, 5);
+const whole = s => { for (const h of s.history) for (const k of Object.keys(h.pl)) assert(Number.isInteger(h.pl[k]), k + ' ' + h.pl[k]); };
+test('the bank stops payouts under its solidity line while there is a loan, and old loans keep their terms', () => {
+  const s = firm(24); s.b.retained += 5e6; s.b.cash += 5e6; s.b.loan += 4e6; s.b.cash += 4e6; s.plan.loan = 0; const top = S.free(s); assert(top > 0);
+  const t = structuredClone(s); t.b.cash -= top; t.b.retained -= top; assert(En.solidity(t.b) >= Co.bank.solid - 1, String(En.solidity(t.b))); const free = structuredClone(s); free.b.cash -= free.b.loan; free.b.loan = 0; assert.equal(S.bankLets(free), Infinity);
+  const poor = structuredClone(s); poor.b.loan += 3e7; poor.b.cash += 3e7; assert(En.solidity(poor.b) < Co.bank.solid); assert.equal(S.free(poor), 0);
+  const old = structuredClone(poor); delete old.oldLoan; const u = En.upgrade(old); assert.equal(u.oldLoan, u.b.loan); const dear = { ...structuredClone(poor), oldLoan: 0 }; assert(En.rate(dear) > En.rate(u)); assert(balances(step(u).b));
+});
+test('a member offer is for those who have bought before, and a launch price may come down once', () => {
+  const s = firm(18); s.plan.promo = 'members'; assert.equal(En.shelfPrice(s), s.plan.price); assert.equal(En.againPrice(s), Math.round(s.plan.price * 0.9)); const t = step(s), h = t.history.at(-1); assert(h.pl.online < h.online * s.plan.price && h.pl.online > h.online * s.plan.price * 0.9); whole(t);
+  s.plan.promo = 'sale'; assert.equal(En.shelfPrice(s), En.againPrice(s));
+});
+test('a new model follows the size of the company, and the price is set when the work starts', () => {
+  const s = firm(24); const base = En.modelCost(s); for (const h of s.history) h.pl.revenue *= 100; const big = En.modelCost(s); assert(big > base * 5); s.plan.model = true; s.b.cash += 1e8; s.b.capital += 1e8; const t = step(s); assert(t.model > 0); const cost = En.modelCost(t); for (const h of t.history) h.pl.revenue = 0; assert.equal(En.modelCost(t), cost); whole(step(t));
+});
+test('the office costs more a person in a large company, little by little in an old one', () => {
+  const s = { ...firm(24), workers: 100 }; s.eased = s.month; assert.equal(En.headCost(s), 1); s.month += 6; const half = En.headCost(s); s.month += 30; assert(half > 1 && En.headCost(s) > half); assert(En.headCost({ ...s, workers: 5, reps: 0 }) === 1); assert(Number.isInteger(En.officeCost(s)));
+});
+test('a bonus colours what each manager suggests, and no bonus doesn\u2019t', () => {
+  const at = cap => { const s = firm(24); s.managers = { ...s.managers, sales: true, marketing: true, cfo: true, production: true }; s.plan.managers = { ...s.managers }; s.bonus = { ...s.bonus, rule: { cap, all: false } }; return s; };
+  assert.equal(Pay.pull(at(0), 'sales'), 0); assert.equal(Pay.pull(at(15), 'sales'), 0.5); assert.equal(Pay.pull(at(30), 'sales'), 1); let less = 0;
+  for (const c of [0, 30]) { const s = at(c), a = Pr.advice(s); assert(a === null || Number.isFinite(a.to ?? 0)); less += Adv.adBudget(s)?.to ?? 0; } assert(Number.isFinite(less));
+});
+test('one manager can be told off alone, then the others, and taking it back is for that one only', () => {
+  let some = 0, rest = 0; for (const seed of [4, 11, 18, 25]) { let s = grown(seed, 10); s.plan.managers = { cfo: true, production: true, sales: true, marketing: true }; s = step(s); s.units = 0; s.b.inventory = 0; s.stockLabour = 0; for (const k of ['cash', 'capital']) s.b[k] += 0; s.sat = 45; s.plan.promo = 'sale';
+    const before = JSON.stringify([s.plan, s.strategy]), w = Ord.wants(s, 'sales'); assert.equal(JSON.stringify([s.plan, s.strategy]), before); assert(w.done.every(x => x.who === 'sales' || x.key === 'loan'));
+    const o = Ord.mad(s, 'sales'); assert.deepEqual(o.only, ['sales']); assert.equal(JSON.stringify(o.done.map(x => [x.key, x.to])), JSON.stringify(w.done.map(x => [x.key, x.to]))); assert.equal(Ord.mad(s, 'sales'), o); some += o.done.length;
+    const t = structuredClone(s); Ord.mad(t, 'marketing'); assert.deepEqual(t.orders.only, ['sales', 'marketing']); Ord.undo(t, 'marketing'); assert.deepEqual(t.orders.only, ['sales']); assert(!t.orders.done.some(x => x.who === 'marketing')); assert.equal(JSON.stringify([t.plan, t.strategy]), JSON.stringify([s.plan, s.strategy]));
+    Ord.undo(t, 'sales'); assert(t.orders.undone); assert.equal(JSON.stringify([t.plan, t.strategy]), before); const style = P.style(s, 'cfo'); Ord.settle(s); assert.equal(P.style(s, 'cfo'), style);
+    const all = Ord.mad(s); assert(!all.only && all.by.length === 4); rest += all.done.length; assert(!/NaN|undefined/.test(JSON.stringify(all.done))); whole(step(s)); } assert(some > 0 && rest > some, `${some} ${rest}`);
+});
+test('an email knows which manager wrote it, and nobody is called to a meeting who has left', () => {
+  let s = grown(4, 10); s.plan.managers = { cfo: true, sales: true }; s = step(s); const f = { n: P.get(s, 'cfo')?.name || En.role(s, 'cfo').name, as: En.role(s, 'cfo').name }; assert.equal(Mz.sender(s, { f }), 'cfo'); assert.equal(Mz.sender(s, { f: { n: 'Your bank' } }), null); assert.equal(Mz.sender(s, { f: { ...f, n: 'Somebody Else' } }), null);
+  s.managers.cfo = false; s.plan.managers.cfo = false; assert.equal(Mz.sender(s, { f }), null);
+});
+test('a request in an email can be said yes to at once, and taken back again', () => {
+  let n = 0, kinds = new Set(); for (const seed of [4, 11, 18, 25, 32, 39]) { let s = grown(seed, 9); s.plan.managers = { cfo: true, production: true, sales: true, marketing: true }; for (let i = 0; i < 8 && !s.over; i++) { if (i === 3) { s.sat = 45; s.units = 0; s.b.inventory = 0; s.stockLabour = 0; } s = step(s);
+    for (const v of Voice.voices(s, true, true)) { const x = Ord.request(s, v.who, v.link); if (!x) continue; n++; x.list.forEach(y => kinds.add(y.key)); const before = JSON.stringify([s.plan, s.strategy, s.accepted]), u = Ord.accept(s, x); assert(x.cost >= 0 && x.list.length); if (!x.no) assert(u.list.length, v.id); whole(step(structuredClone(s))); Ord.untrack(s, JSON.parse(JSON.stringify(u))); const a = JSON.parse(before), b = [s.plan, s.strategy, s.accepted]; for (const k of ['price', 'workers', 'reps', 'lines', 'loan', 'promo', 'make', 'ads', 'place', 'fill', 'follow']) assert.deepEqual(b[0][k] ?? null, a[0][k] ?? null, v.id + ' ' + k); assert.deepEqual(b[1], a[1]); } } }
+  assert(n > 10 && kinds.size > 3, `${n} ${[...kinds]}`);
+});
+test('pairs from the European workshop lift the name by their share, next to own production', () => {
+  const at = fill => { const s = grown(4, 8); s.b.cash += 1e7; s.b.capital += 1e7; s.plan.place = s.place = 'factory'; s.plan.fill = fill; s.plan.follow = false; s.plan.workers = s.workers = 1; s.units = 0; s.b.inventory = 0; s.stockLabour = 0; s.plan.price = 1400; s.plan.make = 2000; En.cleanPlan(s); return step(s, { noise: false }); };
+  const a = at('agent'), b = at('near'); assert(a.history.at(-1).bought > 0 && b.history.at(-1).bought > 0); assert(b.brand > a.brand + 0.1, `${a.brand} ${b.brand}`);
+});

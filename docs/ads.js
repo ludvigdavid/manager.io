@@ -2,7 +2,8 @@
 import { COMPANY as C } from './company.js';
 import { adSeason } from './economy.js';
 
-const r = Math.round, find = id => C.channels.find(c => c.id === id);
+const r = Math.round;
+export const find = id => C.channels.find(c => c.id === id);
 /** cost is an ordinary month. Every extra krona reaches fewer new people than the one before. 1 is what an ordinary month gives. */
 export const reach = (c, spend) => c.cost ? (1 - Math.exp(-spend / (2 * c.cost))) / (1 - Math.exp(-0.5)) : spend ? 1 : 0;
 /** The channels that run, with what they cost this month. Your own posts cost nothing. */

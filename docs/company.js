@@ -11,10 +11,11 @@ export const COMPANY = {
   // What the owner lives on. The first year it comes from savings
   owner: { wage: 12000, after: 12 },
   // under: months with negative equity before the bank stops the company. rescue: what it lends beyond the usual in the month it gives you, as a share of the usual overdraft
-  bank: { under: 12, rescue: 1 },
+  // solid: the solidity in percent a company with a loan must have left after a payout to the owner. dear: what each point under that adds to the rate on new loans
+  bank: { under: 12, rescue: 1, solid: 25, dear: 0.0018 },
   wholesaleShare: 0.68, // what a retailer pays, as a share of the online price
   qualities: [
-    { id: 'basic', name: 'Basic', note: 'Synthetic upper, simple sole', material: 150, buy: 390, ref: 790, target: 38, reach: 1.6, speed: 1.25, bulk: 0.25 },
+    { id: 'basic', name: 'Basic', note: 'Synthetic upper, simple sole', material: 150, buy: 390, ref: 790, target: 38, reach: 1.6, speed: 1.25, bulk: 0.5 },
     { id: 'standard', name: 'Standard', note: 'Leather mix, cushioned sole', material: 245, buy: 520, ref: 1000, target: 56, reach: 1, speed: 1, bulk: 0.2 },
     { id: 'premium', name: 'Premium', note: 'Full leather, made to be resoled', material: 370, buy: 700, ref: 1340, target: 80, reach: 0.5, speed: 0.85, bulk: 0.08 },
   ],
@@ -28,10 +29,11 @@ export const COMPANY = {
     { id: 'community', name: 'Running clubs and events', note: 'Little reach, builds reputation. Can\u2019t be clicked', cost: 35000, most: 150000, step: 5000, aware: 3, brand: 3 },
   ],
   ads: { buy: 0.016, organic: 0.9 }, // share of the clicks that buy in an ordinary month, and how much of the demand comes without a click
+  // old: the lift when there is much left in stock, or an old model to clear. back: only for those who have bought before
   promos: [
     { id: 'none', name: 'No promotion', note: 'Full price online', cut: 0, lift: 1, brand: 0 },
-    { id: 'members', name: 'Member offer, 10% off', note: 'A small lift, easy on reputation', cut: 0.1, lift: 1.08, brand: -0.5 },
-    { id: 'sale', name: 'Sale, 25% off', note: 'Clears stock, wears on reputation', cut: 0.25, lift: 1.15, brand: -4 },
+    { id: 'members', name: 'Member offer, 10% off', note: 'Only for those who have bought before. New customers pay full price', back: true, cut: 0.1, lift: 1.35, brand: -0.1 },
+    { id: 'sale', name: 'Sale, 25% off', note: 'For everybody. Wears on reputation, but less when it clears old stock', cut: 0.25, lift: 1.15, old: 1.3, brand: -4 },
   ],
   // Strategic choices. cost for delivery is per online pair, for service per month.
   delivery: [
@@ -63,9 +65,9 @@ export const COMPANY = {
   customers: { fresh: 0.86, back: 0.04, rest: 3, leave: { at60: 0.1, point: 0.002, least: 0.03, most: 0.2, refused: 0.6 } },
   // Who makes the shoes when the company doesn't. price: against the usual one, target: what the workmanship adds to the reputation, min: the smallest order, lead: months until the pairs can be sold, credit: months until the invoice is due
   suppliers: [
-    { id: 'agent', name: 'Trading agent', price: 1, target: 0, min: 0, lead: 0, credit: 1, note: 'Any number of pairs, ready to sell this month. You pay after 30 days' },
-    { id: 'direct', name: 'Factory abroad', price: 0.8, target: 0, min: 400, lead: 1, credit: 0, note: 'At least 400 pairs an order, by sea and ready to sell next month. You pay when you order' },
-    { id: 'near', name: 'European workshop', price: 1.11, target: 14, min: 50, lead: 0, credit: 1, note: 'At least 50 pairs an order, ready to sell this month. Better made, which helps your reputation. You pay after 30 days' },
+    { id: 'agent', name: 'Trading agent', price: 1, target: 0, min: 0, lead: 0, credit: 1, fill: 'The simplest, for a gap now and then', note: 'Any number of pairs, ready to sell this month. You pay after 30 days' },
+    { id: 'direct', name: 'Factory abroad', price: 0.8, target: 0, min: 400, lead: 1, credit: 0, fill: 'The cheapest, for a large gap you can see coming', note: 'At least 400 pairs an order, by sea and ready to sell next month. You pay when you order' },
+    { id: 'near', name: 'European workshop', price: 1.11, target: 14, min: 50, lead: 0, credit: 1, fill: 'Better made. Lifts your reputation, more the larger part they make', note: 'At least 50 pairs an order, ready to sell this month. Better made, which helps your reputation. You pay after 30 days' },
   ],
   // The supplier sends each pair to the customer. price: against the usual one, send: postage a pair, stay: the share of customers who order in spite of the wait (fewer when they came for a quick delivery), sat: what the wait does to satisfaction
   drop: { price: 1.14, send: 55, stay: { all: 0.7, rest: 0.5 }, sat: -26 },
@@ -99,7 +101,8 @@ export const COMPANY = {
   // slots: how many stores each has time for. again: months before one can be asked again. polite: how close it takes to get an answer. rounds and patience: offers in one talk, and months they wait for one.
   // wait, back and only: what longer payment, returns and being alone with the shoe are worth to them, as a share of the price. returned: pairs that come back, freight for each. fine: of what is missing. short: months with too few pairs before they leave. least: what a sales manager wants for a pair, against what it costs. seen: pairs sold in stores for one more in a hundred to know the name
   bargain: { slots: { home: 1, owner: 2, rep: 3, lead: 2 }, again: { no: 4, quiet: 3 }, polite: 0.6, rounds: 3, patience: 2, wait: 0.014, back: 0.045, only: 0.04, returned: 0.14, freight: 45, fine: 0.15, short: 3, least: 1.1, seen: 350 },
-  overhead: { rent: 40000, admin: 35000, perHead: 7000, freeHeads: 4, rivals: 105000 }, // rivals: what a competitor pays for office and managers
+  // crowd: from so many people each one costs more in the office, twice as much when there are that many more. It comes little by little over a year in a company from before
+  overhead: { rent: 40000, admin: 35000, perHead: 7000, freeHeads: 4, crowd: [20, 50], rivals: 105000 }, // rivals: what a competitor pays for office and managers
   // Nobody is hired at the start. wage is a month's cost for the company.
   // Explains the books once a month and decides nothing. bar: what something has to be worth a month to stand out, in kronor and as a part of sales. most: insights in the first months and after that
   analyst: { name: 'FP&A manager', icon: 'bars', wage: 32000, bar: [1500, 0.015], most: [1, 2, 3, 4], note: 'Financial planning and analysis. Shows what moved the result, compares it with the budget and looks twelve months ahead. Leaves the decisions to you' },
@@ -132,12 +135,13 @@ export const COMPANY = {
   ],
   // How buyers choose between all companies. mix: which groups an ordinary shoe of each kind is bought by, price: how hard they take each percent above what the shoe is worth. shops: the same for shops compared with online.
   // out: those who buy nothing or something else, against all who buy. you: an ordinary company in the player's place. grows: how much more people come to want each kind, and the month it goes fastest.
+  // care: how much delivery and service mean to each group.
   // rich and entry: the return on capital that draws new companies, and how fast. fat: the margin in percent that makes sellers undercut each other. most: how many there is room for. left: long losses, in percent of sales, that make one leave.
-  choice: { mix: { basic: { low: 0.6, mid: 0.33, high: 0.07 }, standard: { low: 0.26, mid: 0.52, high: 0.22 }, premium: { low: 0.07, mid: 0.33, high: 0.6 } }, price: { low: 4.4, mid: 3, high: 1.7 }, shops: 0.84, out: 0.45, you: 750,
+  choice: { mix: { basic: { low: 0.6, mid: 0.33, high: 0.07 }, standard: { low: 0.26, mid: 0.52, high: 0.22 }, premium: { low: 0.07, mid: 0.33, high: 0.6 } }, price: { low: 4.4, mid: 3, high: 1.7 }, care: { low: 0.15, mid: 1, high: 1.3 }, shops: 0.84, out: 0.45, you: 750,
     grows: { basic: [0.04, 10], standard: [0.16, 24], premium: [0.34, 40] }, rich: [0.14, 0.4], entry: 0.09, most: 8, left: -5, fat: 13 },
   // Customers who come back. care: how much the price level matters, bears: how much above the usual price they accept, hurt: orders lost beyond that, quits: how many leave for good a month.
-  // up and down: how much of the way people get used to a higher and a lower price in a month, promo: the same for a sale. believe and notice: a better and a worse material. fickle: what each extra change in memory months costs
-  crowd: { middle: 990, up: 0.16, down: 0.3, promo: 0.12, believe: 0.3, notice: 0.5, bargain: 0.7, memory: 6, felt: 0.02, fickle: 0.07, many: 250, model: 0.12, better: 0.25, shine: 0.08, sat: 45, brand: 9, cheapens: 30, most: { sat: 25, brand: 5 },
+  // up and down: how much of the way people get used to a higher and a lower price in a month, promo: the same for a sale. believe and notice: a better and a worse material. fickle: what each extra change in memory months costs. launch: a price that goes up with a new model and down once within so many months doesn't count, newer: how long people accept the higher one, rise: how much of the rise and at most how much they think the new shoe is worth on top. calm: how much of a sale that clears old stock is remembered
+  crowd: { middle: 990, up: 0.16, down: 0.3, promo: 0.12, believe: 0.3, notice: 0.5, bargain: 0.7, memory: 6, launch: 12, newer: 6, rise: [0.6, 0.06], calm: 0.1, felt: 0.02, fickle: 0.07, many: 250, model: 0.12, better: 0.25, shine: 0.08, sat: 45, brand: 9, cheapens: 30, most: { sat: 25, brand: 5 },
     groups: { low: { name: 'Price-conscious', note: 'Compare prices, and leave soon when yours goes up', care: 2, bears: 0.02, hurt: 5, quits: 1.8, stays: 0.94 }, mid: { name: 'Ordinary', note: 'Accept a small rise, but notice a large one', care: 1.1, bears: 0.05, hurt: 2.2, quits: 0.7, stays: 1 }, high: { name: 'Quality-minded', note: 'Look at the shoe and the name before the price', care: 0.5, bears: 0.12, hurt: 1, quits: 0.25, stays: 1.15 } } },
   // watch: monitoring a month, divided between the competitors you follow. reach: what the money gives, keep: how much is still true a month later. levels: points for each level of knowledge.
   // wide and sharp: how uncertain a figure is when it is just known, and at best. ages: how much more uncertain an old study gets each month. rumour: how often something false is heard
@@ -149,8 +153,10 @@ export const COMPANY = {
     quick: { name: 'Quick study', cost: 2500, wide: 0.4, note: 'The shoe you have planned. Wide ranges' }, survey: { name: 'Buyer survey', cost: 9000, wide: 0.22, all: true, note: 'All three materials. Narrower ranges' }, test: { name: 'Sales test', cost: 30000, wide: 0.1, all: true, model: true, note: 'Real orders in a test shop. The narrowest ranges' } } },
   // grow: months until a new model is known, below: how far under its top it starts, top: months it stays there, fade: what it loses a month after that
   // usual and spread: how high it gets, flop: the chance that people don't like it, miss: what it reaches then, rest: months before people are ready for another
-  model: { cost: 240000, months: 3, grow: 4, below: 0.08, top: 3, fade: 0.014, tired: 0.6, faster: 1.8, usual: 1.15, spread: 0.12, flop: 0.15, miss: 0.9, rest: 11 },
-  bonus: { managers: 1.2, staff: 0.3 }, // how much better the work gets for each part of the salary that can be won
+  // part and picked: what a new one costs as a share of a year's sales, designed or picked, when that is more than the least
+  model: { cost: 240000, part: 0.05, picked: 0.018, months: 3, grow: 4, below: 0.08, top: 3, fade: 0.014, tired: 0.6, faster: 1.8, usual: 1.15, spread: 0.12, flop: 0.15, miss: 0.9, rest: 11 },
+  // pull: how far a bonus of 30% bends the managers' advice towards what it measures. price: sales, ads: marketing, buffer: production, in percent
+  bonus: { managers: 1.2, staff: 0.3, pull: { price: 0.05, ads: 0.2, buffer: 10 } }, // how much better the work gets for each part of the salary that can be won
   outlet: { price: 0.4, months: 2, share: 0.15 }, // what an outlet pays of the cost, and the share of the pairs above so many months of sales that goes there each month
   // The competitors, all invented. guess: how far off their forecasts are. every/at: how often and when they look at the price, which then holds for price.months.
   // renew: how old a model gets before it is replaced. flop: risk that a new one fails. saleAt: months of stock before a sale. never: no sales at all.

@@ -3,6 +3,7 @@
 // The best price is where marginal revenue meets marginal cost, and the fixed costs have no say in it. Pure functions.
 import { COMPANY as C } from './company.js';
 import * as P from './people.js';
+import * as Pay from './pay.js';
 import * as E from './engine.js';
 import * as Mk from './markets.js';
 import * as Eco from './economics.js';
@@ -64,7 +65,8 @@ export function advice(s) {
   // A cut wins fewer orders in the end than the first months show, since people get used to the low price and the competitors answer. So it takes a clearer case than a rise
   const k = copied(s) ? COPIED : 1, wage0 = c.use > 0.5 && !E.buys(s) ? E.labour(s) + r((C.line.rent + C.line.cost / C.line.life) / C.line.capacity) : 0, cut = el?.clear && c.avc + wage0 + c.price / (el.e * CUT * k) < c.price, e = el?.clear ? el.e * (cut ? CUT : 1) * k : null, mr = e ? c.price * (1 - 1 / e) : null, up = e ? c.avc + c.price / e : null, wage = wage0, down = e ? up + wage : null;
   // When most of the staff's time is used, more pairs for good take more people, and then their wages are a marginal cost as well
-  const gap = !e ? 0 : up > c.price ? up / c.price - 1 : Math.min(0, down / c.price - 1), mc = c.avc + (!e || up <= c.price ? wage : 0), best = e ? c.price * (1 + gap) : null, tired = h.fair < FAIR;
+  const gap = !e ? 0 : (up > c.price ? up / c.price - 1 : Math.min(0, down / c.price - 1)) - C.bonus.pull.price * Pay.pull(s, 'sales'), // paid on sales, they lean towards more pairs
+    mc = c.avc + (!e || up <= c.price ? wage : 0), best = e ? c.price * (1 + gap) : null, tired = h.fair < FAIR;
   const x = { c, el, place, short, full, mr, mc, wage: mc > c.avc ? wage : 0, best, gap, avg, off, by: null };
   const small = Pc.crowd(s).mix.low > 0.4 ? 0.05 : 0.08; // people who look at the price leave after a large rise, so it is done in steps
   const out = (act, by, move = 0) => { const steps = move > small && by !== 'under'; if (steps) move = small; let to = Math.max(C.price.min, Math.min(E.topPrice(s), step(h.price * (1 + move)))); return { ...x, act: move && to === h.price ? 'keep' : act, by, to: move ? to : h.price, steps }; };

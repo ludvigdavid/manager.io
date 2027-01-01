@@ -68,7 +68,7 @@ export function propose(s, notes = []) {
     else if (k === 'margin') { const e = Eco.elasticities(s).filter(x => x.state !== 'unclear').pop()?.e, to = r(price * 1.05 / C.price.step) * C.price.step; sway *= 1 - 0.05 * (e || 1.5); price = to; asks.push(`You asked for a higher margin. I count on a price of ${kr(to)}, and ${r(5 * (e || 1.5))}% fewer orders because of it${e ? ', from how customers reacted to your last price change' : '. That share is my guess, because you haven\u2019t changed the price enough to know'}.`); }
   }
   base *= sway;
-  const share = p.reps || s.retailers >= 1 ? shops : 0, cut = C.promos.find(x => x.id === p.promo)?.cut || 0, worth = v => (1 - share) * v * (1 - cut) + share * v * C.wholesaleShare;
+  const share = p.reps || s.retailers >= 1 ? shops : 0, deal = C.promos.find(x => x.id === p.promo), cut = (deal?.cut || 0) * (deal?.back ? (x => (x?.online ? (x.again || 0) / x.online : 0))(s.history.at(-1)) : 1), worth = v => (1 - share) * v * (1 - cut) + share * v * C.wholesaleShare;
   // What the growth requirement takes, and the steps that give more room, the smallest first
   const prior0 = B.yearBefore(s, from, end), goal = prior0 ? prior0 * (1 + s.want.growth / 100) : count(base) * worth(price) * (1 + s.want.growth / 100), take = (cap, v) => { const was = later; later = cap; const x = count(base * (1 - Math.max(0, v / price - 1) * (Eco.elasticities(s).filter(y => y.state !== 'unclear').pop()?.e || 1.5))) * worth(v); later = was; return x; };
   const steps = rooms(s, t), short = goal - count(base) * worth(price), stuck = at.some((m, i) => base * Y.seasonOf(m, shops) > most * 1.02);

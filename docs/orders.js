@@ -60,13 +60,19 @@ for (const x of C.managers) KEYS['heir_' + x.id] = { name: `Who follows the ${/^
 const WHY = { under: 'The price didn\u2019t even cover goods and delivery.', short: 'More people want the shoes than we can serve.', up: 'To find out how sensitive customers are to the price.', down: 'To find out how sensitive customers are to the price.', inelastic: 'We gain more on the price than we lose in orders.', margin: 'The last pairs cost more than they brought in.', volume: 'More pairs at a lower price add more than they cost.' };
 const bills = s => I.fixedCosts(s).reduce((a, x) => a + (x[0] === 'Wear on equipment' ? 0 : x[1]), 0);
 
-/** Lets every manager act. Returns what was done; s.orders keeps it for the next meeting. */
-export function mad(s) {
-  if (s.orders?.m === s.month || !s.history.length) return s.orders || null;
-  const x = lead(s, null); s.mad = (s.mad || 0) + 1;
-  if (s.orders && s.orders.told === s.month) s.reported = s.orders;
-  return s.orders = { ...x, n: s.mad };
+/** Lets every manager act, or one of them. Returns what was done; s.orders keeps it for the next meeting. only: the ones who have heard it, when it wasn’t everybody. */
+export function mad(s, who = null) {
+  const o = s.orders, now = o?.m === s.month && !o.undone;
+  if (!s.history.length || (now && !o.only) || (now && who && o.only.includes(who)) || (o?.m === s.month && o.undone && !who)) return o || null;
+  const all = C.managers.map(x => x.id).filter(id => id !== 'ceo' && E.has(s, id)), ids = who ? [who] : now ? all.filter(id => !o.only.includes(id)) : null;
+  const x = ids ? lead(s, ids, {}) : lead(s, null), only = now ? [...o.only, ...ids] : ids; s.mad = (s.mad || 0) + 1;
+  if (!now && o && o.m < s.month && o.told === s.month) s.reported = o;
+  s.orders = now ? { ...o, by: [...x.by, ...o.by].filter((w, i, l) => l.findIndex(y => y.id === w.id) === i), done: [...o.done, ...x.done], held: [...o.held, ...x.held], notes: [...o.notes, ...x.notes], ...(x.ceo ? { ceo: x.ceo } : {}), n: s.mad } : { ...x, n: s.mad };
+  if (only && only.length < all.length) s.orders.only = only; else delete s.orders.only;
+  return s.orders;
 }
+/** What one manager would do if they were allowed to, for a meeting with them alone. Changes nothing. */
+export const wants = (s, who) => act(copy(s), [who], {});
 /** Free rein: the managers who have it carry out their own suggestions as a new month begins, within the limit. Once a month. */
 export function rein(s) {
   const free = s.people?.rein || {}; if (s.auto?.m === s.month || !s.history.length || s.over) return null;
@@ -208,6 +214,7 @@ function act(s, only, under = null, no = {}) {
       }
     } else if (out && s.strategy.buffer < 30 && (Pn.why(h)?.id ?? 'more') === 'more') set('production', 'buffer', Math.min(30, s.strategy.buffer + { cautious: 5, balanced: 10, bold: 15 }[P.kindOf(s, 'production')]), 'So we don\u2019t run out again.', r(now * 0.1) * E.materialCost(s));
     else if (idle && !out && !peak) { set('production', 'workers', Math.min(s.plan.workers, Adv.crewNeed(s)), 'We are paid for hours we don\u2019t use.'); const x = done.find(y => y.key === 'workers' && y.to < y.from); if (x) x.why += Adv.leaving(s); }
+    else if (s.month % 12 === 1 && !out && Pay.pull(s, 'production') >= 0.5 && s.strategy.buffer > 0) set('production', 'buffer', Math.max(0, s.strategy.buffer - r(C.bonus.pull.buffer * Pay.pull(s, 'production'))), 'Less money tied up on the shelves, which my bonus is counted on.');
     else if (pile && s.strategy.buffer > 0) set('production', 'buffer', Math.max(0, s.strategy.buffer - { cautious: 15, balanced: 10, bold: 5 }[P.kindOf(s, 'production')]), 'We have more than enough on the shelves.');
   }
   if (has('sales')) {
@@ -252,15 +259,40 @@ function act(s, only, under = null, no = {}) {
   return { m: s.month, by: list.map(x => ({ id: x.id, name: x.name, icon: x.icon })), done, held, notes, keep };
 }
 
+/* ---------- An answer to one request, straight from the email ---------- */
+const WITH = { lines: ['workers', 'fill'], place: ['lines', 'workers', 'fill'], make: ['follow', 'workers', 'fill'], delivery: ['service'] }, PAGE = { grow: ['lines', 'place', 'workers', 'fill'], pricing: ['price'], capital: ['loan'] }, HELP = { promo: ['marketing', 'sales'], price: ['sales'], pricing: ['sales'] };
+/** What a manager's message asks for, as changes that can be said yes to. link: where the message points. null when there is nothing to decide. */
+export function request(s, who, [go, id]) {
+  const fits = key => { const k = KEYS[key]; return go === 'country' ? k.go === 'country' && k.edit === id : go === 'edit' ? !k.go && (k.edit === id || (WITH[id] || []).includes(key)) : go === 'detail' && (PAGE[id] || []).includes(key); };
+  if (!['country', 'edit', 'detail'].includes(go) || !E.has(s, who)) return null; const t = copy(s), w = act(t, [who, ...(HELP[id] || [])], {}), list = w.done.filter(x => fits(x.key)).map(x => ({ key: x.key, to: x.to, cost: x.cost })), no = [];
+  for (const x of w.held) if (fits(x.key) && !list.some(y => y.key === x.key)) { list.push({ key: x.key, to: x.to, cost: x.cost || 0 }, ...(x.more || []).map(([key, to]) => ({ key, to, cost: 0 }))); no.push(x.why); }
+  const real = list.filter((x, i) => KEYS[x.key].get(s) !== x.to && list.findIndex(y => y.key === x.key) === i); return real.length ? { list: real.map(x => ({ ...x, from: KEYS[x.key].get(s) })), cost: real.reduce((a, x) => a + x.cost, 0), no: no[0] || null } : null;
+}
+/** Does something and gives back what it changed, so that it can be undone. What is missing in the account is borrowed when there is a CFO to see to it. */
+export function track(s, f, cost = 0) {
+  const snap = () => Object.fromEntries(Object.entries(KEYS).map(([k, x]) => [k, x.get(s) ?? null])), was = snap(), keep = { ads: copy(s.plan.ads), total: s.plan.adTotal ?? null, make: s.plan.make }; f();
+  const lack = cost - Adv.afford(s) - s.plan.loan; if (cost > 0 && lack > 0 && E.has(s, 'cfo')) s.plan.loan += Math.ceil(lack / 10000) * 10000;
+  E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s); E.cleanPlan(s); const now = snap(); return { list: Object.keys(KEYS).filter(k => now[k] !== was[k]).map(k => ({ key: k, from: was[k], to: now[k] })), keep };
+}
+export const accept = (s, x) => track(s, () => { for (const y of x.list) { KEYS[y.key].put(s, y.to); E.cleanPlan(s); } }, x.cost);
+/** Takes an answer back. What has been changed since then stays. */
+export function untrack(s, { list, keep }) {
+  for (const x of list) { const k = KEYS[x.key]; if ((k.get(s) ?? null) !== x.to || x.key === 'make') continue; if (x.key === 'ads') { s.plan.ads = copy(keep.ads); if (keep.total === null) delete s.plan.adTotal; else s.plan.adTotal = keep.total; } else k.put(s, x.from ?? undefined); }
+  E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s); else if (list.some(x => x.key === 'make' && x.to === s.plan.make)) s.plan.make = keep.make; E.cleanPlan(s);
+}
+/** A no: the manager leaves it alone for three months. */
+export const refuse = (s, who, x) => { const p = P.get(s, who); if (p) for (const y of x?.list || []) (p.rest ??= {})[y.key] = s.month + 3; };
+
 /** Takes everything back that still is as the managers left it. */
-export function undo(s) {
-  const o = s.orders; if (o?.m !== s.month) return;
-  for (const x of o.done.slice().reverse()) { if (KEYS[x.key].get(s) !== x.to) continue; if (x.key === 'ads') { s.plan.ads = o.keep.ads; s.plan.adTotal = o.keep.total; } else KEYS[x.key].put(s, x.from); if (x.key === 'follow') s.plan.make = o.keep.make; }
-  o.undone = true; o.done = []; E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s);
+export function undo(s, who = null) {
+  const o = s.orders; if (o?.m !== s.month) return; const some = who && o.only?.some(id => id !== who), mine = x => !some || x.who === who;
+  for (const x of o.done.filter(mine).reverse()) { if (KEYS[x.key].get(s) !== x.to) continue; if (x.key === 'ads') { s.plan.ads = o.keep.ads; s.plan.adTotal = o.keep.total; } else KEYS[x.key].put(s, x.from); if (x.key === 'follow') s.plan.make = o.keep.make; }
+  if (some) { o.only = o.only.filter(id => id !== who); o.by = o.by.filter(w => w.id !== who); for (const k of ['done', 'held']) o[k] = o[k].filter(x => x.who !== who); o.notes = o.notes.filter(x => x[0] !== who); } else { o.undone = true; o.done = []; }
+  E.cleanPlan(s); if (s.plan.follow) s.plan.make = E.followed(s);
 }
 /** Just before the month closes: what the player changed after the managers did. */
 export function settle(s) {
-  if (s.orders?.m === s.month && !s.orders.undone) for (const w of s.orders.by) P.scold(s, w.id); // taking it all back is an apology
+  if (s.orders?.m === s.month && !s.orders.undone) for (const w of s.orders.by) if (!s.orders.only || s.orders.only.includes(w.id)) P.scold(s, w.id); // taking it all back is an apology
   if (s.orders?.m === s.month) for (const x of s.orders.done) { const v = KEYS[x.key].get(s); if (v !== x.to) x.now = v; }
   // What each one decided and the player let stand goes on their own record
   const told = s.brief?.m === s.month ? { m: s.month, ceo: true, done: s.brief.list.filter(b => b.done).flatMap(b => b.items) } : null;

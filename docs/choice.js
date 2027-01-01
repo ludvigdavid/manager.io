@@ -21,6 +21,9 @@ export const name = (brand, p = EVEN) => { const f = 0.45 + brand / 95, usual = 
 /** What delivery, answers and earlier customers say. 1 when people are as pleased as they usually are. */
 export const service = (sat, p = EVEN) => clamp(1 + (sat - 60) / 200 * p.service, 0.4, 1.6);
 
+/** The groups don't care equally much. What each adds to or takes from service(), and the average for those who buy a kind of shoe. */
+export const cares = (sat, p = EVEN) => each(k => service(60 + (sat - 60) * X.care[k], p) / service(sat, p));
+export const felt = (mix, sat) => 60 + (sat - 60) * total(each(k => mix[k] * X.care[k])) / total(each(k => mix[k]));
 /** How a kind of shoe grows from new to common. Each country and each kind has its own curve, which nobody tells the player. 1 when the game starts. */
 export function interest(m, id, quality, month) {
   const [up, at] = ((id && C.markets.find(x => x.id === id)?.grows) || X.grows)[quality], s = t => 1 / (1 + Math.exp(-(t - at) / 11)), from = s(0);

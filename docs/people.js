@@ -43,6 +43,8 @@ export function candidates(s, id) {
   const at = (hash(p.seed, 77) % NAMES.length + i * 3 + n * 5) % NAMES.length; // four managers never share a name
   return ['cautious', 'balanced', 'bold'].map((k, j) => { const l = LEVELS[levels[j]], born = { cautious: -0.7, balanced: 0, bold: 0.7 }[k] + (hash(h, j) % 21 - 10) / 100; const [lo, hi] = A.from[levels[j]]; return { name: NAMES[(at + j) % NAMES.length], t: born, born, k: l.k, w: l.w, age: lo + hash(h, j, 5) % (hi - lo + 1) }; });
 }
+/** Who the CEO would choose: somebody with experience and years left, of the CEO's own kind if there is one. */
+export const pick = (s, id) => { const l = candidates(s, id); return l.filter(y => y.k >= 1 && y.age < 60).sort((a, b) => (kind(b.t) === kindOf(s, 'ceo')) - (kind(a.t) === kindOf(s, 'ceo')))[0] || l[1]; };
 /* ---------- Ages: everyone retires some day ---------- */
 const A = C.age, ALL = [...C.managers.map(x => x.id), 'analyst', 'mna'];
 /** birth and till: the month of their birth, and the month they have left. */
