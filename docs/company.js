@@ -84,7 +84,7 @@ export const COMPANY = {
   line: { cost: 450000, capacity: 800, seats: 4, rent: 15000, life: 60 },
   hall: { lines: 10, rent: 40000, admin: 25000, once: 250000, most: 6 }, // a factory has room for ten lines. The next ones take another building
   worker: { wage: 40000, output: 250, name: 'production staff' },
-  rep: { wage: 45000, retailers: 20, orders: 36 },
+  rep: { wage: 45000, retailers: 20, orders: 36, most: 40 }, // most: a team that reaches every shop in the country worth a visit
   // Stores to write to, all invented. size: pairs they take in an average month, likes: the kinds of shoe they sell, brand, aware and sold: what they ask of you before they talk, pays: their price as a share of yours, wait: months until they pay, back: they want to return what isn't sold.
   stores: [
     { id: 'sonjas', name: 'Sonja\u2019s Shoes', icon: 'store', kind: 'A small shop in a small town', want: 'Good shoes and a brand that answers the phone', size: 15, likes: ['standard', 'premium'], brand: 20, aware: 3, sold: 0, pays: 0.65, wait: 1 },

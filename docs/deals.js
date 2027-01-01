@@ -60,7 +60,7 @@ export function gets(s, v) {
   const far = near(s, v), o = M.own(v), make = !E.buys({ place: s.plan.place }), keep = D.keep[far] * clamp(0.5 + v.sat / 120, 0.6, 1.2), units = far ? 0 : v.units, stock = far ? r(v.b.inventory * D.clearing) : v.b.inventory;
   const now = E.demand({ ...s, plan: { ...s.plan, promo: 'none' } }, true), each = Math.max(D.pairs, (now.online + now.wholesale) / Math.max(0.3, s.scale || 1)), online = o.online * keep, use = (v.wants.length ? sum(v.wants, x => x) / v.wants.length : o.online + o.shops);
   return { far, make, keep, units, stock, sold: far ? stock : 0, lines: make ? v.lines : 0, gear: make ? v.b.equipment : r(v.b.equipment * D.clearing), people: make ? clamp(Math.ceil(Math.min(use, v.lines * C.line.capacity) / C.worker.output), 1, v.lines * C.line.seats) : 0,
-    shops: r(v.shops * D.shops[far]), reps: Math.min(12 - Math.min(12, s.plan.reps), Math.ceil(v.shops * D.shops[far] / C.rep.retailers)), online: r(online), scale: r(online / each * 1e5) / 1e5, regular: r(online * 3), known: r(v.aware * 0.12 * (3 - far) / 3), cash: v.b.cash, loan: v.b.loan };
+    shops: r(v.shops * D.shops[far]), reps: clamp(E.repsFor(s, s.retailers + v.shops * D.shops[far]) - s.plan.reps, 0, Math.ceil(v.shops * D.shops[far] / C.rep.retailers)), online: r(online), scale: r(online / each * 1e5) / 1e5, regular: r(online * 3), known: r(v.aware * 0.12 * (3 - far) / 3), cash: v.b.cash, loan: v.b.loan };
 }
 /** Everything about the deal in figures. goodwill is what is paid beyond what can be counted. */
 export function terms(s, v) {

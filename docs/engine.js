@@ -299,6 +299,9 @@ export const shelfPrice = s => r(s.plan.price * (1 - promo(s).cut));
 /** Office and bookkeeping. Managers come on top. */
 export const officeCost = s => placeOf(s).admin + Math.max(0, s.workers + s.reps + St.serving(s).people - C.overhead.freeHeads) * Pay.cost(s, C.overhead.perHead);
 /** Retailers a sales team can look after. The easy ones are won first, so each new person adds a little less. */
+/** The shops a team of this size has time for, with the manager's help and those that come through companies you control. And how many people a number of shops takes. */
+export const shopRoom = (s, reps = s.reps) => retailerRoom(reps, has(s, 'sales'), P.skill(s, 'sales')) + r(Mn.shops(s));
+export const repsFor = (s, shops = s.retailers) => { let n = 0; while (n < C.rep.most && shopRoom(s, n) < Math.floor(shops)) n++; return n; };
 export const retailerRoom = (reps, led, k = 1) => r(C.rep.retailers * Math.pow(reps, 0.88) * (led ? 1 + (manager('sales').room - 1) * k : 1));
 
 /** Equity as a share of all assets, in percent. An overdraft is a debt, not a negative asset. */
@@ -440,7 +443,7 @@ export function cleanPlan(s) {
   { if (p.follow || p.wish && p.make !== p.held) delete p.wish; const want = p.wish || p.make; p.make = whole(s, clamp(want, 0, capacity(s))); if (p.make < want && !p.follow) { p.wish = want; p.held = p.make; } else { delete p.wish; delete p.held; } }
   if (!has(s, 'production')) p.follow = false;
   if (!has(s, 'marketing')) p.adsBy = false;
-  p.reps = clamp(p.reps, 0, 12);
+  p.reps = clamp(p.reps, 0, Math.max(C.rep.most, s.reps));
   p.lines = clamp(p.lines, -s.lines, Math.max(0, Math.min(10, MOST_LINES - s.lines)));
   // A line has places for so many people. Who is there already stays until a line is sold, and then those who no longer fit leave. cut: how many there were, if the line is kept after all
   if (p.place === 'factory') {
@@ -650,7 +653,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (life === 'flop') notes.push('The new model hasn\u2019t caught on. People looked at it, but few want it');
   if (life === 'hit') notes.push(s.life.peak > 1.1 ? 'People like the new model, and more of them hear about it' : 'The new model sells, but many felt that the last one was still new');
   far.forEach((o, i) => Mk.react(s, o, gone[i], noise));
-  const room = retailerRoom(s.reps, has(s, 'sales'), P.skill(s, 'sales')) + Mn.shops(s);
+  const room = shopRoom(s);
   const unhappy = want.wholesale ? (want.wholesale - wholesale) / want.wholesale : 0;
   s.retailers = Math.max(0, Math.round((s.retailers + (room - s.retailers) * (room > s.retailers ? 0.28 : 0.4) - s.retailers * unhappy * 0.15) * 10) / 10);
   if (s.materials.months && --s.materials.months === 0) s.materials = { factor: 1, months: 0 };

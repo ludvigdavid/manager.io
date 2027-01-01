@@ -98,8 +98,8 @@ export function next(s, m = market(s)) {
     const crew = Math.min(C.line.seats, Math.ceil(C.line.capacity / E.output(s))); out.line = { ...room(Math.min(C.line.capacity, crew * E.output(s))), cost: r(C.line.rent + C.line.cost / C.line.life + crew * wage), crew };
   }
   if (s.place !== 'home' && l) {
-    const led = E.has(s, 'sales'), more = E.retailerRoom(s.reps + 1, led) - E.retailerRoom(s.reps, led), shops = sum(h, x => x.shops || 0), each = shops ? sum(h, x => x.wholesale) / shops : 0, left = s.plan.price * C.wholesaleShare - goods(s);
-    if (each) out.rep = { n: more, each, gain: [0.7, 1.1].map(k => round2(Math.max(0, more * each * left * k))), cost: r(Pay.rep(s)) };
+    const more = s.reps < C.rep.most ? E.shopRoom(s, s.reps + 1) - E.shopRoom(s) : 0, shops = sum(h, x => x.shops || 0), each = shops ? sum(h, x => x.wholesale) / shops : 0, left = s.plan.price * C.wholesaleShare - goods(s);
+    if (each && more) out.rep = { n: more, each, gain: [0.7, 1.1].map(k => round2(Math.max(0, more * each * left * k))), cost: r(Pay.rep(s)) };
   }
   const ad = l && Adv.adBudget({ ...s, managers: { ...s.managers, marketing: true } }); if (ad?.last !== undefined) out.ad = { gain: [ad.last * 0.75, ad.last * 1.25].map(x => r(Math.max(0, x) * 10) / 10), cost: 1, spent: ad.was };
   if (E.buys(s) && E.drop(s) !== 'all') { const now = E.supplier(s), dear = C.suppliers.map(x => ({ x, cost: E.pairPrice({ ...s, plan: { ...s.plan, supplier: x.id } }, C.qualities.find(q => q.id === s.plan.quality)) })).filter(y => y.cost > E.materialCost(s) && y.x.id !== now.id)[0]; if (dear) out.dear = { name: dear.x.name, gain: [r(price), r(price)], cost: r(dear.cost + ship(s)), was: r(v) }; }

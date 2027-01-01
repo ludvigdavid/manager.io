@@ -211,7 +211,7 @@ function act(s, only, under = null, no = {}) {
     else if (pile && s.strategy.buffer > 0) set('production', 'buffer', Math.max(0, s.strategy.buffer - { cautious: 15, balanced: 10, bold: 5 }[P.kindOf(s, 'production')]), 'We have more than enough on the shelves.');
   }
   if (has('sales')) {
-    if (said('sales', 'room') || said('sales', 'lost') && s.retailers > E.retailerRoom(s.reps, true)) set('sales', 'reps', s.plan.reps + 1, 'So somebody visits the shops we have.', wage(Pay.rep(s)));
+    if (said('sales', 'room') || said('sales', 'lost') && s.retailers > E.shopRoom(s)) { const n = Math.max(s.plan.reps, E.repsFor(s)); set('sales', 'reps', n, `So somebody visits the ${r(s.retailers)} shops we have.`, wage((n - s.plan.reps) * Pay.rep(s))); }
     else if (said('sales', 'team') && s.plan.reps > 1) set('sales', 'reps', s.plan.reps - 1, 'The team costs more than the shops bring in.');
     if (said('sales', 'late')) { if (s.strategy.terms === '60') set('sales', 'terms', '30', 'We lose less if a shop closes.'); else notes.push(['sales', 'I worry about the shops, but without credit they would buy a lot less. I keep the terms.']); }
     const near = s.rivals.list.filter(v => !v.closed && v.quality === s.plan.quality), avg = near.length ? near.reduce((a, v) => a + M.shelf(v), 0) / near.length : 0, step = v => r(v / C.price.step) * C.price.step, view = Price.advice(s), own = Price.wants(s, view), rest = own || view?.el?.clear || view?.by === 'usual', dear = !rest && said('sales', 'price', 'dear'), cheap = !rest && said('sales', 'cheap');

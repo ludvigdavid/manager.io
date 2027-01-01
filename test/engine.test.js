@@ -1147,3 +1147,8 @@ test('managers grow old, say so a year ahead, and a successor learns the job bes
   const old = JSON.parse(JSON.stringify(made(4))); for (const q of [...Object.values(old.people.list), old.analyst]) { delete q.birth; delete q.till; } const up = En.upgrade(old), l = [...Object.values(up.people.list), up.analyst].map(q => q.till - up.month); assert(l.every(n => n >= 30)); assert.equal(new Set(l).size, l.length);
   const f = ahead(made(), 1); f.analyst.till = f.month + 1; const g = step(f); assert(g.analyst && g.analyst.start === g.month && g.analyst.name !== undefined);
 });
+test('a sales team can be as large as the shops need, and a number the owner sets is left alone', () => {
+  let s = grown(4, 10); s.plan.managers = { cfo: true, sales: true }; s = step(s); s.retailers = 344; s.reps = s.plan.reps = 12; s.staff = null; s = En.upgrade(s); const need = En.repsFor(s); assert(need > 12 && need < 25, String(need)); assert(En.shopRoom(s, need) >= 344 && En.shopRoom(s, need - 1) < 344);
+  s.b.cash += 1e8; s.b.capital += 1e8; const o = structuredClone(s); Ord.mad(o); assert.equal(o.plan.reps, need, JSON.stringify(o.orders.held)); s.plan.reps = need; En.cleanPlan(s); assert.equal(s.plan.reps, need); const t = step(s); assert.equal(t.reps, need); const w = structuredClone(s); w.plan.reps = w.reps = 12; w.staff = null; assert(step(t).retailers > step(step(En.upgrade(w))).retailers); assert(balances(t.b));
+  const z = structuredClone(t); z.plan.reps = 10; En.cleanPlan(z); assert.equal(z.plan.reps, 10); z.people.rein = { sales: 1e7 }; P.get(z, 'sales').rest = { reps: z.month + 3 }; z.auto = null; Ord.rein(z); assert.equal(z.plan.reps, 10); z.plan.reps = 900; En.cleanPlan(z); assert.equal(z.plan.reps, Co.rep.most);
+});
