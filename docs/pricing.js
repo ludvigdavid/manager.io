@@ -143,14 +143,13 @@ export function even(s) {
   const n = sum(groups, x => x.n), price = sum(groups, x => x.n * x.price) / n, avc = sum(groups, x => x.n * x.avc) / n, l = s.history.slice(-3), bonus = l.length ? r(-sum(l, h => h.pl.bonus || 0) / l.length) : 0;
   // What an offer that has been accepted costs is known too: a large order at its own price, a stand, a fee, and material there is no room for
   const big = o.id === 'bulk' ? Math.min(o.units, E.within(s)) : 0, bigPrice = big ? o.price || 0 : 0, gives = big * (bigPrice - each);
-  // In whole kronor, so that the sum on the page can be followed by hand: everything that is booked, without what the pairs in stock are worth when none is sold
-  const held = all ? 0 : stock * each, whole = all ? 0 : s.b.inventory + come[1], gets = r(price - (all ? avc : avc - each)), fixed = Up.bill(s).reduce((a, x) => a + x.v, 0) + bonus + r(whole) - held, left = gets - (all ? 0 : each), more = left > 0 ? Math.max(big ? 0 : 1, Math.ceil((fixed - gives) / left)) : null; return { price, avc, fixed, left, need: more === null ? null : big + more, cover: more === null ? null : r(big * bigPrice + more * price), gets, each: all ? 0 : each, bonus, later: Up.pairs(s).v - (all ? 0 : r(come[1])), stock: all ? null : stock, big, bigPrice, sold: last ? Mk.all(last).sold : undefined, abroad: groups.length > 0 && !!last?.abroad?.length };
+  // In whole kronor, so that the sum on the page can be followed by hand. Staff time in the shoes is in what a pair costs, so it isn't in the fixed costs too
+  const gets = r(price - (avc - each)), work = all ? 0 : r(used), fixed = Up.bill(s).reduce((a, x) => a + x.v, 0) + bonus - work, left = gets - each, more = left > 0 ? Math.max(big ? 0 : 1, Math.ceil((fixed - gives) / left)) : null; return { price, avc, fixed, left, need: more === null ? null : big + more, cover: more === null ? null : r(big * bigPrice + more * price), gets, each, bonus, work, stock: all ? null : stock, now: come, big, bigPrice, gives, sold: last ? Mk.all(last).sold : undefined, abroad: groups.length > 0 && !!last?.abroad?.length };
 }
-/** The whole cost of the month about to be closed, and how many pairs it takes for a profit. Fixed is every row of Up.bill(), variable is the pairs ordered or made times what each costs, and gets is what is left of the price when a pair has been sent.
-    need: how many to sell for a profit before tax, as the income statement counts it. A pair from the stock was paid for earlier, but is a cost when it is sold, and one that isn't sold is no cost yet.
-    steps: how the total becomes what those pairs have to pay for, [name, pairs, kronor]. They add up to costs, and need x gets is at least that. */
+/** The month about to be closed: what a pair brings in (gets) and costs (each), the fixed costs (cover), and how many pairs it takes to avoid a loss before tax, as the income statement counts it (need).
+    list: every fixed cost in Up.bill(), fixed: their sum. cover: the same with the usual bonuses, without the staff time that goes into the shoes (work), which is in each.
+    made, vary: the pairs ordered or made this month and what is spent on them, sold or not. have: pairs that can be sold. */
 export function plan(s) {
-  const list = Up.bill(s), fixed = list.reduce((a, x) => a + x.v, 0), made = Up.pairs(s), all = fixed + made.v, y = even(s), { gets, need, big, stock } = y, steps = [], left = stock === null || need === null ? null : stock - need;
-  if (need !== null) { if (y.bonus) steps.push(['bonus', 0, y.bonus]); if (y.later) steps.push(['later', made.n - (stock === null ? 0 : made.now[0]), -y.later]); if (stock !== null) { if (s.units) steps.push(['had', s.units, s.b.inventory]); if (left) steps.push([left > 0 ? 'left' : 'lack', Math.abs(left), -left * y.each]); } if (big) steps.push(['big', big, -big * y.bigPrice]); }
-  return { list, fixed, made, vary: made.v, all, gets, need, big, each: y.each, steps, costs: all + steps.reduce((a, x) => a + x[2], 0), have: stock, left };
+  const list = Up.bill(s), fixed = list.reduce((a, x) => a + x.v, 0), made = Up.pairs(s), { gets, each, left, need, big, bigPrice, gives, bonus, work, stock, now, fixed: cover } = even(s);
+  return { list, fixed, made, vary: made.v, all: fixed + made.v, gets, each, left, need, big, bigPrice, gives, bonus, work, cover, have: stock, now };
 }
