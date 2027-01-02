@@ -1418,7 +1418,9 @@ test('every fixed cost that is booked stands in the list before the month is clo
 test('the summary adds up, and follows the number of pairs at once', async () => {
   const P = await import('../docs/pricing.js'), s = step(newGame({ seed: 5, level: 'easy', setup: { place: 'store' } })); s.plan.make = 0; const a = P.plan(s); s.plan.make = 100; const b = P.plan(s);
   assert.equal(a.vary, 0); assert(b.vary > 0); assert.equal(a.fixed, b.fixed); assert.equal(b.all, b.fixed + b.vary); assert.equal(b.fixed, b.list.reduce((t, x) => t + x.v, 0));
-  assert(b.need > a.need); assert(b.need * b.gets >= b.all && (b.need - 1) * b.gets < b.all);
+  // The pairs it takes to avoid a loss follow the order as the result does: what one plan changes in the number, it changes in the books
+  const f = step(newGame({ seed: 5, level: 'easy', setup: { place: 'factory' } })); const cap = En.capacity(f), at = n => { const q = structuredClone(f); q.plan.make = n; const x = P.plan(q), h = step(q, { noise: false }).history.at(-1); return { x, h, left: x.gets - x.each }; }, [u, v] = [at(Math.round(cap * 0.7)), at(Math.round(cap * 0.9))];
+  assert.notEqual(u.x.need, v.x.need); const est = y => (y.h.sold + (y.h.wholesale || 0) - y.x.need) * y.left; assert(Math.abs(est(v) - est(u) - v.h.pl.pretax + u.h.pl.pretax) < Math.abs(v.h.pl.pretax - u.h.pl.pretax) * 0.1 + 900, `${est(u)} ${u.h.pl.pretax} ${est(v)} ${v.h.pl.pretax}`);
 });
 
 test('the summary knows what an offer, a small account and the price of bought pairs do to the month', async () => {
@@ -1436,7 +1438,7 @@ test('the summary knows what an offer, a small account and the price of bought p
 test('spend in an earlier month is the total that stood on Home before it was closed, and agrees with the income statement', async () => {
   const P = await import('../docs/pricing.js'), Va = await import('../docs/vary.js');
   for (const place of ['home', 'factory']) { let s = newGame({ seed: 5, level: 'easy', setup: { place } }); s.b.cash += 1e6; s.b.capital += 1e6;
-    for (let i = 0; i < 8 && !s.over; i++) { s.plan.make = Math.min(150 + i * 10, En.capacity(s)); En.cleanPlan(s); const x = P.plan(s), late = En.saving(s); s = step(s); const h = s.history.at(-1), y = Va.closed(h); if (h.pl.bonus || h.pl.losses || h.aged) continue; assert(Math.abs(y.spend - x.all) <= Math.max(5, x.made.n, late * 2), `${place} ${i}: ${y.spend} against ${x.all}`); assert.equal(y.got - y.spend, h.pl.pretax - y.stock); assert.equal(y.sales, h.pl.revenue); }
+    for (let i = 0; i < 8 && !s.over; i++) { s.plan.make = Math.min(150 + i * 10, En.capacity(s)); En.cleanPlan(s); const x = P.plan(s), late = En.saving(s); s = step(s); const h = s.history.at(-1), y = Va.closed(h); if (h.pl.bonus || h.pl.losses || h.aged) continue; if (x.need !== null) { const over = (x.need - x.big) * x.gets - x.costs; assert(Number.isInteger(x.costs) && over >= 0 && (x.need <= x.big + 1 || over < x.gets - x.each), `${place} ${i}: ${over}`); } assert(Math.abs(y.spend - x.all) <= Math.max(5, x.made.n, late * 2), `${place} ${i}: ${y.spend} against ${x.all}`); assert.equal(y.got - y.spend, h.pl.pretax - y.stock); assert.equal(y.sales, h.pl.revenue); }
     const b = Va.before(s); assert.equal(b.list[0].m, s.month - 1); assert.equal(b.mean.orders, Math.round(b.list.reduce((a, x) => a + x.orders, 0) / b.list.length)); }
 });
 
