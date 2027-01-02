@@ -1480,3 +1480,10 @@ test('a market can be explained when the run is over: every factor has a name, a
   for (let i = 0; i < 80; i++) { const c = Cl.make(Cl.codeOf(i * 7919 + 5)); Cl.use({ climate: c }); const m = Rv.market(c), x = Rv.change(c); Cl.use({ climate: Cl.ordinary() }); assert.deepEqual([Rv.market(c), Rv.change(c)], [m, x], 'the same whichever market is in place');
     assert(m.strong.length >= 2 && m.far.length === 8 && m.four.length === 4 && x.rows.length, c.code); assert(!/NaN|undefined|null|Infinity/.test(JSON.stringify([m, x])), c.code); }
 });
+
+test('a supplier discount with a smallest order shows in the number of pairs, whoever set it', async () => {
+  const P = await import('../docs/pricing.js'), make = (n, min) => { const s = step(newGame({ seed: 7, level: 'easy', setup: { place: 'factory' } })); s.plan.make = n; s.offer = { id: 'prepay', cut: 0.1, months: 3, min, was: n }; s.accepted = true; En.cleanPlan(s); return s; };
+  const a = make(0, 200); assert.equal(a.plan.make, 200); assert.equal(P.plan(a).made.n, 200); assert(En.followed(a) >= 200); assert.equal(step(a).history.at(-1).made, 200);
+  const b = make(0, 0); assert.equal(b.plan.make, 0); assert.equal(P.plan(b).vary, 0); const c = make(0, 200); c.accepted = false; c.plan.make = 0; En.cleanPlan(c); assert.equal(P.plan(c).vary, 0);
+  const d = make(0, 99999); assert.equal(d.plan.make, En.capacity(d)); assert.equal(make(300, 200).plan.make, 300);
+});

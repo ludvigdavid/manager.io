@@ -277,7 +277,10 @@ const atHome = (s, h, m) => {
 /** The number of pairs the production manager asks for: the expected orders and a safety stock, less what is in stock. Before a month with more orders than can be made or stored, a part is made early. */
 /** The safety stock in percent. What the owner has set is what applies, whatever the manager would have chosen. */
 export const extra = s => s.strategy.buffer;
-export const followed = s => {
+/** The fewest pairs this month: a supplier discount that has been accepted can come with a smallest order. */
+export const least = s => s.accepted && s.offer?.id === 'prepay' ? Math.min(s.offer.min || 0, capacity(s)) : 0;
+export const followed = s => Math.max(least(s), asked(s));
+const asked = s => {
   if (!s.history.length) return s.plan.make;
   const need = m => expected(s, m) * fromStock(s) * (1 + extra(s) / 100), most = flow(s), early = s.model === 1 || filler(s) ? 0 : Math.max(0, need(s.month + 1) - most); // nothing is built up of a model that is about to be replaced
   // Pairs that come next month are ordered for that month, and what this month leaves is counted off
@@ -473,7 +476,7 @@ export function cleanPlan(s) {
   if (p.fill && !C.suppliers.some(x => x.id === p.fill)) delete p.fill;
   if (!C.suppliers.some(x => x.id === p.supplier)) p.supplier = C.suppliers[0].id;
   // What doesn't fit now is only put off: the number that was chosen comes back when there is room for it, unless another one has been chosen since
-  { if (p.follow || p.wish && p.make !== p.held) delete p.wish; const want = p.wish || p.make; p.make = whole(s, clamp(want, 0, capacity(s))); if (p.make < want && !p.follow) { p.wish = want; p.held = p.make; } else { delete p.wish; delete p.held; } }
+  { if (p.follow || p.wish && p.make !== p.held) delete p.wish; const want = p.wish || p.make; p.make = Math.max(least(s), whole(s, clamp(want, 0, capacity(s)))); if (p.make < want && !p.follow) { p.wish = want; p.held = p.make; } else { delete p.wish; delete p.held; } }
   if (!has(s, 'production')) p.follow = false;
   if (!has(s, 'marketing')) p.adsBy = false;
   p.reps = clamp(p.reps, 0, Math.max(C.rep.most, s.reps));
