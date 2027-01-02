@@ -1400,3 +1400,23 @@ test('a country that earned more than it lost gets time to come back', async () 
   const Ld = await import('../docs/lands.js'), n = 18, run = (a, b) => { const s = firm(1), mk = { id: 'no', since: 0, wait: 0 }; s.markets = [mk]; s.history = Array.from({ length: 36 }, (_, m) => ({ m, abroad: [{ id: 'no', left: m < n ? a : b, rev: 100, sold: 1 }] })); return Ld.over(s, mk); };
   assert.equal(run(500, -100), null); assert(run(0, -100)); assert(run(-50, -100));
 });
+
+test('every fixed cost that is booked stands in the list before the month is closed', async () => {
+  const Up = await import('../docs/upcoming.js'), Dm = await import('../docs/demand.js');
+  for (const place of ['store', 'home']) {
+    let s = newGame({ seed: 5, level: 'easy', setup: { place } }); s.cash = s.b.cash += 2e6; s.b.equity += 2e6; Dm.subscribe(s, 'survey');
+    for (let i = 0; i < 8 && !s.over; i++) {
+      s.plan.ads = { own: 1, social: 15000 }; s.plan.make = Math.min(120, En.capacity(s)); En.cleanPlan(s); Dm.pulse(s);
+      const list = Up.bill(s), by = {}; for (const x of list) by[x.acc] = (by[x.acc] || 0) + x.v;
+      if (i) assert(list.some(x => x.name === 'Demand report every month' && x.v > 0), 'the report every month is a fixed cost');
+      s = step(s); const p = s.history.at(-1).pl;
+      for (const a of ['admin', 'salesStaff', 'service', 'marketing', 'design', 'rent', 'lineRent', 'depreciation']) assert(Math.abs((by[a] || 0) + (p[a] || 0)) <= 2, `${place}, month ${i}, ${a}: ${by[a]} against ${-p[a]}`);
+    }
+  }
+});
+
+test('the summary adds up, and follows the number of pairs at once', async () => {
+  const P = await import('../docs/pricing.js'), s = step(newGame({ seed: 5, level: 'easy', setup: { place: 'store' } })); s.plan.make = 0; const a = P.plan(s); s.plan.make = 100; const b = P.plan(s);
+  assert.equal(a.vary, 0); assert(b.vary > 0); assert.equal(a.fixed, b.fixed); assert.equal(b.all, b.fixed + b.vary); assert.equal(b.fixed, b.list.reduce((t, x) => t + x.v, 0));
+  assert(b.need > a.need); assert(b.need * b.gets >= b.all && (b.need - 1) * b.gets < b.all);
+});

@@ -143,5 +143,11 @@ export function even(s) {
   const n = sum(groups, x => x.n), price = sum(groups, x => x.n * x.price) / n, avc = sum(groups, x => x.n * x.avc) / n, l = s.history.slice(-3), bonus = l.length ? -sum(l, h => h.pl.bonus || 0) / l.length : 0;
   // What an offer that has been accepted costs is known too: a large order at its own price, a stand, a fee, and material there is no room for
   const big = o.id === 'bulk' ? Math.min(o.units, E.within(s)) : 0, gives = big * ((o.price || 0) - each), deal = (o.extra || 0) + (o.id === 'fair' ? o.cost : o.fee || 0) + Math.max(0, least - E.capacity(s)) * goods * (1 - (o.cut || 0));
-  const fixed = Math.max(0, r(Up.month(s) - used + bonus + deal)), left = price - avc, more = left > 0 ? Math.max(big ? 0 : 1, Math.ceil((fixed - gives) / left)) : null; return { price, avc, fixed, left, need: more === null ? null : big + more, cover: more === null ? null : r(big * (o.price || 0) + more * price), sold: last ? Mk.all(last).sold : undefined, abroad: groups.length > 0 && !!last?.abroad?.length };
+  const fixed = Math.max(0, r(Up.month(s) - used + bonus + deal)), left = price - avc, more = left > 0 ? Math.max(big ? 0 : 1, Math.ceil((fixed - gives) / left)) : null; return { price, avc, fixed, left, need: more === null ? null : big + more, cover: more === null ? null : r(big * (o.price || 0) + more * price), gets: price - (all ? avc : avc - each), big, bigPrice: o.price || 0, sold: last ? Mk.all(last).sold : undefined, abroad: groups.length > 0 && !!last?.abroad?.length };
+}
+/** The whole cost of the month about to be closed, and how many pairs it takes to cover it. Fixed is every row of Up.bill(), variable is the pairs ordered or made times what each costs, and gets is what is left of the price when a pair has been sent.
+    profit is how many it takes for a profit in the books, when that is more: a pair from the stock was paid for earlier, but is a cost when it is sold. */
+export function plan(s) {
+  const list = Up.bill(s), fixed = list.reduce((a, x) => a + x.v, 0), made = Up.pairs(s), all = fixed + made.v, y = even(s), gets = r(y.gets), rest = all - y.big * y.bigPrice, need = gets > 0 ? y.big + Math.max(0, Math.ceil(rest / gets)) : null;
+  return { list, fixed, made, vary: made.v, all, gets, need, big: y.big, profit: y.need === null ? null : need !== null && y.need > need ? y.need : 0, have: E.drop(s) === 'all' ? null : s.units + (E.buys(s) && E.supplier(s).lead ? 0 : made.n) };
 }
