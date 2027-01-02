@@ -310,6 +310,10 @@ export const dropSend = s => Pay.cost(s, C.drop.send);
 /** The part of the expected orders that has to come from stock. */
 export const fromStock = s => { const h = s.history[s.history.length - 1]; return drop(s) !== 'all' || !h ? 1 : h.sold ? h.wholesale / h.sold : 0; };
 export const materialCost = s => pairPrice(s, quality(s));
+/** The ads the card can pay for this month: as planned, or less of each when the account and the bank can't carry them. */
+export function card(s) { const ads = s.plan.ads, all = Ads.total(ads), room = Math.max(0, s.b.cash + s.plan.loan - due(s) + overdraft(s) + Math.max(0, s.history[s.history.length - 1]?.cf.fromCustomers || 0)); return all > room ? Object.fromEntries(Object.entries(ads).map(([k, v]) => [k, v > 1 ? Math.floor(v * room / all) : v])) : ads; }
+/** The company with the prices it buys at when the month is closed: a discount that has been accepted replaces the one there is. */
+export const bought = s => { const o = s.accepted && s.offer; return o?.id === 'prepay' ? { ...s, materials: { factor: 1 - o.cut, months: o.months, prepay: true } } : s; };
 /** What is behind the price of a pair, each as a factor, so that a change can be explained. */
 export const costParts = s => ({ q: `${buys(s) ? supplier(s).id : 'own'}-${quality(s).id}`, cost: materialCost(s), market: r(Y.goods(s) * 1000) / 1000, prices: r(Pay.prices(s) * 1000) / 1000, bulk: r((1 - bulkCut(s, quality(s))) * 1000) / 1000, offer: s.materials.factor });
 export const unitCost = s => materialCost(s) + labour(s);
@@ -497,7 +501,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
     if (s.history.length) Pc.changed(s, s.held?.price, plan.price); s.held = { price: plan.price, quality: plan.quality }; s.pay.at = s.pay.prices;
   }
   // Ads are paid by card. They stop when the account is empty and the bank says no
-  { const all = Ads.total(plan.ads), room = Math.max(0, s.b.cash + plan.loan - due(s) + overdraft(s) + Math.max(0, s.history[s.history.length - 1]?.cf.fromCustomers || 0)); if (all > room) { plan.ads = Object.fromEntries(Object.entries(ads).map(([k, v]) => [k, v > 1 ? Math.floor(v * room / all) : v])); notes.push(`The card was declined, so the ads stopped at ${fmt(Ads.total(plan.ads))} kr`); } }
+  { const paid = card(s); if (paid !== ads) { plan.ads = paid; notes.push(`The card was declined, so the ads stopped at ${fmt(Ads.total(plan.ads))} kr`); } }
   for (const mk of Mk.open(s)) if (mk.price !== mk.held) { if (mk.held !== null) { const v = Mk.view(s, { ...mk, price: mk.held }); Pc.changed(v, mk.held, mk.price); mk.crowd = v.crowd; } mk.held = mk.price; }
 
   const selling = plan.lines < 0 ? sale(s) : null; // the price that was shown

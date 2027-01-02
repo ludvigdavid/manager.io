@@ -37,7 +37,7 @@ export function bill(s) {
   const crew = St.wages(s, 'workers'), reps = St.wages(s, 'reps'), care = St.serving(s);
   add('people', 'work', 'Production staff', crew, s.workers ? each(s.workers, crew / s.workers) : ''); add('people', 'salesStaff', 'Sales team', reps, s.reps ? each(s.reps, reps / s.reps) : ''); add('people', 'service', 'Customer service', care.cost, care.people ? each(care.people, care.cost / care.people) : ''); add('people', 'admin', 'Your own pay', E.ownerCost(s));
   // Ads
-  for (const c of Ads.running(p.ads)) add('ads', 'marketing', c.name, c.spend); for (const x of Cam.list(s)) if (Cam.of(x.id).monthly && s.month >= x.start && s.month < x.start + x.n) add('ads', 'marketing', Cam.of(x.id).name, x.fee, `${x.start + x.n - s.month} months left`);
+  const paid = E.card(s); for (const c of Ads.running(paid)) add('ads', 'marketing', c.name, c.spend, paid === p.ads ? '' : 'The account doesn\u2019t hold for more'); for (const x of Cam.list(s)) if (Cam.of(x.id).monthly && s.month >= x.start && s.month < x.start + x.n) add('ads', 'marketing', Cam.of(x.id).name, x.fee, `${x.start + x.n - s.month} months left`);
   for (const mk of Mk.open(s)) add('ads', 'adsAbroad', `Ads in ${Mk.info(mk.id).in}`, mk.ads);
   // What runs until somebody stops it
   const report = (p.study?.demand || []).length && Dm.standing(s) ? Math.min(ordered(s), Dm.monthly(s, Dm.standing(s))) : 0;
@@ -48,6 +48,7 @@ export function bill(s) {
   const place = E.placeOf(s), old = E.repairs(s); add('rooms', 'rent', 'Premises', place.rent, place.name); add('rooms', 'lineRent', 'Rent for the lines', s.lines * E.lineRent(s), s.lines ? each(s.lines, E.lineRent(s)) : ''); add('rooms', 'lineRent', 'Repairs of old lines', old);
   add('rooms', 'admin', 'Bookkeeping', place.admin); add('rooms', 'admin', 'Office for the staff', E.officeCost(s) - place.admin, 'Grows with the number of people'); for (const mk of Mk.open(s)) add('rooms', 'officeAbroad', `Office in ${Mk.info(mk.id).in}`, Mk.office(s, mk.id));
   add('rooms', 'depreciation', 'Wear on equipment', s.lineAssets.reduce((a, x) => a + Math.min(x.left, x.monthly), 0), 'A cost, but no money leaves the account');
+  if (o.id === 'machine') add('rooms', 'depreciation', 'Wear on the machine you said yes to', o.cost / C.line.life, '', { deal: true });
   add('bank', 'interest', 'Interest on the loan', s.b.loan * E.rate(s) / 12, s.b.loan ? `${E.dec(E.rate(s) * 100)}% a year` : '');
   // Paid once, for what has been decided
   one('once', 'admin', 'Studies you have ordered', ordered(s) - report); for (const id of Object.keys(p.camps || {})) if (!Cam.of(id).monthly) one('once', 'marketing', Cam.of(id).name, Cam.cost(s, id));
@@ -57,21 +58,22 @@ export function bill(s) {
   if (p.enter) one('once', 'officeAbroad', `Starting in ${Mk.info(p.enter).in}`, Mk.entry(s, p.enter)); if (p.exit) one('once', 'officeAbroad', `Leaving ${Mk.info(p.exit).in}`, Mk.closing(s, p.exit)); for (const x of Ld.parting(s)) one('once', 'officeAbroad', `Notice pay, ${x.n}`, x.paid);
   if (p.buy) { const v = De.find(s, p.buy); if (v) one('once', 'other', 'Joining the companies', De.joining(v), '', { buy: true }); }
   if (o.id === 'bulk') one('once', 'shipping', 'Boxes and labels for the large order', o.extra || 0, '', { deal: true }); if (o.id === 'fair') one('once', 'marketing', 'The trade fair', o.cost, '', { deal: true }); if (o.id === 'factoring') one('once', 'other', 'Selling the invoices', o.fee, '', { deal: true });
-  const lack = o.id === 'prepay' ? Math.max(0, (o.min || 0) - E.capacity(s)) : 0; if (lack) one('once', 'other', 'Pairs there is no room for', lack * E.materialCost(s) * (1 - (o.cut || 0)), `${E.fmt(lack)} pairs of the smallest order`, { deal: true });
+  const lack = o.id === 'prepay' ? Math.max(0, (o.min || 0) - E.capacity(E.bought(s))) : 0; if (lack) one('once', 'other', 'Pairs there is no room for', lack * E.materialCost(E.bought(s)), `${E.fmt(lack)} pairs of the smallest order`, { deal: true });
   return out.filter(near0);
 }
 const low = t => (/^[A-Z][A-Z&]/.test(t) ? t : t[0].toLowerCase() + t.slice(1));
 export const GROUPS = { people: 'People', ads: 'Ads and marketing', runs: 'Runs until you stop it', rooms: 'Premises and equipment', bank: 'The bank', once: 'Paid once this month' };
 /** What can't be known until the month is closed. */
 export function later(s) {
-  const l = []; if (s.bonus?.rule?.cap) l.push(['Bonuses', 'Depends on how the targets go']); if (Cr.insured(s)) l.push(['Credit insurance', 'A part of what shops buy on credit']);
+  const l = []; if (s.bonus?.rule?.cap) l.push(['Bonuses', 'Depends on how the targets go']); if (s.model === 1) l.push(['The old model', 'What is left of it goes to an outlet at a loss']); if (Cr.insured(s)) l.push(['Credit insurance', 'A part of what shops buy on credit']);
   if (E.saving(s)) l.push(['Interest from the bank', `About ${E.fmt(E.saving(s))}\u00a0kr to you, on what is left in the account`]); else l.push(['Interest on the overdraft', s.b.cash < 0 ? 'On what the account is below zero when the month is closed' : 'Only if the account goes below zero']); l.push(['What nobody can plan', 'A shop that closes or gets too few pairs, or somebody who leaves']); return l;
 }
-/** What the pairs ordered or made this month cost. It follows the number of pairs and nothing else. rows: [name, pairs, price for one]. */
+/** What the pairs ordered or made this month cost. It follows the number of pairs and nothing else. rows: [name, pairs, price for one]. now: pairs and cost of those that can be sold this month. */
 export function pairs(s) {
-  const o = s.accepted && s.offer || {}, n = Math.min(Math.max(s.plan.make, o.id === 'prepay' ? o.min || 0 : 0), E.capacity(s)), [own, more] = E.filler(s) ? E.split(s, n) : [n, 0], cut = o.id === 'prepay' ? 1 - (o.cut || 0) : 1, rows = [];
-  if (own) rows.push([E.buys(s) ? E.supplier(s).name : 'Material for what you make', own, Math.round(E.materialCost(s) * cut)]); if (more) rows.push([E.filler(s).name, more, E.fillPrice(s)]); if (o.id === 'surplus') rows.push(['The lot you said yes to', o.units, o.price]);
-  return { n: rows.reduce((a, x) => a + x[1], 0), rows, v: Math.round(rows.reduce((a, x) => a + x[1] * x[2], 0)) };
+  const o = s.accepted && s.offer || {}, at = E.bought(s), n = Math.min(Math.max(s.plan.make, o.id === 'prepay' ? o.min || 0 : 0), E.capacity(at)), [own, more] = E.filler(s) ? E.split(s, n) : [n, 0], rows = [], here = [];
+  if (own && !(E.buys(s) && E.supplier(s).lead)) here.push(0); if (more && !E.filler(s).lead) here.push(own ? 1 : 0); if (o.id === 'surplus') here.push((own ? 1 : 0) + (more ? 1 : 0));
+  if (own) rows.push([E.buys(s) ? E.supplier(s).name : 'Material for what you make', own, E.materialCost(at)]); if (more) rows.push([E.filler(s).name, more, E.fillPrice(at)]); if (o.id === 'surplus') rows.push(['The lot you said yes to', o.units, o.price]);
+  return { n: rows.reduce((a, x) => a + x[1], 0), rows, v: Math.round(rows.reduce((a, x) => a + x[1] * x[2], 0)), now: here.reduce((a, i) => [a[0] + rows[i][1], a[1] + rows[i][1] * rows[i][2]], [0, 0]) };
 }
 /** The fixed costs of the month that is about to be closed, with what is paid once for decisions already made. Without what comes from an accepted offer and a purchase. */
 export const month = s => bill(s).reduce((a, x) => a + (x.deal || x.buy ? 0 : x.v), 0);

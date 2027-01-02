@@ -134,20 +134,20 @@ export const wants = (s, x = advice(s)) => x && ['raise', 'lower', 'try'].includ
  * The customers are those of the last half year, so that the figure doesn't jump with the season from month to month.
  * need: pairs, null when a pair leaves nothing. fixed and avc: what there is to pay whatever is sold, and for each pair. */
 export function even(s) {
-  const c = costs(s), all = E.drop(s) === 'all', goods = all ? E.dropPrice(s) : E.materialCost(s), ship = all ? E.dropSend(s) : S.choice(s, 'delivery').cost, shelf = E.shelfPrice(s), shop = r(s.plan.price * C.wholesaleShare), last = s.history[s.history.length - 1];
-  const mix = last && Va.usual(s), on = mix?.on ?? 1, off = mix?.off || 0, groups = [], add = (n, price, avc) => { if (n > 0) groups.push({ n, price, avc }); }, wages = St.wages(s, 'workers'), o = s.accepted && s.offer || {}, least = o.id === 'prepay' ? o.min || 0 : 0, made = E.buys(s) ? 0 : Math.min(Math.max(s.plan.make, least), E.makes(s)), used = E.buys(s) ? 0 : Math.min(wages, made * E.labour(s)), stock = s.units + made;
+  const c = costs(s), all = E.drop(s) === 'all', at = E.bought(s), goods = all ? E.dropPrice(at) : E.materialCost(at), ship = all ? E.dropSend(s) : S.choice(s, 'delivery').cost, shelf = E.shelfPrice(s), shop = r(s.plan.price * C.wholesaleShare), last = s.history[s.history.length - 1];
+  const mix = last && Va.usual(s), on = mix?.on ?? 1, off = mix?.off || 0, groups = [], add = (n, price, avc) => { if (n > 0) groups.push({ n, price, avc }); }, wages = St.wages(s, 'workers'), o = s.accepted && s.offer || {}, least = o.id === 'prepay' ? o.min || 0 : 0, made = E.buys(s) ? 0 : Math.min(Math.max(s.plan.make, least), E.makes(s)), used = E.buys(s) ? 0 : Math.min(wages, made * E.labour(s)), come = Up.pairs(s).now, stock = s.units + come[0];
   // A pair costs what it says in the books: what is in stock already, mixed with what is made now
-  const each = !all && stock > 0 && s.units > 0 ? (s.b.inventory + made * goods + used) / stock : goods + (made ? used / made : 0);
+  const each = !all && stock > 0 ? (s.b.inventory + come[1] + used) / stock : goods + (made ? used / made : 0);
   if (on + off) { add(on, shelf, each + ship); add(off, shop, each); } else add(1, shelf, each + ship);
   for (const mk of Mk.open(s)) { if (s.plan.exit === mk.id) continue; const h = last?.abroad?.find(x => x.id === mk.id); if (!h?.sold) continue; const k = Mk.inKr(s, mk) / (h.shelf || Mk.inKr(s, mk)), rev = h.rev / h.sold * k; add(mix.abroad[mk.id] || h.sold, rev, each + h.sent / h.sold + h.back / h.sold + (h.duty + h.agent) / h.sold * k); }
   const n = sum(groups, x => x.n), price = sum(groups, x => x.n * x.price) / n, avc = sum(groups, x => x.n * x.avc) / n, l = s.history.slice(-3), bonus = l.length ? -sum(l, h => h.pl.bonus || 0) / l.length : 0;
   // What an offer that has been accepted costs is known too: a large order at its own price, a stand, a fee, and material there is no room for
-  const big = o.id === 'bulk' ? Math.min(o.units, E.within(s)) : 0, gives = big * ((o.price || 0) - each), deal = (o.extra || 0) + (o.id === 'fair' ? o.cost : o.fee || 0) + Math.max(0, least - E.capacity(s)) * goods * (1 - (o.cut || 0));
+  const big = o.id === 'bulk' ? Math.min(o.units, E.within(s)) : 0, gives = big * ((o.price || 0) - each), deal = (o.extra || 0) + (o.id === 'fair' ? o.cost : o.fee || 0) + Math.max(0, least - E.capacity(at)) * goods + (o.id === 'machine' ? o.cost / C.line.life : 0);
   const fixed = Math.max(0, r(Up.month(s) - used + bonus + deal)), left = price - avc, more = left > 0 ? Math.max(big ? 0 : 1, Math.ceil((fixed - gives) / left)) : null; return { price, avc, fixed, left, need: more === null ? null : big + more, cover: more === null ? null : r(big * (o.price || 0) + more * price), gets: price - (all ? avc : avc - each), big, bigPrice: o.price || 0, sold: last ? Mk.all(last).sold : undefined, abroad: groups.length > 0 && !!last?.abroad?.length };
 }
 /** The whole cost of the month about to be closed, and how many pairs it takes to cover it. Fixed is every row of Up.bill(), variable is the pairs ordered or made times what each costs, and gets is what is left of the price when a pair has been sent.
-    profit is how many it takes for a profit in the books, when that is more: a pair from the stock was paid for earlier, but is a cost when it is sold. */
+    profit is how many it takes for a profit in the books, when that is another number: a pair from the stock was paid for earlier, but is a cost when it is sold, and one that isn't sold is no cost yet. */
 export function plan(s) {
   const list = Up.bill(s), fixed = list.reduce((a, x) => a + x.v, 0), made = Up.pairs(s), all = fixed + made.v, y = even(s), gets = r(y.gets), rest = all - y.big * y.bigPrice, need = gets > 0 ? y.big + Math.max(0, Math.ceil(rest / gets)) : null;
-  return { list, fixed, made, vary: made.v, all, gets, need, big: y.big, profit: y.need === null ? null : need !== null && y.need > need ? y.need : 0, have: E.drop(s) === 'all' ? null : s.units + (E.buys(s) && E.supplier(s).lead ? 0 : made.n) };
+  return { list, fixed, made, vary: made.v, all, gets, need, big: y.big, profit: y.need === null ? null : y.need !== need ? y.need : 0, have: E.drop(s) === 'all' ? null : s.units + (E.buys(s) && E.supplier(s).lead ? 0 : made.n) };
 }

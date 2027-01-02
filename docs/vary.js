@@ -53,3 +53,14 @@ export function usual(s, n = C.change.calm) {
   const l = s.history.slice(-n); if (!l.length) return null; const avg = f => sum(l, f) / l.length, out = { on: avg(h => h.online || 0), off: avg(h => h.wholesale || 0), abroad: {} };
   for (const mk of Mk.open(s)) { const y = l.map(h => h.abroad?.find(x => x.id === mk.id)).filter(x => x?.sold); if (y.length) out.abroad[mk.id] = sum(y, x => x.sold) / y.length; } return out;
 }
+/** A closed month in the same terms as the summary on Home, so that the two can be held against each other. spend: everything the month cost whatever was sold, and the pairs that were ordered or made, also those still in stock.
+    It starts from the costs in the income statement (books), takes away delivery, which is counted in what a pair brings in, and adds what went into the stock. pair: what was left of the price when a pair had been sent. */
+export function closed(h) {
+  const a = Mk.all(h), p = h.pl, all = h.direct && h.direct >= h.sold, books = r(p.revenue - p.pretax + (p.odd || 0)), sent = -(p.shipping || 0) - (p.export || 0), goods = all ? -(p.material || 0) : 0, stock = h.b && h.open ? h.b.inventory - h.open.inventory - (h.taken?.inventory || 0) : 0;
+  return { m: h.m, orders: r(a.want), sold: r(a.sold), sales: p.revenue, books, sent, goods, stock, spend: books - sent - goods + stock, got: p.revenue - sent - goods, pair: a.sold ? (p.revenue - sent - goods) / a.sold : null };
+}
+/** The closes before this one, the latest first, and an ordinary month among them. */
+export function before(s, n = 12) {
+  const list = s.history.slice(-n).reverse().map(closed), k = list.length, avg = f => r(sum(list, f) / k), pairs = sum(list, x => x.sold);
+  return k ? { list, mean: { orders: avg(x => x.orders), sold: avg(x => x.sold), sales: avg(x => x.sales), spend: avg(x => x.spend), pair: pairs ? sum(list, x => x.got) / pairs : null } } : null;
+}

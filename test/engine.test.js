@@ -1420,3 +1420,22 @@ test('the summary adds up, and follows the number of pairs at once', async () =>
   assert.equal(a.vary, 0); assert(b.vary > 0); assert.equal(a.fixed, b.fixed); assert.equal(b.all, b.fixed + b.vary); assert.equal(b.fixed, b.list.reduce((t, x) => t + x.v, 0));
   assert(b.need > a.need); assert(b.need * b.gets >= b.all && (b.need - 1) * b.gets < b.all);
 });
+
+test('the summary knows what an offer, a small account and the price of bought pairs do to the month', async () => {
+  const P = await import('../docs/pricing.js'), Up = await import('../docs/upcoming.js'), base = () => { const s = step(newGame({ seed: 7, level: 'easy', setup: { place: 'factory' } })); s.b.cash += 3e6; s.b.capital += 3e6; return s; }, listed = (s, a) => Up.bill(s).filter(x => x.acc === a).reduce((t, x) => t + x.v, 0), booked = (s, a) => -step(s).history.at(-1).pl[a];
+  // A machine from an offer wears from the first month
+  const m = base(); m.offer = { id: 'machine', cost: 240000 }; m.accepted = true; assert(Math.abs(listed(m, 'depreciation') - booked(m, 'depreciation')) <= 2);
+  // A discount replaces the price there was
+  const d = base(); d.materials = { factor: 1.3, months: 2 }; d.plan.make = 200; d.offer = { id: 'prepay', cut: 0.1, months: 3, min: 0 }; d.accepted = true; const h = step(d).history.at(-1); assert.equal(P.plan(d).vary, h.b.payables - h.open.payables - h.cf.toSuppliers);
+  // The card pays for no more than the account holds
+  const c = base(); c.b.capital -= c.b.cash + 450000; c.b.cash = -450000; c.b.payables = 0; c.plan.ads = { own: 1, social: 140000 }; assert(listed(c, 'marketing') < 140000); assert(Math.abs(listed(c, 'marketing') - booked(c, 'marketing')) <= 2);
+  // A company that buys its pairs: what is ordered now sets the cost of a pair, not the few that were left
+  let b = newGame({ seed: 5, level: 'easy', setup: { place: 'home' } }); b.plan.make = 30; b = step(b); b.units = 1; b.b.capital += 10 - b.b.inventory; b.b.inventory = 10; b.stockLabour = 0; b.plan.make = 30; const e = P.even(b); assert(e.avc > En.materialCost(b) * 0.9);
+});
+
+test('spend in an earlier month is the total that stood on Home before it was closed, and agrees with the income statement', async () => {
+  const P = await import('../docs/pricing.js'), Va = await import('../docs/vary.js');
+  for (const place of ['home', 'factory']) { let s = newGame({ seed: 5, level: 'easy', setup: { place } }); s.b.cash += 1e6; s.b.capital += 1e6;
+    for (let i = 0; i < 8 && !s.over; i++) { s.plan.make = Math.min(150 + i * 10, En.capacity(s)); En.cleanPlan(s); const x = P.plan(s), late = En.saving(s); s = step(s); const h = s.history.at(-1), y = Va.closed(h); if (h.pl.bonus || h.pl.losses || h.aged) continue; assert(Math.abs(y.spend - x.all) <= Math.max(5, x.made.n, late * 2), `${place} ${i}: ${y.spend} against ${x.all}`); assert.equal(y.got - y.spend, h.pl.pretax - y.stock); assert.equal(y.sales, h.pl.revenue); }
+    const b = Va.before(s); assert.equal(b.list[0].m, s.month - 1); assert.equal(b.mean.orders, Math.round(b.list.reduce((a, x) => a + x.orders, 0) / b.list.length)); }
+});
