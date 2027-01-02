@@ -86,7 +86,7 @@ export function newGame({ name = C.defaultName, owner = '', level = 'normal', se
   b.capital = b.cash + b.equipment - b.loan;
   const s = {
     v: SAVE_VERSION, climate, name, level, help: Coach.byLevel(level), seed, month: 0, over: false, finished: false,
-    b, units: 0, lines: 1, lineAssets: [{ left: equipment, monthly: C.line.cost / C.line.life }],
+    b, units: 0, lines: 1, lineAssets: [{ left: equipment, monthly: Math.round(C.line.cost / C.line.life) }],
     place: 'factory', workers: 2, reps: 1, managers: {}, scale: 0.85, retailers: 8, awareness: 42, brand: 52, fresh: 1, model: 0,
     due: [], // customer invoices: { in: months left, amount }
     pay: Pay.start(), bonus: Bon.start(), people: P.start(seed), loss: 0, ytd: 0, taxYtd: 0, taxDue: 0,
@@ -189,7 +189,7 @@ export const halls = lines => Math.max(1, Math.ceil((lines || 0) / C.hall.lines)
 export const MOST_LINES = C.hall.lines * C.hall.most;
 /** What more lines cost at once: the lines, and the buildings for them. */
 /** What a production line costs to buy, to have and in wear, at today's prices. Whole kronor a month in wear. */
-export const lineCost = s => r(C.line.cost * Pay.prices(s) / 6000) * 6000, lineRent = s => Pay.cost(s, C.line.rent), lineWear = s => lineCost(s) / C.line.life, hallOnce = s => Pay.cost(s, C.hall.once);
+export const lineCost = s => r(C.line.cost * Pay.prices(s) / 6000) * 6000, lineRent = s => Pay.cost(s, C.line.rent), lineWear = s => r(lineCost(s) / C.line.life), hallOnce = s => Pay.cost(s, C.hall.once);
 /** Repairs of a line that is fully depreciated. They grow over five years to what a new one would cost in wear. */
 export const repair = (s, a) => a.left ? 0 : r(lineWear(s) * clamp((a.extra || 0) / C.line.life, 0, 1)), repairs = s => (s.lineAssets || []).reduce((n, a) => n + repair(s, a), 0);
 export const linesCost = (s, n) => n > 0 ? n * lineCost(s) + (halls(s.lines + n) - halls(s.lines)) * hallOnce(s) : 0;

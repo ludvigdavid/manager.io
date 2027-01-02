@@ -88,7 +88,7 @@ export function close(s, { cash, result, spend }, noise = true) {
   const v = find(s, s.plan.buy), t = terms(s, v), g = t.gets, hidden = flaw(s, v), name = M.about(v).name;
   cash('deals', g.cash + g.sold + (g.make ? 0 : g.gear) - t.price); s.b.loan += g.loan;
   if (g.units) { s.units += g.units; s.b.inventory += g.stock; }
-  if (g.make && v.lines) { s.b.equipment += g.gear; let rest = g.gear; for (let i = 0; i < v.lines; i++) { const n = i === v.lines - 1 ? rest : r(g.gear / v.lines); rest -= n; s.lineAssets.push({ left: n, monthly: C.line.cost / C.line.life }); } s.newLines = (s.newLines || 0) + v.lines; s.plan.workers += g.people; }
+  if (g.make && v.lines) { s.b.equipment += g.gear; let rest = g.gear; for (let i = 0; i < v.lines; i++) { const n = i === v.lines - 1 ? rest : r(g.gear / v.lines); rest -= n; s.lineAssets.push({ left: n, monthly: r(C.line.cost / C.line.life) }); } s.newLines = (s.newLines || 0) + v.lines; s.plan.workers += g.people; }
   if (t.had) { s.b.shares -= t.had; delete s.shares[v.id]; }
   const paid = t.price + t.had - t.assets; s.b.goodwill += Math.max(0, paid); if (paid < 0) result('disposal', -paid); // less than what can be counted is a gain
   s.plan.reps += g.reps; if (t.joining) spend('other', 'running', t.joining, 'Joining companies'); s.sat = clamp(s.sat - D.upset, 0, 100);

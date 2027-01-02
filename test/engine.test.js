@@ -1468,3 +1468,8 @@ test('a company from before keeps the market it had, and a restart gives the sam
   const c = Cl.make('K7Q2M4'); c.moved = true; c.told = 20; const back = Cl.again({ climate: c }); assert(!back.moved && !back.told); assert.equal(back.code, 'K7Q2M4'); newGame({ seed: 1 }); assert.equal(Co92.qualities[0].buy, 335);
 });
 test('most markets leave room for more than one kind of company: none is too poor for everybody', () => { for (let i = 0; i < 300; i++) assert(Cl.life(Cl.make(Cl.codeOf(i * 104729 + 77)).v) > -0.6); });
+test('the books are in whole kronor in every market', () => {
+  for (let i = 0; i < 40; i++) { let s = newGame({ seed: i, level: 'easy', climate: Cl.make(Cl.codeOf(i * 7919 + 5)), setup: { place: 'factory' } }); s.b.cash += 5e6; s.b.capital += 5e6; s.plan.lines = 1;
+    for (let k = 0; k < 4 && !s.over; k++) { s.plan.make = 200; s = step(s); assert(balances(s.b), `${i} ${k}`); assert(Object.values(s.b).every(Number.isInteger), JSON.stringify(s.b)); } }
+  Cl.use({ climate: Cl.ordinary() });
+});
