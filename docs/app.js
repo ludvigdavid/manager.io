@@ -65,7 +65,7 @@ import * as Fp from './fpa.js';
 import * as Ah from './ahead.js';
 import * as Fa from './analyst.js';
 
-export const VERSION = '0.92.0';
+export const VERSION = '0.92.1';
 const $ = id => document.getElementById(id), fmt = E.fmt, NB = '\u00a0';
 const kr = n => fmt(n) + NB + 'kr', signed = n => (n > 0 ? '+' : '') + fmt(n);
 
@@ -467,7 +467,7 @@ function pairNow(price = E.shelfPrice(s)) {
   return { price, goods, ship, left: adds, adds, shop, shopAdds: shop - goods, fixed, even: adds > 0 ? Math.ceil(fixed / adds) : null };
 }
 /* The sums on Home, for the month that is about to be closed: everything that will be booked whatever you sell, what the pairs you order or make cost, and how many must be sold to cover both. It follows the plan at once. */
-const sumUp = () => { const x = Price.plan(s), money = v => short2(Math.round(v)); return { x, v: { fixed: money(x.fixed), vary: money(x.vary), all: money(x.all), need: x.need === null ? 'None' : pcsOf(x.need), gets: kr(x.gets), note: coverNote(x) } }; };
+const sumUp = () => { const x = Price.plan(s), money = v => short2(Math.round(v)); return { x, v: { fixed: money(x.fixed), vary: money(x.vary), all: money(x.all), need: x.need === null ? 'None' : pcsOf(x.need), gets: kr(x.gets), note: coverNote(x), sum: money(x.all), line: x.need === null ? 'You lose money on each pair' : `Sell ${pcsOf(x.need)} to cover it` } }; };
 const coverNote = x => x.need === null ? 'You lose money on each pair, so no number is enough' : x.profit === null ? 'The price doesn\u2019t cover what a pair costs, so selling more doesn\u2019t give a profit' : x.profit ? `For a profit it takes ${pcsOf(x.profit)}, ${x.need !== null && x.profit < x.need ? 'as shoes you don\u2019t sell stay in stock' : 'as shoes from stock have a cost too'}` : x.have !== null && x.need > x.have ? `You only have ${pcsOf(x.have)} to sell this month` : '';
 /* The same month with the reasons: what was paid once, and beside it what the month that comes needs with the choices as they are now. */
 const pcsOf = n => `${fmt(n)}${NB}pairs`;
@@ -490,7 +490,7 @@ function closesSheet() {
     <h3>Spend in ${m}</h3><section class="pan list">${wline('All costs before tax', kr(x.books), 'As in the income statement')}${wline(x.goods ? 'The shoes and delivery' : 'Delivery', `\u2212${kr(x.sent + x.goods)}`, 'Counted in what you get for a pair')}${x.stock ? wline(x.stock > 0 ? 'Put in stock' : 'Taken from stock', sign(x.stock), x.stock > 0 ? 'Paid for, but not sold yet' : 'Paid for earlier') : ''}${wline('Spend', kr(x.spend), '', 'sum')}</section>
     <section class="pan list icons">${row({ a: 'costpart', id: 'all', icon: 'bars', t: `All costs in ${m}`, sub: 'Fixed and variable, month by month' })}</section><button class="pri" data-a="shut">Done</button>`);
 }
-const prodCard = () => { const { v } = sumUp(), o = Va.before(s), b = (k, t, sign) => `<button data-a="planpart" data-id="${k}">${t}${ic('go', 'go')}<b id="pd-${k}">${v[k]}</b></button>${sign ? `<i>${sign}</i>` : ''}`; return `<section class="pan prod"><p class="pm">Costs in ${E.dated(s.month)}</p><div class="sumr">${b('fixed', 'Fixed', '+')}${b('vary', 'Variable', '=')}${b('all', 'Total')}</div><button class="pt0" data-a="planpart" data-id="all"><span class="pg"><span>Sell to cover it<b id="pd-need">${v.need}</b></span><span>You get for a pair<b id="pd-gets">${v.gets}</b></span></span><span class="pn sm" id="pd-note" ${v.note ? '' : 'hidden'}>${v.note}</span></button>${o ? pastRows(o) : ''}</section>`; };
+const prodCard = () => { const { v } = sumUp(), o = Va.before(s), b = (k, t, sign) => `<button data-a="planpart" data-id="${k}">${t}${ic('go', 'go')}<b id="pd-${k}">${v[k]}</b></button>${sign ? `<i>${sign}</i>` : ''}`; const on = !set.costs; return `<section class="pan prod${on ? ' on' : ''}"><button class="chead" data-a="foldcosts" aria-expanded="${on}"><span class="t">Costs in ${E.monthName(s.month)}<small id="pd-line">${v.line}</small></span><b id="pd-sum">${v.sum}</b>${ic('go', 'go')}</button><div class="fold"><div><div class="sumr">${b('fixed', 'Fixed', '+')}${b('vary', 'Variable', '=')}${b('all', 'Total')}</div><button class="pt0" data-a="planpart" data-id="all"><span class="pg"><span>Sell to cover it<b id="pd-need">${v.need}</b></span><span>You get for a pair<b id="pd-gets">${v.gets}</b></span></span><span class="pn sm" id="pd-note" ${v.note ? '' : 'hidden'}>${v.note}</span></button>${o ? pastRows(o) : ''}</div></div></section>`; };
 const paintProd = () => { if (!document.querySelector('.prod')) return; const { v } = sumUp(); for (const k in v) slot('pd-' + k, v[k]); $('pd-note').hidden = !v.note; };
 /* What is behind the sums: each fixed cost, the pairs, or both with how the number to sell is worked out. */
 function planPart(kind) {
@@ -2505,6 +2505,7 @@ const A = {
   tour: id => { if (id === 'end') { tour(-1); tab = 'home'; draw(true); toTop(); } else tour(+id); }, tipok: (id, _, el) => { set.seen[id] = true; keepSet(); el.closest('.tip').remove(); },
   tipson: (_, __, el) => { set.tips = !set.tips; if (set.tips) set.seen = {}; keepSet(); el.setAttribute('aria-checked', set.tips); }, taketour: () => { shut(); tour(0); },
   backto: () => { const f = ui.from; delete ui.from; tab = f.tab; draw(true); scrollTo(0, f.y); },
+  foldcosts: () => { set.costs = set.costs ? '' : 'shut'; keepSet(); const p = document.querySelector('.prod'); p.classList.toggle('on', !set.costs); p.querySelector('.chead').setAttribute('aria-expanded', !set.costs); },
   foldtrend: () => { set.chart = ui.peek || !set.chart ? 'shut' : ''; delete ui.peek; keepSet(); draw(); drawTrend(); },
   tab: (id) => { if (busy) return; delete ui.from; delete ui.peek; if (touring >= 0) return tour(Guide.TOUR.findIndex(x => x[0] === id)); const same = tab === id; tab = id; draw(!same); scrollTo({ top: 0, behavior: same ? 'smooth' : 'auto' }); },
   check: () => lookForUpdate(), update: () => update(),
