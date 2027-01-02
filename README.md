@@ -6,6 +6,7 @@ A business simulation for the phone. You run a small sneaker company one month a
 |---|---|
 | `docs/company.js` | Everything about the company: product, prices, season, channels, costs. Change this file to play another business. |
 | `docs/climate.js` | The market a company starts in. A six-character code draws hidden causes, and about 120 factors in `company.js` follow them. |
+| `docs/reveal.js` | The words for a market, shown when a run is over: its causes, its figures and the large change. A new factor in `climate.js` needs a name here. |
 | `docs/engine.js` | The model. Pure functions, whole kronor, balanced postings. `step(state)` plays a month, `forecast(state)` plays it without chance. |
 | `docs/budget.js` | Budget and required margins in three levels (sales, production and delivery, overhead and financing), then tax and net profit |
 | `docs/proposal.js` | The budget the CFO proposes, what each line builds on, and what a no leads to |

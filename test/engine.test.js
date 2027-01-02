@@ -1473,3 +1473,8 @@ test('the books are in whole kronor in every market', () => {
     for (let k = 0; k < 4 && !s.over; k++) { s.plan.make = 200; s = step(s); assert(balances(s.b), `${i} ${k}`); assert(Object.values(s.b).every(Number.isInteger), JSON.stringify(s.b)); } }
   Cl.use({ climate: Cl.ordinary() });
 });
+test('a market can be explained when the run is over: every factor has a name, and the large change says what it moved', async () => {
+  const Rv = await import('../docs/reveal.js'); for (const f of Cl.FACTORS) assert(Rv.named(f.key)?.[1], f.key);
+  for (let i = 0; i < 80; i++) { const c = Cl.make(Cl.codeOf(i * 7919 + 5)); Cl.use({ climate: c }); const m = Rv.market(c), x = Rv.change(c); Cl.use({ climate: Cl.ordinary() }); assert.deepEqual([Rv.market(c), Rv.change(c)], [m, x], 'the same whichever market is in place');
+    assert(m.strong.length >= 2 && m.far.length === 8 && m.four.length === 4 && x.rows.length, c.code); assert(!/NaN|undefined|null|Infinity/.test(JSON.stringify([m, x])), c.code); }
+});

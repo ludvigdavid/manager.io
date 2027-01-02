@@ -207,11 +207,18 @@ export function use(s) {
 export function pass(s, busy) {
   const c = s.climate, x = shiftOf(c); if (!x || c.moved || c.blind || busy) return null;
   if (!c.told) { if (s.month >= c.later.m) { c.told = s.month; return { title: x.soon[0], text: x.soon[1] }; } return null; }
-  if (s.month < c.told + x.ahead) return null; c.moved = true; use(s); return { title: x.now[0], text: x.now[1] };
+  if (s.month < c.told + x.ahead) return null; c.moved = true; c.at = s.month; use(s); return { title: x.now[0], text: x.now[1] };
 }
 /** The company for somebody who looks ahead: nobody knows what will change. */
 export const blind = s => { if (s.climate?.later) s.climate.blind = true; return s; };
 /** The same market from the beginning, for another try. */
-export const again = s => { const c = own(s) ? structuredClone(s.climate) : ordinary(); delete c.told; delete c.blind; if ('moved' in c) c.moved = false; return c; };
+export const again = s => { const c = own(s) ? structuredClone(s.climate) : ordinary(); delete c.told; delete c.blind; delete c.at; if ('moved' in c) c.moved = false; return c; };
 /** True when the market isn't the ordinary one. */
 export const own = s => !!s.climate?.code && s.climate.code !== 'old';
+/** For the page that shows the market afterwards: where every factor is now, was from the start, and is in an ordinary market. by: how many times the ordinary value, for those that are counted so. moved: with the large change. */
+export const look = (c, moved = false) => FACTORS.map(f => {
+  const n = f.key === 'season.peaks' ? 1 : f.key === 'season.autumn' ? 0 : PLAIN.get(f.key).find(x => x[2])?.[2] ?? 0, t = place({ ...c, moved }, f.key);
+  return { key: f.key, t, ordinary: n, value: at(f, t, n), by: f.x || f.key === 'season.peaks' ? at({ ...f, x: 1, s: 0, r: 0 }, t, 1) : null };
+});
+/** The large change of a market: its news, which factors it moves, and about when it comes. */
+export const change = c => { const x = shiftOf(c); return x ? { soon: x.soon, now: x.now, keys: Object.keys(x.to), m: c.at ?? (c.told ?? c.later.m) + x.ahead, moved: !!c.moved } : null; };
