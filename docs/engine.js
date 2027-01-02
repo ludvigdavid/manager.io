@@ -33,9 +33,10 @@ import * as De from './deals.js';
 import * as Sa from './shares.js';
 import * as Mn from './mna.js';
 import { copy } from './copy.js';
+import * as Cl from './climate.js';
 
 export const SAVE_VERSION = 21;
-export const TAX = 0.206;
+export let TAX = C.tax; Cl.changed(() => { TAX = C.tax; });
 export const OVERDRAFT_RATE = 0.18;
 export const FACTORING = 0.06; // what a finance company usually keeps when it buys your invoices
 export const RUN_MONTHS = 36;
@@ -77,13 +78,14 @@ function rnd(s) {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-export function newGame({ name = C.defaultName, owner = '', level = 'normal', seed = Date.now() | 0, setup } = {}) {
+export function newGame({ name = C.defaultName, owner = '', level = 'normal', seed = Date.now() | 0, setup, climate = Cl.ordinary() } = {}) {
+  Cl.use({ climate });
   const L = LEVELS[level];
   const equipment = 390000, loan = 400000;
   const b = { cash: L.cash, receivables: 0, inventory: 0, equipment, goodwill: 0, shares: 0, payables: 0, taxDebt: 0, bonusDebt: 0, loan, retained: 0 };
   b.capital = b.cash + b.equipment - b.loan;
   const s = {
-    v: SAVE_VERSION, name, level, help: Coach.byLevel(level), seed, month: 0, over: false, finished: false,
+    v: SAVE_VERSION, climate, name, level, help: Coach.byLevel(level), seed, month: 0, over: false, finished: false,
     b, units: 0, lines: 1, lineAssets: [{ left: equipment, monthly: C.line.cost / C.line.life }],
     place: 'factory', workers: 2, reps: 1, managers: {}, scale: 0.85, retailers: 8, awareness: 42, brand: 52, fresh: 1, model: 0,
     due: [], // customer invoices: { in: months left, amount }
@@ -104,6 +106,7 @@ export function newGame({ name = C.defaultName, owner = '', level = 'normal', se
 
 /** Brings a saved game from an older version up to date. Returns null if it can't be used. */
 export function upgrade(s) {
+  if (s?.history) { s.climate ||= Cl.before(); Cl.use(s); } // 0.92: every company was in the same market
   if (s?.v === 1) { // 0.1 and 0.2: one line for cost of shoes, one for rent, no budget
     for (const h of s.history) {
       const p = h.pl, lab = Math.min(-p.cogs, h.sold * labour(s)), lines = h.lines * C.line.rent;
@@ -372,10 +375,10 @@ export const standing = s => (s.abroad ? s.brand : Math.max(s.brand, (26 + 0.36 
 const learns = s => 0.07 + 0.09 * Math.max(0, 1 - s.month / 12);
 /** What draws people to the player this month if nobody else had changed: on, sh: online and in shops, back: those who return, by group of buyers. */
 function draw(s) {
-  const q = quality(s), p = promo(s), at = Ch.prefs(s.abroad), strict = Y.strict(s), level = LEVELS[s.level].demand, year = s.seasons || C.season, trend = s.market.factor * s.fresh, taste = (s.taste?.[q.id] || 1) * (s.rivals ? Ch.interest(s.rivals, s.abroad, q.id, s.month) : 1);
+  const q = quality(s), p = promo(s), at = Ch.prefs(s.abroad), strict = Y.strict(s), level = LEVELS[s.level].demand, year = s.seasons || C.season, trend = s.market.factor * s.fresh, taste = (s.abroad ? s.taste?.[q.id] || 1 : C.taste[q.id]) * (s.rivals ? Ch.interest(s.rivals, s.abroad, q.id, s.month) : 1);
   const many = trend * taste * level * (s.scale || 1) * q.reach, month = year[s.month % 12] * many * Y.lift(s, q.id), order = year[(s.month + 1) % 12] * many * Y.shopLift(s, q.id); // shops order for the month after
   const worth = Pc.ref(s) * Pc.newer(s) * Pay.prices(s) * (s.dear || 1) * (0.86 + standing(s) / 360), aware = clamp(s.awareness + (Ads.lift(s.plan.ads, 'aware', adPower(s), s) + Cam.lift(s, 'aware')) * (1 - s.awareness / 100), 0, 100);
-  const feel = Ch.name(standing(s), at), dear = shelfPrice(s) / worth - 1, web = Ch.times(Ch.price(q.id, dear, at, strict), Ch.cares(s.sat, at)), shop = Ch.price(q.id, s.plan.price / worth - 1, at, strict * C.choice.shops), asked = Ch.total(web) || 1e-9;
+  const feel = Ch.name(standing(s), at), dear = shelfPrice(s) / worth - 1, known = Ch.named(standing(s), at), web = Ch.times(Ch.times(Ch.price(q.id, dear, at, strict), Ch.cares(s.sat, at)), known), shop = Ch.times(Ch.price(q.id, s.plan.price / worth - 1, at, strict * C.choice.shops), known), asked = Ch.total(web) || 1e-9;
   // New customers have to know the brand. Those who come back care less about the price and about what others do
   const lift = p.back ? 1 : p.old && clearing(s) ? p.old : p.lift, appeal = feel * month * lift * Pc.bargain(s) * Pc.trust(s) * Ch.service(s.sat, at), organic = 760 * C.customers.fresh * C.ads.organic * Math.pow(aware / 50, 0.9) * appeal;
   // A click becomes an order more often when the price feels fair, people speak well of you and the season is right
@@ -492,7 +495,7 @@ export function cleanPlan(s) {
 
 /** Plays one month. Returns a new state; the old one is left alone. noise = false gives the forecast, and rivals lets the other companies move in it. */
 export function step(old, { noise = true, rivals = noise } = {}) {
-  const s = cleanPlan(copy(old));
+  Cl.use(old); const s = cleanPlan(copy(old));
   if (s.over) return s;
   if (noise) { Change.note(s); After.note(s); }
   const pl = zero(PL), cf = zero(CF), open = { ...s.b }, plan = s.plan, notes = [], count = Pn.note(s), ads = plan.ads;
@@ -743,6 +746,7 @@ export function step(old, { noise = true, rivals = noise } = {}) {
   if (noise) After.learn(s);
   if (noise && plan.ads.pr) { const u = rnd(s), c = Ads.find('pr'); s.press = c.luck.find(x => u < x[0])[1]; if (s.press > 3 && !s.news) s.news = { title: 'The newspapers are writing about your shoes', text: 'Your PR agency got a long article printed, and others picked it up.' }; else if (s.press < 0 && !s.news) s.news = { title: 'An article went the wrong way', text: 'A journalist your PR agency invited wrote about what the shoes cost to make. It hurts the reputation a little.' }; } else delete s.press;
   if (noise && s.camps) { const x = Cam.month(s, rnd); if (x && !s.news) s.news = x; }
+  if (noise && !s.over) s.news ||= Cl.pass(s, !!s.news);
   if (noise && plan.adsBy && has(s, 'marketing')) plan.ads = Ads.divide(s, plan.adTotal);
   if (noise && plan.follow && has(s, 'production')) plan.make = followed(s);
   const wasMake = plan.make, chosen = plan.wish; cleanPlan(s);

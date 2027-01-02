@@ -804,7 +804,7 @@ test('news about an update is short and never cut in the middle of a word', asyn
 });
 
 test('a new price applies at once, and the customers who are used to the old one answer', () => {
-  const own = { low: 750, premium: 1390 }, grown = position => { let s = newGame({ seed: 21, level: 'normal', setup: { place: 'factory', position } }); for (let i = 0; i < 14; i++) { bots.careful(s); s.plan.price = own[position]; s = step(s); } return s; };
+  const own = { low: 750, premium: 1390 }, grown = position => { let s = newGame({ seed: 21, level: 'normal', setup: { place: 'factory', position } }); for (let i = 0; i < 14; i++) { bots.careful(s); s.plan.price = own[position]; if (i === 6 && position === 'low') s.plan.lines = 1; s = step(s); } return s; }; // room for the pairs, so that only the price moves what people think
   const after = (s, f, n = 8) => { let x = JSON.parse(JSON.stringify(s)), left = 0, again = 0; const b = x.plan.price; for (let i = 0; i < n; i++) { bots.careful(x); x.plan.price = Math.round(b * f(i) / 10) * 10; x = step(x, { noise: false }); const h = x.history.at(-1); left += h.left?.lost || 0; again += h.again; } return { x, left, again }; };
   const low = grown('low'), fine = grown('premium'), same = after(low, () => 1), up = after(low, () => 1.25), steps = after(low, i => Math.min(1.25, 1.05 + 0.03 * i)), top = after(fine, () => 1.25);
   assert.equal(after(low, () => 1.25, 1).x.history.at(-1).left.lost > 0, true); assert(same.left < 3 && up.left > steps.left * 0.85 && steps.left > 0, `${same.left} ${up.left} ${steps.left}`);
@@ -1439,3 +1439,32 @@ test('spend in an earlier month is the total that stood on Home before it was cl
     for (let i = 0; i < 8 && !s.over; i++) { s.plan.make = Math.min(150 + i * 10, En.capacity(s)); En.cleanPlan(s); const x = P.plan(s), late = En.saving(s); s = step(s); const h = s.history.at(-1), y = Va.closed(h); if (h.pl.bonus || h.pl.losses || h.aged) continue; assert(Math.abs(y.spend - x.all) <= Math.max(5, x.made.n, late * 2), `${place} ${i}: ${y.spend} against ${x.all}`); assert.equal(y.got - y.spend, h.pl.pretax - y.stock); assert.equal(y.sales, h.pl.revenue); }
     const b = Va.before(s); assert.equal(b.list[0].m, s.month - 1); assert.equal(b.mean.orders, Math.round(b.list.reduce((a, x) => a + x.orders, 0) / b.list.length)); }
 });
+
+/* ---------- 0.92: a different market every run ---------- */
+const Cl = await import('../docs/climate.js'), { COMPANY: Co92 } = await import('../docs/company.js');
+const facts = () => JSON.stringify([Co92.prefs, Co92.taste, Co92.size, Co92.qualities, Co92.season, Co92.rivals, Co92.choice, Co92.places, Co92.suppliers, Co92.channels, Co92.bank, Co92.markets, Co92.managers, Co92.cycle, Co92.tax, Co92.lineup]);
+test('a market code always gives the same market, and the ordinary one comes back unchanged', () => {
+  Cl.use({ climate: Cl.ordinary() }); const plain = facts(), seen = new Set();
+  for (let i = 0; i < 60; i++) { const code = Cl.codeOf(i * 7919 + 5), c = Cl.make(code); assert.deepEqual(Cl.make(code), c); Cl.use({ climate: c }); const now = facts(); assert.notEqual(now, plain); assert(!/null|NaN/.test(now.replace(/"[a-z]+":null/g, ''))); seen.add(now);
+    assert.equal(new Set(c.four).size, 4); for (const f of Cl.FACTORS) assert(Math.abs(c.v[f.key]) <= 1, f.key); Cl.use({ climate: Cl.ordinary() }); assert.equal(facts(), plain); }
+  assert.equal(seen.size, 60);
+});
+test('codes can be written by hand', () => { assert.equal(Cl.read(' k7q-2m4 '), 'K7Q2M4'); for (const x of ['', 'K7Q2M', 'K7Q2M44', 'K7Q2I0', null]) assert.equal(Cl.read(x), null); for (let i = 0; i < 50; i++) assert.equal(Cl.read(Cl.any()).length, 6); });
+test('every factor lands inside its range, lowest at -1 and highest at 1', () => {
+  for (const f of Cl.FACTORS) for (const now of f.x ? [100, 250] : [(f.lo + f.hi) / 2]) { const lo = f.x ? now * f.lo : f.lo, hi = f.x ? now * f.hi : f.hi, near = (a, b) => assert(Math.abs(a - b) <= (f.s || (f.r ? 1 : 1e-9)) + 1e-9, `${f.key} ${a} ${b}`); near(Cl.at(f, -1, now), lo); near(Cl.at(f, 1, now), hi); near(Cl.at(f, 0, now), now); assert(Object.values(f.causes).reduce((a, n) => a + n * n, 0) < 1, f.key); }
+});
+test('two companies in different markets never disturb each other', () => {
+  const go = (c, n, between = () => {}) => { let s = newGame({ seed: 5, climate: c }); for (let i = 0; i < n; i++) { between(); s.plan.make = 300; s = step(s); } return s; };
+  const a = Cl.make('K7Q2M4'), b = Cl.make('ABCDEF'), alone = go(structuredClone(a), 10), mixed = go(structuredClone(a), 10, () => step(newGame({ seed: 1, climate: structuredClone(b) }))); assert.deepEqual(mixed, alone);
+});
+test('the large change comes after news about it, once, and nobody who looks ahead knows', () => {
+  for (const code of ['K7Q2M4', 'ABCDEF', 'H4H4H4', 'ZZZ999']) { let s = newGame({ seed: 7, level: 'easy', climate: Cl.make(code) }), told = 0, moved = 0; s.b.cash += 5e7; s.b.capital += 5e7;
+    while (s.month < 60) { s.plan.make = 300; const was = s.climate; s = step(s); assert(balances(s.b)); if (s.climate.told && !was.told) { told = s.month; assert(s.news.title); } if (s.climate.moved && !was.moved) { moved = s.month; assert(s.news.title); } }
+    assert(told >= 14 && moved >= told + 3, `${code} ${told} ${moved}`);
+    let t = Cl.blind(newGame({ seed: 7, level: 'easy', climate: Cl.make(code) })); t.b.cash += 5e7; t.b.capital += 5e7; while (t.month < 60) { t.plan.make = 300; t = step(t); } assert(!t.climate.told && !t.climate.moved); }
+});
+test('a company from before keeps the market it had, and a restart gives the same market from the beginning', () => {
+  const old = JSON.parse(readFileSync(new URL('./save-0.17.json', import.meta.url), 'utf8')), s = En.upgrade(old.s || old); assert.equal(s.climate.code, 'old'); assert.equal(Co92.qualities[0].buy, 390); assert.equal(Co92.choice.mix.premium.mid, 0.33);
+  const c = Cl.make('K7Q2M4'); c.moved = true; c.told = 20; const back = Cl.again({ climate: c }); assert(!back.moved && !back.told); assert.equal(back.code, 'K7Q2M4'); newGame({ seed: 1 }); assert.equal(Co92.qualities[0].buy, 335);
+});
+test('most markets leave room for more than one kind of company: none is too poor for everybody', () => { for (let i = 0; i < 300; i++) assert(Cl.life(Cl.make(Cl.codeOf(i * 104729 + 77)).v) > -0.6); });

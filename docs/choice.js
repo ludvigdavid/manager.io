@@ -10,7 +10,7 @@ export const each = f => Object.fromEntries(IDS.map(k => [k, f(k)]));
 export const nobody = () => each(() => 0);
 export const add = (...l) => each(k => l.reduce((a, o) => a + o[k], 0));
 export const times = (o, n) => each(k => o[k] * (typeof n === 'number' ? n : n[k]));
-const EVEN = { mix: { low: 1, mid: 1, high: 1 }, price: 1, name: 1, service: 1, habit: 1 };
+const EVEN = C.prefs;
 /** What people in a country care about, compared with home. */
 export const prefs = id => (id && C.markets.find(x => x.id === id)?.prefs) || EVEN;
 
@@ -18,6 +18,8 @@ export const prefs = id => (id && C.markets.find(x => x.id === id)?.prefs) || EV
 export const price = (quality, dear, p = EVEN, strict = 1) => each(k => X.mix[quality][k] * p.mix[k] * Math.exp(-X.price[k] * p.price * strict * clamp(dear, -0.6, 3)));
 /** What a good or a bad name does. Counts more in some countries than in others. */
 export const name = (brand, p = EVEN) => { const f = 0.45 + brand / 95, usual = 1.05; return usual * Math.pow(f / usual, p.name); };
+/** The groups don't look at the name equally much: what each adds to or takes from name(). Those who compare prices hardly ask who made the shoe. */
+export const named = (brand, p = EVEN) => { const f = name(brand, { name: 1 }) / 1.05; return each(k => Math.pow(f, p.name * (X.name[k] - 1))); };
 /** What delivery, answers and earlier customers say. 1 when people are as pleased as they usually are. */
 export const service = (sat, p = EVEN) => clamp(1 + (sat - 60) / 200 * p.service, 0.4, 1.6);
 

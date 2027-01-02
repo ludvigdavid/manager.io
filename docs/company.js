@@ -5,6 +5,13 @@ export const COMPANY = {
   product: 'sneakers', unit: 'pair', units: 'pairs',
   // January to December
   season: [0.82, 0.85, 1.05, 1.18, 1.2, 1.0, 0.86, 1.06, 1.08, 0.98, 1.1, 1.3],
+  // What customers at home care about, how much they like each kind of shoe, and how many they are. 1 is ordinary. climate.js changes these and many of the other figures in this file for each company
+  prefs: { mix: { low: 1, mid: 1, high: 1 }, price: 1, name: 1, service: 1, habit: 1 }, taste: { basic: 1, standard: 1, premium: 1 }, size: 1,
+  // The business cycle: how long and strong it is, how strong the slow trend between kinds of shoes is, the central bank's rate in ordinary times, and the risk that a shop fails in a month
+  cycle: { length: 1, strong: 1, trend: 1, rate: 0.025, risk: 0.02 },
+  // The raise in an ordinary year in percent, the part of the profit that goes to tax, how much likelier somebody quits for each percent they earn too little, and how fast others copy a shoe that sells
+  inflation: 3, tax: 0.206, quits: 0.03, copying: 1,
+  lineup: ['pocket', 'holm', 'neon', 'midtown'], // the competitors that are there from the start
   // What it costs to be seen, compared with an ordinary month
   adSeason: [0.82, 0.88, 0.95, 1, 1.02, 1, 0.9, 0.95, 1, 1.05, 1.25, 1.32],
   price: { min: 300, max: 2500, step: 10, start: 990, rivals: 6, rest: 6 },
@@ -15,9 +22,9 @@ export const COMPANY = {
   bank: { under: 12, rescue: 1, solid: 25, dear: 0.0018, keep: 1000000, save: 0.01, room: 0.15, lend: [20000000, 0.25] }, // keep, save: what stands on the account above this earns interest. room: the overdraft as a part of an ordinary month's sales. lend: the most the bank lends, and the part of a year's sales it stretches to in a large company,
   wholesaleShare: 0.68, // what a retailer pays, as a share of the online price
   qualities: [
-    { id: 'basic', name: 'Basic', note: 'Synthetic upper, simple sole', material: 150, buy: 390, ref: 790, target: 38, reach: 1.6, speed: 1.25, bulk: 0.5 },
+    { id: 'basic', name: 'Basic', note: 'Synthetic upper, simple sole', material: 130, buy: 335, ref: 790, target: 38, reach: 1.6, speed: 1.45, bulk: 0.5 },
     { id: 'standard', name: 'Standard', note: 'Leather mix, cushioned sole', material: 245, buy: 520, ref: 1000, target: 56, reach: 1, speed: 1, bulk: 0.2 },
-    { id: 'premium', name: 'Premium', note: 'Full leather, made to be resoled', material: 370, buy: 700, ref: 1340, target: 80, reach: 0.5, speed: 0.85, bulk: 0.08 },
+    { id: 'premium', name: 'Premium', note: 'Full leather, made to be resoled', material: 370, buy: 720, ref: 1340, target: 80, reach: 0.5, speed: 0.85, bulk: 0.08 },
   ],
   // small: only for a company without its own production, when the owner does most of it
   channels: [
@@ -177,10 +184,10 @@ export const COMPANY = {
   ],
   // How buyers choose between all companies. mix: which groups an ordinary shoe of each kind is bought by, price: how hard they take each percent above what the shoe is worth. shops: the same for shops compared with online.
   // out: those who buy nothing or something else, against all who buy. you: an ordinary company in the player's place. grows: how much more people come to want each kind, and the month it goes fastest.
-  // care: how much delivery and service mean to each group.
+  // care: how much delivery and service mean to each group. name: the same for the reputation.
   // rich and entry: the return on capital that draws new companies, and how fast. fat: the margin in percent that makes sellers undercut each other. most: how many there is room for. left: long losses, in percent of sales, that make one leave.
-  choice: { mix: { basic: { low: 0.6, mid: 0.33, high: 0.07 }, standard: { low: 0.26, mid: 0.52, high: 0.22 }, premium: { low: 0.07, mid: 0.33, high: 0.6 } }, price: { low: 4.4, mid: 3, high: 1.7 }, care: { low: 0.15, mid: 1, high: 1.3 }, shops: 0.84, out: 0.45, you: 750,
-    grows: { basic: [0.04, 10], standard: [0.16, 24], premium: [0.34, 40] }, rich: [0.14, 0.4], entry: 0.09, most: 8, left: -5, fat: 13 },
+  choice: { mix: { basic: { low: 0.66, mid: 0.3, high: 0.04 }, standard: { low: 0.22, mid: 0.58, high: 0.2 }, premium: { low: 0.03, mid: 0.25, high: 0.72 } }, price: { low: 4.4, mid: 3, high: 1.7 }, care: { low: 0.15, mid: 1, high: 1.3 }, name: { low: 0.4, mid: 1, high: 1.2 }, shops: 0.84, out: 0.45, you: 750,
+    grows: { basic: [0.14, 18], standard: [0.18, 24], premium: [0.22, 34] }, rich: [0.14, 0.4], entry: 0.09, most: 8, left: -5, fat: 13 },
   // Customers who come back. care: how much the price level matters, bears: how much above the usual price they accept, hurt: orders lost beyond that, quits: how many leave for good a month.
   // up and down: how much of the way people get used to a higher and a lower price in a month, promo: the same for a sale. believe and notice: a better and a worse material. fickle: what each extra change in memory months costs. launch: a price that goes up with a new model and down once within so many months doesn't count, newer: how long people accept the higher one, rise: how much of the rise and at most how much they think the new shoe is worth on top. calm: how much of a sale that clears old stock is remembered
   crowd: { middle: 990, up: 0.16, down: 0.3, promo: 0.12, believe: 0.3, notice: 0.5, bargain: 0.7, memory: 6, launch: 12, newer: 6, rise: [0.6, 0.06], calm: 0.1, felt: 0.02, fickle: 0.07, many: 250, model: 0.12, better: 0.25, shine: 0.08, sat: 45, brand: 9, cheapens: 30, most: { sat: 25, brand: 5 },

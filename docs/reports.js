@@ -42,7 +42,7 @@ export const TEXT = {
   ebit: ['EBIT (operating profit)', 'Earnings before interest and taxes. EBITDA minus depreciation and any loss on sold equipment, so the equipment is paid for here. It shows how good the business is, no matter how it is financed.'],
   interest: ['Interest', 'On the loan and on any overdraft, minus what the bank pays on a large balance.'],
   pretax: ['EBT (profit before tax)', 'Earnings before taxes. Level 3, EBIT minus interest. What is left after overhead, salaries and the bank.'],
-  tax: ['Tax', '20.6% of the profit for the year so far. It is paid in January.'],
+  tax: ['Tax', 'A fixed part of the profit for the year so far. It is paid in January.'],
   net: ['Net profit', 'What the company earned after everything.'],
   cash: ['Cash', 'Money in the bank. If the account is below zero it is an overdraft, and that is a debt.'],
   fixedAssets: ['Total fixed assets', 'What the company keeps and uses for years.'],

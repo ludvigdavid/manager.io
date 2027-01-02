@@ -5,6 +5,7 @@ import * as E from './engine.js';
 import * as Y from './economy.js';
 import * as Mk from './markets.js';
 import * as Ch from './choice.js';
+import * as Cl from './climate.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const r = Math.round, ten = (x, p = 1) => clamp(r(x / 10) * 10, 500, r(1900 * p));
@@ -41,7 +42,7 @@ const book = (v, x) => { v.acc ||= { n: 0, ...Object.fromEntries(SUM.map(k => [k
 const file = (v, y, acc = v.acc) => { v.books = [...(v.books || []).filter(k => k.y !== y), { y, ...acc, b: { gear: v.b.equipment, stock: v.b.inventory, owed: 0, cash: v.b.cash, loan: v.b.loan, bills: 0, cap: v.cap } }].slice(-6); };
 /** The year before the player starts, played by themselves, so there is a report to read from the first day. What they own is what they start with. */
 function yearBefore(m, seed) {
-  const old = { seed: (seed ^ 0x1b873593) | 0, list: m.list.map(v => fresh({ ...info[v.id], id: v.id })) }, s = { plan: { price: C.price.start, quality: 'standard' }, history: [], rivals: old };
+  const old = { seed: (seed ^ 0x1b873593) | 0, list: m.list.map(v => fresh({ ...first(v.id), id: v.id })) }, s = { plan: { price: C.price.start, quality: 'standard' }, history: [], rivals: old };
   for (let i = 0; i < 12; i++) play(old, s, { month: i, mood: 1, pull: 0, price: C.price.start, quality: 'standard', ads: 0, want: 0, margin: 0, served: 0 });
   for (const v of m.list) { const o = old.list.find(x => x.id === v.id), k = o.books?.at(-1); if (k) { const { y, b, ...acc } = k; file(v, 0, acc); } }
   return m;
@@ -54,8 +55,10 @@ export function oldBooks(m) {
       file(v, y + 1, { n: l.length, rev, goods: r(goods), other: rev - r(goods) - wear - interest - pre - staff, staff, wear, interest, tax: pre - of(h => h.net) }); v.books.at(-1).b.cash = l.at(-1).cash;
     } }
 }
-export function newMarket(seed, defs = C.rivals) {
-  return yearBefore({ fit: 1, seed: (seed ^ 0x5bd1e995) | 0, list: defs.map(x => fresh(info[x.id])), flaws: flaws(seed) }, seed);
+/** The four at home. Those who would otherwise come later are older and larger when they are there from the start, about like the one they resemble. */
+const four = () => C.lineup.map(id => ({ id })), first = id => { const x = info[id], y = x.like && !x.land && C.lineup.includes(id) && C.rivals.find(z => z.id === x.like); return y ? { ...x, brand: y.brand, aware: y.aware, shops: y.shops, lines: y.lines, loan: y.loan, cash: y.cash, units: y.units, fresh: y.fresh, sat: y.sat } : x; };
+export function newMarket(seed, defs = four()) {
+  return yearBefore({ fit: 1, seed: (seed ^ 0x5bd1e995) | 0, list: defs.map(x => fresh(first(x.id))), flaws: flaws(seed) }, seed);
 }
 /** Some of them hide something that a buyer would have to pay for. Decided from the start, so nobody can try again. */
 export function flaws(seed) {
@@ -72,8 +75,8 @@ const worthTo = v => matter(v).ref * lvl(v) * dear(v) * (0.86 + v.brand / 360);
 /** The same rules as for the player: known brand, reputation, happy customers and price compared with what the shoe is worth. on and sh are divided between the groups of buyers. */
 export function own(v, { grown = 1, strict = 1 } = {}) {
   if (v.closed) return { online: 0, shops: 0, on: Ch.nobody(), sh: Ch.nobody() };
-  const x = info[v.id], q = matter(v), p = Ch.prefs(x.land), worth = worthTo(v), feel = Ch.name(v.brand, p) * q.reach * v.fresh * (x.taste?.[q.id] || 1) * grown * Ch.service(v.sat, p);
-  const on = Ch.times(Ch.times(Ch.price(q.id, shelf(v) / worth - 1, p, strict), Ch.cares(v.sat, p)), 760 * Math.pow(v.aware / 50, 0.9) * feel * (x.size || 1)), sh = Ch.times(Ch.price(q.id, v.price / worth - 1, p, strict * C.choice.shops), v.shops * 26 * feel * (0.7 + v.aware / 170));
+  const x = info[v.id], q = matter(v), p = Ch.prefs(x.land), worth = worthTo(v), feel = Ch.name(v.brand, p) * q.reach * v.fresh * (x.taste?.[q.id] || (x.land ? 1 : C.taste[q.id])) * grown * Ch.service(v.sat, p), known = Ch.named(v.brand, p);
+  const on = Ch.times(Ch.times(Ch.times(Ch.price(q.id, shelf(v) / worth - 1, p, strict), Ch.cares(v.sat, p)), known), 760 * Math.pow(v.aware / 50, 0.9) * feel * (x.size || 1)), sh = Ch.times(Ch.times(Ch.price(q.id, v.price / worth - 1, p, strict * C.choice.shops), known), v.shops * 26 * feel * (0.7 + v.aware / 170));
   return { online: Ch.total(on), shops: Ch.total(sh), on, sh };
 }
 const HABIT = 0.3;
@@ -90,8 +93,9 @@ const TIER = { basic: 0, standard: 1, premium: 2 };
 const overlap = (a, b) => [1, 0.55, 0.2][Math.abs(TIER[a] - TIER[b])];
 // They grow a little during the first year, the cheap one most, which GROWN allows for.
 const GROWN = { low: 1.35, mid: 1.22, high: 1.18 }, began = {};
-const START = id => began[id] ||= Ch.times((o => Ch.add(o.on, o.sh))(own(fresh(info[id]))), GROWN);
-const firstOnes = at => (at ? C.markets.find(x => x.id === at).rivals : C.rivals);
+const START = id => began[id] ||= Ch.times((o => Ch.add(o.on, o.sh))(own(fresh(first(id)))), GROWN);
+const firstOnes = at => (at ? C.markets.find(x => x.id === at).rivals : four());
+Cl.changed(() => { for (const k in began) delete began[k]; });
 /** An ordinary market: those who were there from the start, and an ordinary company in the player's place. */
 const usual = at => began['in ' + (at || '')] ||= Ch.add(...firstOnes(at).map(x => START(x.id)), Ch.times(Ch.price('standard', 0, Ch.prefs(at)), C.choice.you * (at ? 0.5 * C.markets.find(x => x.id === at).size : 1)));
 const placed = (m, v, month) => (v.entered === undefined ? Ch.times(START(v.id), Ch.interest(m, info[v.id].land, v.quality, month)) : Ch.nobody());
@@ -111,7 +115,7 @@ export const matched = s => (s.rivals ? s.rivals.list.filter(v => v.serves && !v
 function tempt(m, s, you) {
   const h = m.heat ||= { quality: you.quality, v: 0 }; if (h.quality !== you.quality) { h.quality = you.quality; h.v *= 0.3; }
   // Mostly the margin. The number of buyers only has to be large enough to be worth the trouble
-  h.v += (clamp((you.pull - 0.3) / 1.2, 0, 1) * clamp(((you.margin ?? 8) - 6) / 14, 0, 1) - h.v) * 0.07;
+  h.v += (clamp((you.pull - 0.3) / 1.2, 0, 1) * clamp(((you.margin ?? 8) - 6) / 14, 0, 1) - h.v) * 0.07 * C.copying;
 }
 
 /* ---------- Price wars ---------- */
@@ -152,7 +156,7 @@ function imitate(m, v, s, you, month, say) {
     parts: for each of them how much it adds or takes in percent, and to: how many of 100 who could have bought from the player that choose them instead. */
 export function shared(s, you) {
   if (!s.rivals) return { all: Ch.each(() => 1), factor: 1, lost: 0, parts: [], none: 0, you: 100 };
-  const m = s.rivals, at = s.abroad, strict = Y.strict(s), rows = m.list.map(v => ({ v, a: pull(m, v, strict, s.month).sum, usual: placed(m, v, s.month) })), { all, sum, rest } = Ch.split([you, ...rows.map(x => x.a)], usual(at), m.size || 1);
+  const m = s.rivals, at = s.abroad, strict = Y.strict(s), rows = m.list.map(v => ({ v, a: pull(m, v, strict, s.month).sum, usual: placed(m, v, s.month) })), { all, sum, rest } = Ch.split([you, ...rows.map(x => x.a)], usual(at), (m.size || 1) * (at ? 1 : C.size));
   const w = Ch.total(you) > 0 ? Ch.times(you, 1 / Ch.total(you)) : Ch.price(s.plan.quality, 0), of = f => 100 * Ch.total(Ch.each(k => w[k] * f(k) / sum[k]));
   const copies = m.list.map(v => taken(s, v)), copied = copies.reduce((a, x) => a + x, 0), lost = Math.min(WORST, copied), raw = rows.map(x => of(k => x.usual[k] - x.a[k])), before = Math.max(0.2, 1 + raw.reduce((a, x) => a + x, 0) / 100);
   const parts = rows.map((x, i) => { const copy = copied ? copies[i] / copied * lost * before * 100 : 0; return { id: x.v.id, effect: raw[i] - copy, copy, to: of(k => x.a[k]) + (copied ? copies[i] / copied * lost * of(k => you[k]) : 0) }; });
@@ -186,7 +190,7 @@ export function play(m, s, you) {
   // The trade's new prices from February. Everyone raises theirs a little in the same month, whatever they do later
   const level = s.pay?.prices || 1; for (const v of m.list) if (level > lvl(v) + 1e-9) { const up = level / lvl(v) - 1; v.p = level; if (!v.closed) { const was = v.price; v.price = ten(v.price * (1 + up), level); if (v.price > was) v.moves = [{ m: month, icon: 'tag', text: `Raised the price from ${E.fmt(was)} to ${kr(v.price)} as costs went up` }, ...v.moves].slice(0, 12); } }
   tempt(m, s, you); notice(m, s, you);
-  const at = info[m.list[0].id].land, strong = m.list.map(v => ({ v, o: pull(m, v, Y.strict(s), month) })), { all } = Ch.split([you.pulls || Ch.times(Ch.price('standard', 0, Ch.prefs(at)), C.choice.you * (at ? 0 : 1)), ...strong.map(x => Ch.times(x.o.sum, 1 - (x.v.out || 0)))], usual(at), m.size || 1);
+  const at = info[m.list[0].id].land, strong = m.list.map(v => ({ v, o: pull(m, v, Y.strict(s), month) })), { all } = Ch.split([you.pulls || Ch.times(Ch.price('standard', 0, Ch.prefs(at)), C.choice.you * (at ? 0 : 1)), ...strong.map(x => Ch.times(x.o.sum, 1 - (x.v.out || 0)))], usual(at), (m.size || 1) * (at ? 1 : C.size));
   grow(m, month, s);
   for (const { v, o } of strong) {
     if (v.closed) { if (v.bought === undefined && v.entered === undefined) reopen(m, v, month); continue; }

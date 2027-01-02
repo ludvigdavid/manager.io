@@ -18,12 +18,12 @@ const HEADS = {
   recession: [['Several large companies cut jobs', 'People save more and put off what they can do without.'], ['Shops report empty aisles', 'Customers compare prices and choose cheaper brands.']],
   recovery: [['More people find work again', 'Shops see a few more customers than last month.'], ['Households dare to spend a little more', 'It is a slow start, and nobody knows if it lasts.']],
 };
-function enter(e, phase) { const [to, months] = PHASES[phase]; e.phase = phase; e.target = between(e, ...to); e.left = r(between(e, ...months)); }
+function enter(e, phase) { const [to, months] = PHASES[phase]; e.phase = phase; e.target = between(e, ...to); e.left = Math.max(2, r(between(e, ...months) * C.cycle.length)); }
 
 // Over the years people move towards better shoes, or towards cheaper ones. 1 is as far towards better as it gets. It has its own dice, so that the rest of the economy is the same as before
 function aim(t) { t.to = Math.sign(rnd(t) - 0.5) * between(t, 0.3, 1); t.left = r(between(t, 24, 48)); }
 const v = s => s.eco?.trend?.v || 0, LEAN = { basic: -0.22, standard: 0.05, premium: 0.3 };
-export const fashion = (s, quality) => 1 + LEAN[quality] * v(s);
+export const fashion = (s, quality) => 1 + LEAN[quality] * C.cycle.trend * v(s);
 
 /** A new company starts in ordinary times or on the way up. early: a saved game from before the cycle, which starts in the middle. */
 export function start(seed, month = 0) {
@@ -35,7 +35,7 @@ export function start(seed, month = 0) {
 }
 /** What anyone can read: how households feel (100 is ordinary), what the central bank charges, what goods cost, and how many shops fail. */
 function look(e, m) {
-  return { m, mood: r(100 + 15 * e.level + 8 * (e.target - e.level) + between(e, -4, 4)), rate: r((0.025 + 0.018 * e.slow) * 1000) / 10, cost: r(100 * cost(e)), fails: Math.max(0, r(10 - 9 * e.level + between(e, -3, 3))), fine: r(100 * (1 + 0.3 * (e.trend?.v || 0))) };
+  return { m, mood: r(100 + 15 * e.level + 8 * (e.target - e.level) + between(e, -4, 4)), rate: r((C.cycle.rate + 0.018 * e.slow) * 1000) / 10, cost: r(100 * cost(e)), fails: Math.max(0, r(10 - 9 * e.level + between(e, -3, 3))), fine: r(100 * (1 + 0.3 * (e.trend?.v || 0))) };
 }
 /** One month passes. */
 export function pass(e, month) {
@@ -54,10 +54,10 @@ export function pass(e, month) {
 const lvl = s => s.eco?.level || 0;
 // In bad times people choose cheaper shoes: premium loses most, and basic wins a few of those customers
 const HIT = { basic: -0.1, standard: 0.15, premium: 0.3 };
-export const wave = (s, quality) => 1 + HIT[quality] * lvl(s);
+export const wave = (s, quality) => 1 + HIT[quality] * C.cycle.strong * lvl(s);
 export const lift = (s, quality) => wave(s, quality) * fashion(s, quality);
 /** Shops buy for what they think they will sell, so they swing more. */
-export const shopLift = (s, quality) => (1 + (HIT[quality] + 0.06) * lvl(s)) * fashion(s, quality);
+export const shopLift = (s, quality) => (1 + (HIT[quality] + 0.06) * C.cycle.strong * lvl(s)) * fashion(s, quality);
 /** How much more the price matters than usual. */
 export const strict = s => 1 - 0.3 * lvl(s);
 /** What used machines fetch: more when others want to grow. */
@@ -65,9 +65,9 @@ export const used = s => 1 + 0.15 * lvl(s);
 const cost = e => 1 + 0.05 * e.slow;
 export const goods = s => s.eco ? cost(s.eco) : 1;
 /** What the loan costs more or less than usual. */
-export const interest = s => 0.018 * (s.eco?.slow || 0);
+export const interest = s => C.cycle.rate - 0.025 + 0.018 * (s.eco?.slow || 0);
 /** The risk that a shop fails and leaves its invoices unpaid, in a month. */
-export const failing = s => clamp(0.02 - 0.2 * lvl(s), 0, 0.25);
+export const failing = s => clamp(C.cycle.risk * (1 - 10 * lvl(s)), 0, 0.25);
 
 /* ---------- The season ---------- */
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length, year = mean(C.season), ads = mean(C.adSeason);

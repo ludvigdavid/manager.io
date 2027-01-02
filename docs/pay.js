@@ -17,7 +17,7 @@ export const temp = one => ten(one * C.hire.temp);
 /** A cost that follows the general prices. */
 export const cost = (s, base) => prices(s) === 1 || !base ? base : base < 1000 ? r(base * prices(s)) : ten(base * prices(s));
 /** What the trade raises salaries by this January, in percent: around 3, more in good times. */
-export const agreed = s => clamp(r((3 + (s.eco?.level || 0) * 1.5) * 10) / 10, 1.5, 4.5);
+export const agreed = s => clamp(r((C.inflation + (s.eco?.level || 0) * 1.5) * 10) / 10, C.inflation - 1.5, C.inflation + 1.5);
 /** What the company raises them by: the trade's figure and the player's own choice on top. Never a cut. */
 export const raise = s => Math.max(0, r((agreed(s) + s.strategy.raise) * 10) / 10);
 /** What a bonus does to the work, as a share: more the larger it is and the closer it seems, nothing when nobody believes in it. id: a manager, or 'staff'. */
@@ -32,7 +32,7 @@ export const gap = s => (own(s) / trade(s) - 1) * 100;
 /** How much people get done: a little more when they are well paid, less when they aren't. */
 export const effort = s => clamp(1 + gap(s) * (gap(s) < 0 ? 0.02 : 0.008), 0.45, 1.06) * (1 + drive(s, 'staff'));
 /** The chance in a month that someone leaves for a better paid job. */
-export const quits = s => clamp((-gap(s) - 2) * 0.03, 0, 0.6);
+export const quits = s => clamp((-gap(s) - 2) * C.quits, 0, 0.6);
 /** The review itself, when January closes. */
 export function review(s) {
   const t = agreed(s), mine = raise(s), up = r(t * 0.67 * 10) / 10;

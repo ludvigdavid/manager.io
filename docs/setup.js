@@ -6,6 +6,7 @@ import * as B from './budget.js';
 import * as S from './strategy.js';
 import * as M from './rivals.js';
 import { fixedCosts } from './insights.js';
+import * as Cl from './climate.js';
 
 const sales = (s, year) => s.history.slice((year - 1) * 12, year * 12).reduce((a, h) => a + h.pl.revenue, 0);
 const upTo = (v, goal) => Math.max(0, Math.min(1, v / goal));
@@ -72,12 +73,12 @@ export function at(x, price) {
   const revenue = x.online * price + x.shops * Math.round(price * C.wholesaleShare), left = x.pairs ? (revenue - x.pairs * x.material - x.online * x.ship) / x.pairs : 0;
   return { revenue, left, profit: Math.round(left * x.pairs - x.fixed), even: left > 0 ? Math.ceil(x.fixed / left - 1e-9) : null };
 }
-const norms = new Map();
+const norms = new Map(); Cl.changed(() => norms.clear());
 /** What the strategy itself asks for, whatever price the player has set. */
 function norm(s) {
   if (!s.setup.start) { const t = B.add(B.project(s)); return [B.margin(t.l1, t.sales), B.margin(t.l2, t.sales)]; }
   const { start, ...setup } = s.setup, key = s.level + Object.values(setup);
-  if (!norms.has(key)) norms.set(key, norm(E.newGame({ seed: 1, level: s.level, setup })));
+  if (!norms.has(key)) norms.set(key, norm(E.newGame({ seed: 1, level: s.level, setup, climate: s.climate })));
   return norms.get(key);
 }
 /** Required margins start a little under what the starting plan gives on the first two levels. The rest comes from the difficulty and the vision. */

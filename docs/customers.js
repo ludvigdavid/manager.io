@@ -1,13 +1,13 @@
 // The customer base: people who bought in your own online shop and may come back. Pure functions.
 // Customers of the shops belong to the shops, so they are not counted here.
 import { COMPANY as C } from './company.js';
-const { back, rest, leave } = C.customers, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), tidy = x => Math.round(x * 100) / 100;
+const { rest, leave } = C.customers, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), tidy = x => Math.round(x * 100) / 100;
 
 /** ready: may buy again now. rest: bought in the last months, oldest first, and don't need new shoes yet. */
 export const none = () => ({ ready: 0, rest: Array(rest).fill(0) });
 export const size = c => Math.round(c.ready + c.rest.reduce((a, x) => a + x, 0));
 /** Orders from returning customers in an ordinary month, before season and price. */
-export const returning = c => c.ready * back;
+export const returning = c => c.ready * C.customers.back;
 /** Share of the waiting customers who go elsewhere in a month. The happier they are, the fewer. */
 export const leaving = sat => clamp(leave.at60 - (sat - 60) * leave.point, leave.least, leave.most);
 

@@ -4,6 +4,7 @@ import * as E from './engine.js';
 import * as Ord from './orders.js';
 import { COMPANY as C } from './company.js';
 import { copy } from './copy.js';
+import * as Cl from './climate.js';
 
 const r = Math.round, sum = (l, f) => l.reduce((a, x) => a + f(x), 0), F = C.fpa, AHEAD = 12, KINDS = { rev: h => h.pl.revenue, net: h => h.pl.net, cash: h => h.b.cash };
 const dice = n => { let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -19,7 +20,7 @@ export const begin = (s, runs = F.runs) => ({ m: s.month, from: light(s), now: s
 /** One month of one of the twelve-month futures. True when all of them are done. */
 export function work(j) {
   if (j.done.length >= j.runs) return true;
-  if (!j.t) { j.t = copy(j.from); shuffle(j.t, j.done.length + 1 + j.m * 31); j.n = 0; }
+  Cl.use(j.from); if (!j.t) { j.t = Cl.blind(copy(j.from)); shuffle(j.t, j.done.length + 1 + j.m * 31); j.n = 0; }
   Ord.rein(j.t); j.t = E.step(j.t); j.n++;
   if (j.n >= AHEAD || j.t.over) { const l = j.t.history.filter(h => h.m >= j.m); j.done.push({ l: Array.from({ length: AHEAD }, (_, i) => Object.fromEntries(Object.entries(KINDS).map(([k, f]) => [k, l[i] ? f(l[i]) : 0]))), part: split(l), end: sized(j.t), over: !!j.t.over }); j.t = null; }
   return j.done.length >= j.runs;
